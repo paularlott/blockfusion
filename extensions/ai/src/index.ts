@@ -221,6 +221,20 @@ export function localAssistant(o: LocalAssistantOptions = {}): AssistantProvider
 	}
 
 	if (textModel) {
+		provider.complete = async ({ system, prompt, maxTokens, signal, onToken, onProgress }) => {
+			const t = await load(o);
+			const lm = await loadLM(t, textModel, 'writing', onProgress);
+			signal.throwIfAborted();
+			onProgress?.({ text: 'Writing…' });
+			return generate(
+				t,
+				lm,
+				[...(system ? [{ role: 'system', content: system }] : []), { role: 'user', content: prompt }],
+				Math.min(2048, maxTokens ?? 512),
+				signal,
+				onToken,
+			);
+		};
 		provider.rewrite = async ({ text, instruction, signal, onToken, onProgress }) => {
 			const t = await load(o);
 			const lm = await loadLM(t, textModel, 'writing', onProgress);

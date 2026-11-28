@@ -25,6 +25,7 @@ editor.refreshSiteTheme();              // re-detect the site's colour mode afte
 editor.focusCanvas();                   // put the caret back in the content
 editor.readCol(colId);                  // a column's content as clean HTML
 editor.togglePanel('blocks'); editor.showPanel(id); editor.closePanel();
+editor.ai;                              // the editor's AI for the page's own jobs, or null; see AI assistant
 
 editor.on('change', () => {});          // editor.off(event, fn) removes a listener
 editor.on('ready', () => {});

@@ -36,6 +36,7 @@ import { closeMenus, openMenu } from './ui/menu';
 import { Toolbar, describeShortcut } from './ui/toolbar';
 import { builtinPlugins } from './plugins/index';
 import { textareaCodeEditor } from './ui/code-editor';
+import { editorAI, queuedProvider, type EditorAI } from './ai';
 
 export type FocusTarget = { kind: 'row-handle' | 'col-handle' | 'col'; id: string; atStart?: boolean } | null;
 
@@ -117,8 +118,10 @@ export class Editor {
 	doc: Doc;
 	converter: Converter;
 	media: MediaProvider | null;
-	/** The AI assistant, when the host gives one. */
+	/** The AI assistant, when the host gives one (queued: one request at a time). */
 	assistant: AssistantProvider | null;
+	/** The host's view of the assistant: what it can do and general requests. null without one. */
+	readonly ai: EditorAI | null;
 	blocks: Block[] = [];
 	handleActions: HandleAction[] = [];
 	/** Additions to the image dialog from plugins. */
@@ -168,7 +171,8 @@ export class Editor {
 		};
 		this.converter = this.resolveConverter(this.options.converter);
 		this.media = opts.media ?? null;
-		this.assistant = opts.assistant ?? null;
+		this.assistant = opts.assistant ? queuedProvider(opts.assistant) : null;
+		this.ai = this.assistant ? editorAI(this.assistant, () => this.canvas?.doc?.documentElement.lang || document.documentElement.lang || 'en') : null;
 		this.codeEditor = opts.codeEditor ?? textareaCodeEditor;
 
 		let initial = opts.value;

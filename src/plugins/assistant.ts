@@ -197,7 +197,7 @@ async function rewriteFlow(editor: Editor, action: AssistantAction): Promise<voi
 				return;
 			}
 			output.readOnly = false;
-			status.textContent = `Suggested by ${provider.name ?? 'the assistant'}. Check it, edit it if you like, then replace your text.`;
+			status.textContent = 'Check the suggestion, edit it if you like, then replace your text.';
 			// Formatting that can't be put back: its words were changed as well
 			const lost = paragraphs(result).flatMap((p, i) => build(p, i).lost);
 			if (lost.length) status.textContent += ` Formatting on ${lost.map((t) => `“${t}”`).join(', ')} can’t be kept, as the wording changed; add it again after replacing.`;
@@ -303,7 +303,7 @@ const describeHook: ImageDialogHook = ({ editor, src, alt, setDescribed }) => {
 			if (clean) {
 				alt.value = clean;
 				setDescribed();
-				status.textContent = `Suggested by ${provider.name ?? 'the assistant'}. Check it describes the image for this page, and edit it if not.`;
+				status.textContent = 'Check the suggestion describes the image for this page, and edit it if not.';
 				alt.focus();
 				alt.select();
 			} else status.textContent = 'No description came back.';
@@ -336,7 +336,7 @@ function chatPanel(editor: Editor, close?: () => void) {
 		id: 'assistant',
 		title: 'Assistant',
 		render(container: HTMLElement, ed: Editor) {
-			const intro = h('p', { className: 'bf-hint' }, `Ask for changes or help with this page. Answers come from ${provider.name ?? 'the assistant'} and can be wrong; every change can be undone.`);
+			const intro = h('p', { className: 'bf-hint' }, 'Ask for changes or help with this page. Answers can be wrong; every change can be undone.');
 			const log = h('div', { className: 'bf-chat-log', role: 'log', 'aria-live': 'polite', 'aria-label': 'Conversation', tabindex: '0' });
 			const status = h('p', { className: 'bf-hint bf-chat-status', role: 'status' });
 			const inputId = nextId('bf-chat-in');

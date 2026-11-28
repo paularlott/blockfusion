@@ -75,6 +75,7 @@ export {
 };
 
 export type * from './types';
+export type { EditorAI } from './ai';
 export type { Attrs, Block, Breakpoint, Col, Doc, Row, Span } from './model/types';
 export type { Converter, ParseContext, RenderOptions } from './converters/types';
 export type { GridConfig } from './converters/grid';

@@ -78,7 +78,7 @@ Options:
 - **`html`** (default true): rewrites send HTML and take HTML back. Set false for a small model.
 - **`chat`**, **`images`** (default true): turn off the chat (needs tool calls) or image descriptions (needs a model that takes images).
 - **`largeContext`** (default true): the chat sends the whole selection and the whole text of the column the cursor is in (up to 8,000 characters each), so the model can rewrite them. Set false for a small model, which then gets short previews, as the in-browser models do.
-- **`name`** (default "the server"): shown with suggestions ("Suggested by …").
+- **`name`** (default "the server"): the model's or service's name, for the page's own use (`editor.ai.name`); the editor's dialogs don't show it.
 
 Replies may be streamed (`text/event-stream`) or plain JSON. A slow model can outlast the timeout of a proxy in front of your backend (Apache and nginx often wait only 30 to 60 seconds for the first byte). The backend can start its response straight away and send something harmless while it waits: whitespace before a JSON reply, or comment lines (`: waiting`) in an event stream. As the 200 status has then gone, it reports a later failure in the body, as `{"error": {"message": "…"}}` in the JSON or in a `data:` event, and the editor shows that message.
 
@@ -87,9 +87,31 @@ Replies may be streamed (`text/event-stream`) or plain JSON. A slow model can ou
 - **HTML** (`html` on the provider): each paragraph's HTML goes out and HTML comes back. The editor sanitises the reply before it goes in: text-level tags only, a short list of attributes, and safe link addresses (relative, http(s), mailto, tel, or a CMS tag such as `[[~26]]`). The dialog names any link the reply left out.
 - **Marks** (in-browser models): formatting goes out as Markdown-style marks (`**bold**`, `*italic*`, `` `code` ``, `[words](1)` for links and styled text). Links and styled text are rebuilt from the original elements, so an address or style can't be changed, and formatting is put back on the same words when a small model drops the marks. The dialog names any phrase whose formatting couldn't be kept because its words changed.
 
+## Using the editor's AI from the page
+
+A host page can use the model the editor is set up with, in the browser or on a server, for jobs of its own: suggesting a post's title, meta description or summary, say. `editor.ai` is `null` without an assistant, else:
+
+```js
+const ai = editor.ai;
+ai.name;  // e.g. "inkling-2-mini:latest", if the page wants to show it
+ai.can;   // { text, images, chat, long, html }: what it can be asked
+const title = await ai.complete({
+	system: 'You write titles for web pages. Reply with only the title.',
+	prompt: articleText,
+	maxTokens: 60,   // optional
+	json: false,     // true asks for one JSON object; say so in the prompt too
+	signal,          // optional
+});
+const alt = await ai.describeImage({ src: '/images/photo.jpg' });
+```
+
+- `can.text` means `complete()` is there; `can.images` means `describeImage()`; `can.long` means a model that takes long prompts and is likely to keep to a JSON instruction (a server model), so one request can ask for several things at once. With a small in-browser model, ask for one thing at a time in plain text.
+- Requests run one at a time, the editor's own rewrites and chat included, so the page never runs two jobs on an in-browser model at once.
+- Check and limit what comes back (length, format): a model can ignore instructions.
+
 ## Your own provider
 
-A provider is any object with `describeImage(req)`, `rewrite(req)` and/or `chat(req)`, and `html: true` when its rewrite takes HTML (see `AssistantProvider` in `src/types.ts`); the editor offers only what it has.
+A provider is any object with `describeImage(req)`, `rewrite(req)`, `chat(req)` and/or `complete(req)`, and `html: true` when its rewrite takes HTML (see `AssistantProvider` in `src/types.ts`); the editor offers only what it has. `complete` is the general request `editor.ai` uses: `{ system?, prompt, json?, maxTokens?, signal, onToken?, onProgress? }` in, the reply's text out. Both built-in providers have it.
 
 `chat` gets the conversation as `{ role, content }` messages. An assistant message carries the actions it asked for in `calls`; the tool message after it reports them, all together in `content` and one per call, in order, in `results`. `context` is an outline of the page as it is now: short previews of each column, or, when the provider sets `largeContext`, the whole text of the cursor's column and the selection. The assistant bundle also exports the page tools (`PAGE_TOOLS`, and `pageTools(provider)` for the ones a provider is offered), the outline (`pageContext(editor, large)`), `runPageTool(editor, call, provider)` (its result's `report` is for the model, `note` for the reader, and `changed` is false for reading), `replaceInHtml` and `callKey(call)`, for a provider that runs its own loop.
 

@@ -190,6 +190,18 @@ export function completionsAssistant(o: CompletionsAssistantOptions): AssistantP
 		);
 	};
 
+	provider.complete = ({ system, prompt, json, maxTokens, signal, onToken }) =>
+		text(
+			{
+				...(o.model ? { model: o.model } : {}),
+				messages: [...(system ? [{ role: 'system' as const, content: system }] : []), { role: 'user', content: prompt }],
+				...(json ? { response_format: { type: 'json_object' } } : {}),
+				...(maxTokens ? { max_tokens: maxTokens } : {}),
+			},
+			signal,
+			onToken,
+		);
+
 	if (o.images !== false) {
 		provider.describeImage = async ({ src, image, lang, signal }) => {
 			const url = image && image.size < 8 * 1024 * 1024 ? await toDataUrl(image) : new URL(src, document.baseURI).href;

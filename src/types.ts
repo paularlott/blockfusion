@@ -80,7 +80,7 @@ export interface AssistantMessage {
  * Every method is optional; the editor offers what the provider has.
  */
 export interface AssistantProvider {
-	/** Shown with suggestions, e.g. "on this device" or "our server". */
+	/** The model's or service's name, for the host (editor.ai.name); the editor doesn't show it. */
 	name?: string;
 	/**
 	 * rewrite() takes and returns HTML (for capable, server-side models). The
@@ -118,6 +118,22 @@ export interface AssistantProvider {
 		onToken?(text: string): void;
 		onProgress?(p: AssistantProgress): void;
 	}): Promise<{ text: string; calls: AssistantToolCall[] }>;
+	/**
+	 * A general request: an optional system instruction and a prompt; resolves
+	 * with the reply's text. Hosts use it through `editor.ai` for jobs of their
+	 * own, such as suggesting a page's title or description. With `json` the
+	 * reply should be one JSON object (the prompt should say so too: not every
+	 * model can be held to it).
+	 */
+	complete?(req: {
+		system?: string;
+		prompt: string;
+		json?: boolean;
+		maxTokens?: number;
+		signal: AbortSignal;
+		onToken?(text: string): void;
+		onProgress?(p: AssistantProgress): void;
+	}): Promise<string>;
 	/** Rewrite text; may stream with onToken. Resolves with the whole result. */
 	rewrite?(req: {
 		text: string;
