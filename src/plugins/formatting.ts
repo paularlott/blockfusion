@@ -13,6 +13,8 @@ import {
 } from '../commands/text';
 import type { Editor } from '../editor';
 import { textColorDialog } from '../ui/dialogs/color';
+import { openColorGrid } from '../ui/colorgrid';
+import { describeShortcut } from '../ui/toolbar';
 import type { Command, MenuItem, Plugin } from '../types';
 
 const BLOCKS: Array<{ tag: string; name: string; shortcut?: string }> = [
@@ -115,35 +117,55 @@ export const formattingPlugin: Plugin = {
 		simple('subscript', 'Subscript', 'sub', 'subscript', 'Mod+,');
 		simple('superscript', 'Superscript', 'sup', 'superscript', 'Mod+.');
 
-		editor.addToolbarItem({
-			type: 'menu',
-			id: 'color',
-			label: 'Text colour',
-			icon: 'color',
-			isEnabled: hasText,
-			items: (ed) => {
-				const cur = currentStyle(ed, 'color');
-				const norm = (c: string) => {
-					const s = document.createElement('span');
-					s.style.color = c;
-					return s.style.color;
-				};
-				return [
-					{ label: 'Default colour', checked: !cur, run: () => void applyInlineStyle(ed, 'Default colour', 'color', null) },
-					...ed.options.colors.map<MenuItem>((c) => ({
-						label: c.name,
-						swatch: c.value,
-						checked: !!cur && norm(cur) === norm(c.value),
-						run: () => void applyInlineStyle(ed, `Colour: ${c.name}`, 'color', c.value),
-					})),
-					{
-						label: 'Custom colour…',
-						checked: !!cur && !ed.options.colors.some((c) => norm(cur) === norm(c.value)),
-						run: () => void textColorDialog(ed),
-					},
-				];
-			},
-		});
+		// Text colour and highlight: a click applies the colour last used (shown
+		// in the icon's bar); the arrow opens the palette
+		const colorButton = (o: { id: string; prop: 'color' | 'background-color'; label: string; icon: string; first: string; remove: string; verb: string }) => {
+			let last = o.first;
+			const recent: string[] = [];
+			const apply = (ed: Editor, value: string | null) => {
+				const name = value === null ? o.remove : (ed.options.colors.find((c) => c.value === value)?.name ?? value);
+				if (applyInlineStyle(ed, value === null ? o.remove : `${o.verb}: ${name}`, o.prop, value) && value !== null) last = value;
+				ed.toolbar.update();
+			};
+			editor.registerCommand({ id: o.id, label: o.label, icon: o.icon, text: true, isEnabled: hasText, run: (ed) => apply(ed, last) });
+			editor.addToolbarItem({
+				type: 'split',
+				id: o.id,
+				command: o.id,
+				label: o.label,
+				icon: o.icon,
+				menuLabel: `${o.label} choices`,
+				items: () => [],
+				isEnabled: hasText,
+				swatch: () => last,
+				open: (ed, anchor) => {
+					anchor.setAttribute('aria-expanded', 'true');
+					openColorGrid(ed.root, {
+						label: o.label,
+						colors: ed.options.colors,
+						current: currentStyle(ed, o.prop),
+						recent,
+						removeLabel: o.remove,
+						anchor: anchor.getBoundingClientRect(),
+						returnFocus: anchor,
+						onClose: () => anchor.setAttribute('aria-expanded', 'false'),
+						onPick: (v) => apply(ed, v),
+						onCustom: async () => {
+							const v = await textColorDialog(ed, o.prop === 'color' ? 'text' : 'highlight');
+							if (!v) return;
+							last = v;
+							const i = recent.indexOf(v);
+							if (i >= 0) recent.splice(i, 1);
+							recent.unshift(v);
+							recent.length = Math.min(recent.length, 5);
+							ed.toolbar.update();
+						},
+					});
+				},
+			});
+		};
+		colorButton({ id: 'color', prop: 'color', label: 'Text colour', icon: 'color', first: '#d93a2b', remove: 'Default colour', verb: 'Colour' });
+		colorButton({ id: 'highlight', prop: 'background-color', label: 'Highlight', icon: 'highlight', first: '#fbefb7', remove: 'No highlight', verb: 'Highlight' });
 		add({ id: 'clear', label: 'Clear formatting', icon: 'clear', shortcut: 'Mod+\\', run: (ed) => void clearFormatting(ed) }, false);
 		editor.addToolbarItem({ type: 'separator', id: 'sep-inline' });
 
@@ -154,10 +176,32 @@ export const formattingPlugin: Plugin = {
 		add({ id: 'quote', label: 'Quote', icon: 'quote', shortcut: 'Mod+Shift+9', run: (ed) => void toggleBlockquote(ed), isActive: inBlockquote });
 		editor.addToolbarItem({ type: 'separator', id: 'sep-lists' });
 
-		simple('alignLeft', 'Align left', 'alignLeft', 'justifyLeft', 'Mod+Shift+L');
-		simple('alignCenter', 'Align centre', 'alignCenter', 'justifyCenter', 'Mod+Shift+E');
-		simple('alignRight', 'Align right', 'alignRight', 'justifyRight', 'Mod+Shift+R');
-		simple('alignJustify', 'Justify', 'alignJustify', 'justifyFull', 'Mod+Shift+J');
+		// Alignment: one menu, its icon the current alignment (rarely changed, so
+		// not four buttons); the commands and shortcuts stay
+		const ALIGNS = [
+			{ id: 'alignLeft', label: 'Align left', name: 'Left', native: 'justifyLeft', shortcut: 'Mod+Shift+L' },
+			{ id: 'alignCenter', label: 'Align centre', name: 'Centre', native: 'justifyCenter', shortcut: 'Mod+Shift+E' },
+			{ id: 'alignRight', label: 'Align right', name: 'Right', native: 'justifyRight', shortcut: 'Mod+Shift+R' },
+			{ id: 'alignJustify', label: 'Justify', name: 'Justify', native: 'justifyFull', shortcut: 'Mod+Shift+J' },
+		] as const;
+		for (const a of ALIGNS) {
+			editor.registerCommand({ id: a.id, label: a.label, icon: a.id, shortcut: a.shortcut, text: true, isEnabled: hasText, run: (ed) => void exec(ed, a.label, a.native), isActive: (ed) => commandState(ed, a.native) });
+		}
+		const currentAlign = (ed: Editor) => ALIGNS.find((a) => a.id !== 'alignLeft' && commandState(ed, a.native)) ?? ALIGNS[0];
+		editor.addToolbarItem({
+			type: 'menu',
+			id: 'align',
+			label: 'Align',
+			icon: 'alignLeft',
+			isEnabled: hasText,
+			iconOf: (ed) => currentAlign(ed).id,
+			value: (ed) => currentAlign(ed).name,
+			valueHidden: true,
+			items: (ed) => {
+				const cur = currentAlign(ed).id;
+				return ALIGNS.map<MenuItem>((a) => ({ label: a.name, icon: a.id, checked: a.id === cur, shortcut: describeShortcut(a.shortcut).text, run: () => ed.exec(a.id) }));
+			},
+		});
 		editor.addToolbarItem({ type: 'separator', id: 'sep-align' });
 	},
 };

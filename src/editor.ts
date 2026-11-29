@@ -69,17 +69,32 @@ export const DEFAULT_SIZES: NamedValue[] = [
 ];
 
 /** Text colours with at least 4.5:1 contrast on white. */
+/**
+ * The colour palette: five hues as a pale tint, the colour and a dark shade
+ * (rows of five), then greys from white to black. A site's own palette
+ * replaces it with the `colors` option.
+ */
 export const DEFAULT_COLORS: NamedValue[] = [
+	{ name: 'Light green', value: '#c8ecd3' },
+	{ name: 'Light yellow', value: '#fbefb7' },
+	{ name: 'Light red', value: '#f6c9c3' },
+	{ name: 'Light purple', value: '#e6d0f2' },
+	{ name: 'Light blue', value: '#c9def2' },
+	{ name: 'Green', value: '#2f9e57' },
+	{ name: 'Yellow', value: '#f2c12e' },
+	{ name: 'Red', value: '#d93a2b' },
+	{ name: 'Purple', value: '#9b51e0' },
+	{ name: 'Blue', value: '#2f7fd8' },
+	{ name: 'Dark green', value: '#1e6b3a' },
+	{ name: 'Dark yellow', value: '#a86f0a' },
+	{ name: 'Dark red', value: '#9c2a1f' },
+	{ name: 'Dark purple', value: '#6b2fa0' },
+	{ name: 'Dark blue', value: '#1f4f8f' },
+	{ name: 'White', value: '#ffffff' },
+	{ name: 'Light grey', value: '#d1d5db' },
+	{ name: 'Grey', value: '#8a94a3' },
+	{ name: 'Dark grey', value: '#4b5563' },
 	{ name: 'Black', value: '#000000' },
-	{ name: 'Slate', value: '#334155' },
-	{ name: 'Grey', value: '#4b5563' },
-	{ name: 'Red', value: '#b91c1c' },
-	{ name: 'Orange', value: '#c2410c' },
-	{ name: 'Green', value: '#15803d' },
-	{ name: 'Teal', value: '#0e7490' },
-	{ name: 'Blue', value: '#1d4ed8' },
-	{ name: 'Purple', value: '#7e22ce' },
-	{ name: 'Pink', value: '#be185d' },
 ];
 
 interface ResolvedOptions extends EditorOptions {

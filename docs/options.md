@@ -16,7 +16,7 @@
 | `media` | none | A [media provider](media.md). |
 | `fonts` | four defaults | `[{ name, value }]` for the font menu. `value` is a CSS `font-family`. |
 | `fontSizes` | five defaults | `[{ name, value }]` for the size menu. `value` is a CSS length. |
-| `colors` | ten defaults | `[{ name, value }]` for the text colour menu. The defaults all have at least 4.5:1 contrast on white. |
+| `colors` | 20 defaults | `[{ name, value }]` for the Text colour and Highlight palettes, shown in rows of five (use a multiple of five for full rows). The defaults are five hues as a pale tint, the colour and a dark shade, then greys from white to black: they include pale colours for highlights, so not every one is readable as text on white. The custom colour dialog and the contrast checker show the contrast. |
 | `theme` | `'auto'` | The editor's own light/dark. `'auto'` follows a `data-theme="light\|dark"` attribute on an ancestor, then `prefers-color-scheme`. `'light'` or `'dark'` forces one. It doesn't change how the page being edited looks (see `siteTheme`). |
 | `chordKey` | `'Mod+;'` | First key of the two-step shortcuts (Mod+; then B opens the block menu). `false` turns them off. |
 | `slashMenu` | `true` | Typing "/" on an empty line opens the block menu. `false` turns it off, for example for people who dictate, so saying "slash" types one. |
@@ -43,7 +43,7 @@ The default toolbar ids are:
 
 ```
 undo redo | block font size | bold italic underline strike subscript superscript color clear |
-ul ol outdent indent quote | alignLeft alignCenter alignRight alignJustify | link image dictate readAloud | blocks addRow addRaw width colorMode |
+ul ol outdent indent quote | align | link image dictate readAloud | blocks addRow addRaw width colorMode |
 source check assistant help
 ```
 

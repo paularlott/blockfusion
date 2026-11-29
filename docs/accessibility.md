@@ -55,6 +55,10 @@ Handles, grips and the "+" are at least 24×24px, use system colours in forced-c
 - **Every change** from the bar (align, size, replace, remove) is one undo step and is announced, and focus stays on the bar button used.
 - **Image dialog.** It previews the image address as it is typed, picked or uploaded, and says in a `role=status` line inside the dialog whether it loaded ("Preview: 800 × 600 pixels.") or not. The width has a unit, % of the column or pixels, with a labelled select.
 
+## Colour palettes
+
+Text colour and Highlight open a palette: a menu of named colours (`menuitemradio`, the current one checked) laid out in rows of five. Arrow keys move in two dimensions, Home and End go to the first and last, Enter or Space picks, and Escape or Tab closes it and returns to the button. Swatches are 32px, ringed in a 3:1 colour so white and pale tints show their edge, and keep their real colours in forced-colours mode. The custom colour dialog shows the contrast of text on its background (or of the text on a new highlight) as you choose.
+
 ## Announcements
 
 A polite live region reports what happened, for example:

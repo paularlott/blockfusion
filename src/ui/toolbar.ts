@@ -223,8 +223,8 @@ export class Toolbar {
 			}
 			if (item.type === 'split') {
 				// Two toolbar stops in one frame: the command, then its menu
-				const main = { type: 'button', id: item.id, command: item.command, label: item.label, icon: item.icon, popup: item.popup } as const;
-				const more = { type: 'menu', id: item.id + '-menu', label: item.menuLabel ?? `More ${item.label.toLowerCase()} options`, items: item.items } as const;
+				const main = { type: 'button', id: item.id, command: item.command, label: item.label, icon: item.icon, popup: item.popup, swatch: item.swatch } as const;
+				const more = { type: 'menu', id: item.id + '-menu', label: item.menuLabel ?? `More ${item.label.toLowerCase()} options`, items: item.items, open: item.open, isEnabled: item.isEnabled } as const;
 				const a = this.buildItem(main);
 				const b = this.buildItem(more);
 				b.setAttribute('aria-label', more.label);
@@ -310,6 +310,7 @@ export class Toolbar {
 					label: `${value ? `${item.label}: ${value}` : item.label}…`,
 					disabled: !enabled,
 					run: () => {
+						if (item.open) return item.open(this.editor, btn);
 						btn.setAttribute('aria-expanded', 'true');
 						openMenu(this.editor.root, {
 							label: item.label,
@@ -364,7 +365,8 @@ export class Toolbar {
 				style: item.minWidth ? `min-width:${item.minWidth}` : null,
 			});
 			if (item.icon) btn.insertAdjacentHTML('beforeend', icon(item.icon));
-			if (item.value) btn.append(h('span', { className: 'bf-tbtn-value' }));
+			if (item.icon) btn.dataset.icon = item.icon;
+			if (item.value && !item.valueHidden) btn.append(h('span', { className: 'bf-tbtn-value' }));
 			btn.insertAdjacentHTML('beforeend', icon('chevron').replace('class="bf-icon"', 'class="bf-icon bf-chevron"'));
 			btn.addEventListener('click', () => this.openItemMenu(item, btn));
 			btn.addEventListener('keydown', (e) => {
@@ -404,6 +406,11 @@ export class Toolbar {
 
 	private openItemMenu(item: Extract<ToolbarItem, { type: 'menu' }>, btn: HTMLElement): void {
 		if (btn.getAttribute('aria-disabled') === 'true') return;
+		if (item.open) {
+			this.hideTips();
+			item.open(this.editor, btn);
+			return;
+		}
 		btn.setAttribute('aria-expanded', 'true');
 		openMenu(this.editor.root, {
 			label: item.label,
@@ -463,12 +470,24 @@ export class Toolbar {
 		for (const { item, el } of this.entries) {
 			if (item.type === 'menu') {
 				const v = item.value?.(this.editor);
+				// An icon that follows the state (the current alignment)
+				const ic = item.iconOf?.(this.editor);
+				if (ic && el.dataset.icon !== ic) {
+					el.querySelector('svg:not(.bf-chevron)')?.remove();
+					el.insertAdjacentHTML('afterbegin', icon(ic));
+					el.dataset.icon = ic;
+				}
 				const span = el.querySelector('.bf-tbtn-value');
 				if (span) span.textContent = v ?? '';
 				el.setAttribute('aria-label', v ? `${item.label}: ${v}` : item.label);
 				const enabled = item.isEnabled ? item.isEnabled(this.editor) : true;
 				el.setAttribute('aria-disabled', String(!enabled));
 				continue;
+			}
+			if (item.type === 'button' && item.swatch) {
+				const c = item.swatch(this.editor);
+				if (c) el.style.setProperty('--bf-swatch', c);
+				else el.style.removeProperty('--bf-swatch');
 			}
 			if (item.type !== 'button') continue;
 			const cmd = this.editor.commands.get(item.command);

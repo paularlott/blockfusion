@@ -22,7 +22,11 @@ const P: Record<string, string> = {
 	alignJustify: '<path d="M4 6h16M4 10h16M4 14h16M4 18h16"/>',
 	link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
 	image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m3 18 5-5 4 4 3-3 6 6"/>',
-	color: '<path d="m6 18 6-14 6 14M8.5 12.5h7"/><path d="M4 21h16" stroke-width="3"/>',
+	// The bar shows the colour a click applies (--bf-swatch), edged so white shows
+	color: '<path d="m6 17 6-13 6 13M8.5 12h7"/><path class="bf-swatch-edge" d="M3.5 21h17" stroke-width="5"/><path class="bf-swatch-bar" d="M4 21h16" stroke-width="3"/>',
+	highlight: '<path d="m14 4 5 5-7 7H7v-5z"/><path d="m7 16-2 2"/><path class="bf-swatch-edge" d="M3.5 21h17" stroke-width="5"/><path class="bf-swatch-bar" d="M4 21h16" stroke-width="3"/>',
+	palette: '<path d="M12 3a9 9 0 1 0 0 18c1 0 1.6-.8 1.6-1.6 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5c0-4-4-7.4-9-7.4z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10.5" cy="7.5" r="1.2"/><circle cx="15" cy="7.5" r="1.2"/>',
+	noColor: '<circle cx="12" cy="12" r="8.5"/><path d="M6 18 18 6"/>',
 	clear: '<path d="M6 5h12M12 5 8 19M4 20 20 4"/>',
 	code: '<path d="m9 8-4 4 4 4M15 8l4 4-4 4"/>',
 	source: '<path d="M4 4h16v16H4z"/><path d="m10 9-3 3 3 3M14 9l3 3-3 3"/>',

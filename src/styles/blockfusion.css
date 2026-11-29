@@ -692,6 +692,113 @@
 	margin: 4px 2px;
 	background: var(--bf-border);
 }
+/* The colour a click on Text colour or Highlight applies, in the icon's bar */
+.bf-tbtn .bf-swatch-bar {
+	stroke: var(--bf-swatch, currentColor);
+}
+.bf-tbtn .bf-swatch-edge {
+	stroke: var(--bf-control);
+	opacity: 0;
+}
+.bf-tbtn[style*="--bf-swatch"] .bf-swatch-edge {
+	opacity: 1;
+}
+
+/* The colour palette (Text colour, Highlight): round swatches in rows of five */
+.bf-colorgrid {
+	padding: 10px;
+	min-width: 0;
+}
+.bf-colorgrid-grid {
+	display: grid;
+	/* Spread across the popup (as wide as its Default colour and Custom… row) */
+	grid-template-columns: repeat(5, 32px);
+	justify-content: space-between;
+	gap: 10px 8px;
+}
+.bf-colorgrid-recent {
+	margin-top: 10px;
+	padding-top: 10px;
+	border-top: 1px solid var(--bf-border);
+}
+.bf-colorgrid-swatch {
+	all: unset;
+	box-sizing: border-box;
+	display: grid;
+	place-items: center;
+	width: 32px;
+	height: 32px;
+	border-radius: 50%;
+	background: var(--bf-dot);
+	/* A ring in the control colour (3:1 on the popup in light and dark), so white,
+	   the pale tints and black all show their edge */
+	box-shadow: 0 0 0 1px var(--bf-control);
+	color: #ffffff;
+	cursor: pointer;
+}
+.bf-colorgrid-swatch.bf-colorgrid-light {
+	color: #0f172a;
+}
+.bf-colorgrid-swatch svg {
+	width: 16px;
+	height: 16px;
+}
+.bf-colorgrid-swatch:hover {
+	transform: scale(1.12);
+}
+.bf-colorgrid-swatch:focus-visible {
+	outline: 2px solid var(--bf-focus);
+	outline-offset: 2px;
+}
+.bf-colorgrid-actions {
+	display: flex;
+	justify-content: space-between;
+	gap: 8px;
+	margin-top: 10px;
+	padding-top: 10px;
+	border-top: 1px solid var(--bf-border);
+}
+.bf-colorgrid-action {
+	all: unset;
+	box-sizing: border-box;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 32px;
+	padding: 4px 8px;
+	border-radius: 6px;
+	color: var(--bf-fg);
+	font: inherit;
+	font-size: 14px;
+	cursor: pointer;
+}
+.bf-colorgrid-action svg {
+	width: 18px;
+	height: 18px;
+}
+.bf-colorgrid-action:hover,
+.bf-colorgrid-action:focus-visible {
+	background: var(--bf-surface-3);
+}
+.bf-colorgrid-action:focus-visible {
+	outline: 2px solid var(--bf-focus);
+	outline-offset: 1px;
+}
+.bf-colorgrid-action[aria-checked="true"] {
+	font-weight: 600;
+}
+
+.bf-menu-icon {
+	display: inline-flex;
+	width: 18px;
+	height: 18px;
+	flex: none;
+}
+.bf-menu-icon svg {
+	width: 18px;
+	height: 18px;
+}
+
 .bf-swatch {
 	width: 18px;
 	height: 18px;
@@ -1256,6 +1363,13 @@ select.bf-input {
 	.bf-swatch {
 		forced-color-adjust: none;
 		border-color: CanvasText;
+	}
+	.bf-colorgrid-swatch {
+		forced-color-adjust: none;
+		box-shadow: 0 0 0 1px CanvasText;
+	}
+	.bf-colorgrid-swatch:focus-visible {
+		outline-color: Highlight;
 	}
 }
 

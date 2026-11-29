@@ -1,6 +1,9 @@
 /**
- * Custom text colour: any CSS colour, typed or picked, with a live preview
- * on the background behind the selection and its contrast ratio.
+ * Custom text or highlight colour: any CSS colour, typed or picked, with a
+ * live preview and its contrast ratio. For text, the colour is measured on
+ * the background behind the selection; for a highlight, the text's own
+ * colour is measured on the new highlight. Resolves with the colour applied,
+ * or null.
  */
 import { backgroundsBehind, formatRatio, isLargeText, requiredRatio, toRGBA, worstContrast } from '../../a11y/contrast';
 import { applyInlineStyle, currentStyle } from '../../commands/text';
@@ -10,11 +13,13 @@ import { h } from '../dom';
 import { colorField, toHexColor } from './settings';
 import { validateAll, validator } from './validation';
 
-export async function textColorDialog(editor: Editor): Promise<void> {
+export async function textColorDialog(editor: Editor, kind: 'text' | 'highlight' = 'text'): Promise<string | null> {
+	const highlight = kind === 'highlight';
+	const prop = highlight ? 'background-color' : 'color';
 	const range = editor.canvas.range;
 	if (!range || range.collapsed) {
 		editor.announce('Select some text first');
-		return;
+		return null;
 	}
 	const start = range.startContainer;
 	const anchor = (start.nodeType === 1 ? start : start.parentElement) as Element | null;
@@ -26,9 +31,11 @@ export async function textColorDialog(editor: Editor): Promise<void> {
 	const large = cs ? isLargeText(parseFloat(cs.fontSize) || 16, parseInt(cs.fontWeight, 10) || 400) : false;
 	const need = requiredRatio(large);
 
-	const initial = currentStyle(editor, 'color') ?? (cs ? cs.color : '');
-	const text = input({ value: currentStyle(editor, 'color') ?? '', autocomplete: 'off', spellcheck: 'false' });
-	const picker = h('input', { type: 'color', className: 'bf-color', 'aria-label': 'Pick text colour', value: toHexColor(initial) ?? '#000000' }) as HTMLInputElement;
+	const initial = currentStyle(editor, prop) ?? (highlight ? '#fbefb7' : cs ? cs.color : '');
+	const text = input({ value: currentStyle(editor, prop) ?? '', autocomplete: 'off', spellcheck: 'false' });
+	const picker = h('input', { type: 'color', className: 'bf-color', 'aria-label': highlight ? 'Pick highlight colour' : 'Pick text colour', value: toHexColor(initial) ?? '#000000' }) as HTMLInputElement;
+	// For a highlight, the text keeps its own colour
+	const ink = cs ? toRGBA(cs.color) : null;
 
 	const sample = h('p', { className: 'bf-color-sample', 'aria-hidden': 'true' }, 'Sample text');
 	const showOn = (bg: number[]) => (sample.style.backgroundColor = `rgb(${bg[0]}, ${bg[1]}, ${bg[2]})`);
@@ -44,10 +51,24 @@ export async function textColorDialog(editor: Editor): Promise<void> {
 		const v = text.value.trim();
 		const c = v ? toRGBA(v) : null;
 		const valid = !!v && !!toHexColor(v);
-		sample.style.color = valid ? v : '';
+		if (highlight) {
+			sample.style.backgroundColor = valid ? v : '';
+			if (cs) sample.style.color = cs.color;
+		} else sample.style.color = valid ? v : '';
 		if (!valid || !c) {
 			status.textContent = v ? 'Not a colour the browser understands.' : '';
 			status.dataset.state = v ? 'bad' : '';
+			return;
+		}
+		if (highlight) {
+			if (!ink) {
+				status.textContent = '';
+				return;
+			}
+			const { ratio } = worstContrast(ink, [c]);
+			const ok = ratio >= need;
+			status.textContent = `Contrast ${formatRatio(ratio)} with the text: ${ok ? 'passes' : 'too low'} (${large ? 'large' : 'normal'} text needs ${need}:1).`;
+			status.dataset.state = ok ? 'ok' : 'bad';
 			return;
 		}
 		if (!bgs) {
@@ -86,15 +107,17 @@ export async function textColorDialog(editor: Editor): Promise<void> {
 	);
 	picker.addEventListener('input', textCheck.refresh);
 
+	let applied: string | null = null;
 	await openDialog(editor.root, {
-		title: 'Custom text colour',
+		title: highlight ? 'Custom highlight colour' : 'Custom text colour',
 		body: [colour, sample, status],
-		submitLabel: 'Apply colour',
+		submitLabel: highlight ? 'Apply highlight' : 'Apply colour',
 		initialFocus: text,
 		onSubmit: () => {
 			if (!validateAll([textCheck])) return false;
 			const v = text.value.trim();
-			applyInlineStyle(editor, `Colour: ${v}`, 'color', v);
+			if (applyInlineStyle(editor, `${highlight ? 'Highlight' : 'Colour'}: ${v}`, prop, v)) applied = v;
 		},
 	});
+	return applied;
 }

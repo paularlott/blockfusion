@@ -248,7 +248,7 @@ export interface Command {
  * add row and the assistant stay; the rest move.
  */
 export type ToolbarItem =
-	| { type: 'button'; id: string; command: string; label?: string; icon?: string; toggle?: boolean; text?: string; /** Opens a dialog or panel: aria-haspopup and aria-expanded instead of aria-pressed */ popup?: 'dialog' | 'menu'; narrow?: 'keep' | 'more' }
+	| { type: 'button'; id: string; command: string; label?: string; icon?: string; toggle?: boolean; text?: string; /** Opens a dialog or panel: aria-haspopup and aria-expanded instead of aria-pressed */ popup?: 'dialog' | 'menu'; narrow?: 'keep' | 'more'; /** A colour shown in the icon's bar (--bf-swatch): the one a click applies */ swatch?: (editor: Editor) => string | null }
 	| {
 			type: 'menu';
 			id: string;
@@ -260,6 +260,12 @@ export type ToolbarItem =
 			minWidth?: string;
 			isEnabled?: (editor: Editor) => boolean;
 			narrow?: 'keep' | 'more';
+			/** Open a popup of its own (the colour palette) instead of a list of `items`. */
+			open?: (editor: Editor, anchor: HTMLElement) => void;
+			/** The icon to show now (the current alignment's), in place of `icon`. */
+			iconOf?: (editor: Editor) => string;
+			/** `value` is only in the button's name, not shown (an icon-only menu). */
+			valueHidden?: boolean;
 	  }
 	| {
 			/**
@@ -277,6 +283,11 @@ export type ToolbarItem =
 			/** The main part opens a dialog or panel (aria-haspopup and aria-expanded). */
 			popup?: 'dialog' | 'menu';
 			narrow?: 'keep' | 'more';
+			/** The arrow part opens a popup of its own instead of a menu of `items`. */
+			open?: (editor: Editor, anchor: HTMLElement) => void;
+			/** A colour shown in the main part's icon bar. */
+			swatch?: (editor: Editor) => string | null;
+			isEnabled?: (editor: Editor) => boolean;
 	  }
 	| { type: 'separator'; id: string };
 

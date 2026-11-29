@@ -4,6 +4,7 @@
  * or Space runs one, Escape closes and focus returns to the opener.
  */
 import { h } from './dom';
+import { icon } from './icons';
 
 export interface MenuItem {
 	label: string;
@@ -18,6 +19,8 @@ export interface MenuItem {
 	style?: string;
 	/** CSS colour shown as a swatch. */
 	swatch?: string;
+	/** An icon before the label (alignment). */
+	icon?: string;
 	separator?: boolean;
 	danger?: boolean;
 }
@@ -33,8 +36,56 @@ export interface MenuOptions {
 
 let current: { close: (refocus: boolean) => void } | null = null;
 
+function iconEl(name: string): HTMLElement {
+	const s = h('span', { className: 'bf-menu-icon', 'aria-hidden': 'true' });
+	s.innerHTML = icon(name);
+	return s;
+}
+
 export function closeMenus(): void {
 	current?.close(false);
+}
+
+/**
+ * Another popup (the colour palette) takes the place of any open menu: it
+ * closes that one, and closeMenus() closes this. Call the returned function
+ * when the popup closes by itself.
+ */
+export function takeMenuSlot(close: (refocus: boolean) => void): () => void {
+	current?.close(false);
+	const me = { close };
+	current = me;
+	return () => {
+		if (current === me) current = null;
+	};
+}
+
+/**
+ * Place a fixed popup by its anchor: below, or above when it fits there and
+ * not below; when it fits neither way, the side with more room, cut to fit
+ * (it scrolls), so all of it can be reached.
+ */
+export function placePopup(el: HTMLElement, anchor: DOMRect): void {
+	const vw = window.innerWidth;
+	const vh = window.innerHeight;
+	el.style.maxHeight = '';
+	const rect = el.getBoundingClientRect();
+	const left = Math.max(8, Math.min(anchor.left, vw - rect.width - 8));
+	const below = vh - 8 - (anchor.bottom + 4);
+	const above = anchor.top - 4 - 8;
+	let top: number;
+	if (rect.height <= below) top = anchor.bottom + 4;
+	else if (rect.height <= above) top = anchor.top - 4 - rect.height;
+	else if (below >= above) {
+		top = anchor.bottom + 4;
+		el.style.maxHeight = `${Math.max(120, below)}px`;
+	} else {
+		const h = Math.max(120, above);
+		el.style.maxHeight = `${h}px`;
+		top = anchor.top - 4 - h;
+	}
+	el.style.left = `${left}px`;
+	el.style.top = `${Math.max(8, top)}px`;
 }
 
 export function openMenu(host: HTMLElement, opts: MenuOptions): () => void {
@@ -60,6 +111,7 @@ export function openMenu(host: HTMLElement, opts: MenuOptions): () => void {
 			},
 			hasRadio ? h('span', { className: 'bf-menu-check', 'aria-hidden': 'true' }, item.checked ? '✓' : '') : null,
 			item.swatch ? h('span', { className: 'bf-swatch', style: `background:${item.swatch}`, 'aria-hidden': 'true' }) : null,
+			item.icon ? iconEl(item.icon) : null,
 			h('span', { className: 'bf-menu-label', style: item.style ?? null }, item.label),
 			item.shortcut ? h('span', { className: 'bf-menu-key', 'aria-hidden': 'true' }, item.shortcut) : null,
 		);
@@ -149,29 +201,7 @@ export function openMenu(host: HTMLElement, opts: MenuOptions): () => void {
 	current = { close };
 
 	host.appendChild(menu);
-	// Below the anchor, or above it when it fits there and not below. When it
-	// fits neither way, the side with more room, with the menu cut to fit
-	// and scrolling, so every item can be reached.
-	const vw = window.innerWidth;
-	const vh = window.innerHeight;
-	const rect = menu.getBoundingClientRect();
-	let left = Math.min(opts.anchor.left, vw - rect.width - 8);
-	left = Math.max(8, left);
-	const below = vh - 8 - (opts.anchor.bottom + 4);
-	const above = opts.anchor.top - 4 - 8;
-	let top: number;
-	if (rect.height <= below) top = opts.anchor.bottom + 4;
-	else if (rect.height <= above) top = opts.anchor.top - 4 - rect.height;
-	else if (below >= above) {
-		top = opts.anchor.bottom + 4;
-		menu.style.maxHeight = `${Math.max(120, below)}px`;
-	} else {
-		const h = Math.max(120, above);
-		menu.style.maxHeight = `${h}px`;
-		top = opts.anchor.top - 4 - h;
-	}
-	menu.style.left = `${left}px`;
-	menu.style.top = `${Math.max(8, top)}px`;
+	placePopup(menu, opts.anchor);
 
 	setTimeout(() => {
 		document.addEventListener('pointerdown', onDocDown, true);
