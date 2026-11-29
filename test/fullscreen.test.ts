@@ -48,3 +48,27 @@ describe('full screen', () => {
 		other.remove();
 	});
 });
+
+describe('full screen inside a contained ancestor', () => {
+	it('lifts containment while on, and puts the ancestor\'s style back after', async () => {
+		const box = document.createElement('form');
+		box.setAttribute('style', 'container-type: inline-size; color: red');
+		document.body.append(box);
+		const ta = document.createElement('textarea');
+		box.append(ta);
+		const ed = create(ta, { fullscreen: true });
+		const f = ed.canvas.iframe;
+		const d = f.contentDocument!;
+		d.open();
+		d.write(f.srcdoc);
+		d.close();
+		f.dispatchEvent(new Event('load'));
+		await ed.ready;
+		ed.exec('fullscreen');
+		expect(box.style.getPropertyValue('container-type')).toBe('normal');
+		ed.exec('fullscreen');
+		expect(box.getAttribute('style')).toBe('container-type: inline-size; color: red');
+		ed.destroy();
+		box.remove();
+	});
+});
