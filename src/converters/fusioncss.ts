@@ -5,6 +5,7 @@
  * setting; use `fusioncss.withColumns(n)` (or the editor's `columns` option)
  * for a grid other than 12.
  */
+import { IMAGE_FLOAT_MARGIN } from './classmap';
 import { createGridConverter, spanParser } from './grid';
 
 const BP: Record<string, string> = { base: 't', sm: 's', md: 'm', lg: 'l', xl: 'x' };
@@ -20,6 +21,13 @@ export const fusioncss = createGridConverter({
 		base12Implicit: true,
 	},
 	utilities: {
+		imageAlign: {
+			left: ['pull-left'],
+			right: ['pull-right'],
+			// block-center shifts the box by half its width: it needs to be a block
+			center: ['block-center'],
+			style: { left: IMAGE_FLOAT_MARGIN.left, right: IMAGE_FLOAT_MARGIN.right, center: 'display: block' },
+		},
 		// Buttons already use the neutral names (button primary / accent).
 		visibility: {
 			kind: 'classes',

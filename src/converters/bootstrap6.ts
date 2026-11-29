@@ -26,6 +26,7 @@ export const bootstrap6 = createGridConverter({
 		base12Implicit: true,
 	},
 	utilities: {
+		imageAlign: { left: ['float-start', 'me-3', 'mb-3'], right: ['float-end', 'ms-3', 'mb-3'], center: ['d-block', 'mx-auto'] },
 		buttons: [
 			[['button', 'primary'], ['btn', 'btn-solid', 'theme-secondary']],
 			[['button', 'accent'], ['btn', 'btn-solid', 'theme-primary']],

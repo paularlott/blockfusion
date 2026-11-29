@@ -62,14 +62,39 @@ const CSS = `
 	color: var(--bf-fg-muted);
 	font-size: 13px;
 }
-/* The chat popover: the conversation takes the room, the form stays in view */
+/* The chat popover: the conversation takes the room, the form stays in view.
+   The resize corner or the Expand button makes it bigger. */
 .bf-chatpop {
-	width: min(640px, calc(100vw - 16px));
+	width: min(760px, calc(100vw - 16px));
+	height: min(620px, calc(100vh - 16px));
+	min-width: min(320px, calc(100vw - 16px));
+	min-height: min(260px, 50vh);
+	max-width: calc(100vw - 16px);
+	resize: both;
+}
+.bf-chatpop.bf-chatpop-big {
+	width: min(1200px, calc(100vw - 16px));
+	height: 100vh;
+}
+@media (max-width: 600px) {
+	/* Full width on a narrow screen: only the height changes */
+	.bf-chatpop,
+	.bf-chatpop.bf-chatpop-big {
+		width: calc(100vw - 16px) !important;
+		resize: vertical;
+	}
 }
 .bf-chatpop .bf-chat-log {
-	flex: 1 1 auto;
+	flex: 1 1 0;
 	max-height: none;
-	min-height: 160px;
+	min-height: 64px;
+}
+/* Short of room (a small window, zoomed in): the whole chat scrolls, the form stays reachable */
+.bf-chatpop .bf-pop-body {
+	overflow: auto;
+	/* room for focus outlines, which the scrolling would clip */
+	margin: -4px;
+	padding: 4px;
 }
 .bf-chat-form {
 	display: grid;

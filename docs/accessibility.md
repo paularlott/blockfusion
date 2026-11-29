@@ -21,7 +21,7 @@ Every row and column has a focusable handle button in the canvas, placed before 
 - add, duplicate or delete;
 - settings;
 - insert a row above or below;
-- edit code.
+- edit a text column as HTML, or a code column's code.
 
 Some actions have shortcuts on the handle:
 
@@ -30,7 +30,30 @@ Some actions have shortcuts on the handle:
 - **Alt+Shift+← / Alt+Shift+→** resize a column.
 - **Delete** deletes.
 
-**Escape** in a column's text moves focus to that column's handle. After each structural change, focus stays on the moved or new item.
+**Escape** in a column's text moves focus to that column's handle, and **Escape** on the handle (with its menu closed) goes back to the text. After each structural change, focus stays on the moved or new item.
+
+## Mouse and touch extras
+
+Dragging is a convenience on top of the keyboard routes above, never the only way:
+
+- **Drag a row by its handle** to move it, or **a column by its handle** to move it within its row or into another row. Handles show a grab cursor. A press only becomes a drag after the pointer moves 4px, so a click still opens the menu. While dragging, a label ("Row 2", "Column 1 of row 2") follows the pointer, the item being moved is faded and outlined, and a thick line with round ends shows where it will land. The start is announced ("Moving row 2. Drop where the line shows, or press Escape to cancel."). **Escape** cancels. Dropping is one undo step and the result is announced ("Row moved, now row 2 of 4"). The caret stays where it was if it was in a column; otherwise focus goes to the moved item's handle.
+- **Drag the grip between two columns** to resize them. It snaps to the grid, shows the widths as it goes ("4 / 8"), and announces the result ("Columns now 4 and 8 of 12"). The grips are `aria-hidden` and out of the tab order: from the keyboard, use **Make wider** and **Make narrower** (Alt+Shift+← / →) on the column handle.
+- **Moving a column to another row from the keyboard:** **Move to row above** and **Move to row below** in the column menu (Alt+↑ / Alt+↓ on the column handle). It goes to the end of the row above or the start of the row below, with the same width rules as dragging: it keeps its width when there is room, and otherwise takes the free space and the widest columns there give way.
+- **The "+" buttons** centred just above and just below the active row (HTML rows included; faint until pointed at) open a small menu to add a row, a block or HTML/JavaScript above or below that row. They are named ("Add above row 2", "Add below row 2") but out of the tab order; from the keyboard, use **Insert row above** or **Insert row below** in the row menu, or Blocks and Add HTML on the toolbar, which add after the current row.
+- **What shows when.** The active row (the one you clicked or are typing in, or that has focus) shows its row handle, column handles, resize grips and "+" buttons. Hovering another row shows only its row handle, faintly and after a short pause, so you can still drag it. Touch screens always show the handles. Clicking outside the rows (the page margins, below the last row) or anywhere on the page outside the editor ends the current row, so the page shows without editing marks, as when it loads; `editor.deselect()` does the same from code.
+- **Add buttons.** An empty page shows Add row, Add block and Add HTML as ordinary buttons. Once there are rows, the "+" above and below the active row (and the row menu's Insert row above or below) add the next one.
+- **An empty page** has a typing area, labelled "Page text", before the add buttons in the tab order. Focusing it adds nothing; typing, pasting or dropping text into it makes a full-width row (one undo step), with the caret where it was. Clicking empty space on an empty page focuses it.
+
+Handles, grips and the "+" are at least 24×24px, use system colours in forced-colours mode, and dragging uses no animation.
+
+## Images
+
+- **Selecting.** Click an image, or select it from the keyboard with Shift+Arrow keys (with the caret beside it). The editor announces "Image: *alt text* selected. Press Alt+F10 for image tools."
+- **Image bar.** A selected image gets a small `role=toolbar` labelled "Image", above it (over the top of a tall image, never over the text below) and kept inside the visible part of the canvas: Edit…, Align, Size, Replace… and Remove. Like the main toolbar it is one tab stop with a roving tabindex (Arrow keys, Home and End). Align and Size open menus (`menuitemradio`, the current choice checked).
+- **Keys.** With an image selected, **Alt+F10** moves into the image bar; pressed again, it moves on to the main toolbar. **Escape** in the bar goes back to the image, still selected. The bar hides when the image is no longer selected or is removed, and while it scrolls out of sight (unless the bar has focus).
+- **Resize handles** sit on the corners on the side the image grows towards (both sides when centred), and never over the canvas's own controls (handles, insert buttons). They are for a mouse or finger only (24px targets, hidden from screen readers). Keyboard users have the same sizes in the bar's Size menu and the image dialog. A drag is one undo step and is announced ("Image width 40% of the column"); Escape during a drag cancels it.
+- **Every change** from the bar (align, size, replace, remove) is one undo step and is announced, and focus stays on the bar button used.
+- **Image dialog.** It previews the image address as it is typed, picked or uploaded, and says in a `role=status` line inside the dialog whether it loaded ("Preview: 800 × 600 pixels.") or not. The width has a unit, % of the column or pixels, with a labelled select.
 
 ## Announcements
 
@@ -49,6 +72,12 @@ Dialogs are modal `<dialog>` elements that:
 - keep focus inside;
 - close with Escape;
 - return focus to where it was, including inside the canvas.
+
+The add row dialog's layouts are radio buttons: arrow keys choose and Enter adds. Double-clicking a layout adds it too.
+
+The HTML source dialog fills nearly the whole window. **Edit HTML…** in a text column's handle menu opens it for just that column; applying is one undo step, and focus goes back to the column's handle either way.
+
+The assistant chat is a non-modal popover centred under the toolbar. Its **Expand** button (then **Shrink**) makes it as large as the window allows, for keyboard and touch users; with a mouse, its corner can also be dragged. The size is remembered for the session. On a narrow screen it is full width.
 
 Invalid fields are marked with `aria-invalid` and `aria-describedby`, pointing at a message under the field that stays until the value is fixed; the first invalid field gets focus. There are no browser validation bubbles. The image dialog shows upload progress and errors inside the dialog, in a `role=status` line.
 
@@ -88,6 +117,7 @@ It is a quick check, not a full accessibility audit. The image dialog asks for a
 | Indent / outdent | Mod+] / Mod+[ |
 | Align left / centre / right / justify | Mod+Shift+L / E / R / J |
 | Link | Mod+K |
+| Image bar (an image selected) / back to the image | Alt+F10 / Escape |
 | Clear formatting | Mod+\ |
 | Block menu, add row, HTML source | Mod+; then B, R, H |
 | Read aloud, dictate, assistant chat | Mod+; then S, D, A |

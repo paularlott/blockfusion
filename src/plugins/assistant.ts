@@ -589,6 +589,13 @@ export function chatPanel(editor: Editor, close?: () => void) {
 	};
 }
 
+const CHAT_SIZE_KEY = 'bf-chat-size';
+interface ChatSize {
+	big?: boolean;
+	width?: number;
+	height?: number;
+}
+
 /**
  * The chat in a popover centred under the toolbar, like the block menu. The
  * conversation (and a request still running) carries on while it's closed.
@@ -596,9 +603,14 @@ export function chatPanel(editor: Editor, close?: () => void) {
 function chatPopover(editor: Editor) {
 	const panel = chatPanel(editor, () => pop.close(true));
 	let built = false;
+	// Bigger for a long conversation: the button (keyboard and touch) or the resize corner
+	const sizeBtn = h('button', { type: 'button', className: 'bf-btn bf-btn-sm bf-chat-size' }, 'Expand');
 	const pop: CentredPopover = new CentredPopover(editor, {
 		title: 'Assistant',
 		className: 'bf-chatpop',
+		actions: [sizeBtn],
+		// As tall as the room below the toolbar allows, when expanded
+		maxHeight: Infinity,
 		// The author can work on the page while a request runs: stay open
 		closeOnFocusOut: false,
 		onClose: () => {
@@ -607,6 +619,51 @@ function chatPopover(editor: Editor) {
 			editor.toolbar.update();
 		},
 	});
+	/** The size chosen, remembered for the session. */
+	const remember = (size: ChatSize) => {
+		try {
+			sessionStorage.setItem(CHAT_SIZE_KEY, JSON.stringify(size));
+		} catch {
+			/* storage blocked: the size is just not remembered */
+		}
+	};
+	const recalled = (): ChatSize => {
+		try {
+			return JSON.parse(sessionStorage.getItem(CHAT_SIZE_KEY) ?? '{}') ?? {};
+		} catch {
+			return {};
+		}
+	};
+	const big = () => pop.el.classList.contains('bf-chatpop-big');
+	const setSize = (size: ChatSize) => {
+		pop.el.classList.toggle('bf-chatpop-big', !!size.big);
+		pop.el.style.width = size.width ? `${size.width}px` : '';
+		pop.el.style.height = size.height ? `${size.height}px` : '';
+		// The label says what it does; focus stays on it
+		sizeBtn.textContent = size.big ? 'Shrink' : 'Expand';
+		sizeBtn.setAttribute('aria-label', size.big ? 'Shrink chat' : 'Expand chat');
+	};
+	setSize({});
+	sizeBtn.addEventListener('click', () => {
+		const size = { big: !big() };
+		setSize(size);
+		remember(size);
+		pop.place();
+	});
+	// Dragging the resize corner sets an inline size: keep it for the session
+	// and, once the drag pauses, keep it on screen (it grows right and down from where it was)
+	let settle: ReturnType<typeof setTimeout> | undefined;
+	if (typeof ResizeObserver !== 'undefined') {
+		new ResizeObserver(() => {
+			if (!pop.isOpen || !pop.el.style.width) return;
+			remember({ big: big(), width: Math.round(parseFloat(pop.el.style.width)), height: Math.round(parseFloat(pop.el.style.height)) || undefined });
+			clearTimeout(settle);
+			settle = setTimeout(() => {
+				const r = pop.el.getBoundingClientRect();
+				if (r.right > window.innerWidth - 8 || r.left < 8) pop.place();
+			}, 200);
+		}).observe(pop.el);
+	}
 	/** The toolbar button says whether the chat is open (it opens a dialog, so aria-expanded). */
 	const expanded = (open: boolean) => editor.root.querySelector('.bf-toolbar [data-id="assistant"]')?.setAttribute('aria-expanded', String(open));
 	/**
@@ -650,6 +707,7 @@ function chatPopover(editor: Editor) {
 				built = true;
 			}
 			const opener = ed.root.querySelector<HTMLElement>('.bf-toolbar [data-id="assistant"]') ?? (document.activeElement as HTMLElement | null);
+			setSize(recalled());
 			pop.open(opener);
 			listen();
 			expanded(true);

@@ -276,7 +276,7 @@ class Dictation {
 		if (!this.marker || !this.alive() || !this.colId) return;
 		const ed = this.editor;
 		const d = ed.canvas.doc;
-		const content = ed.canvas.content(this.colId);
+		let content = ed.canvas.content(this.colId);
 		if (!content) return;
 		const marker = this.marker!;
 		marker.textContent = '';
@@ -323,6 +323,15 @@ class Dictation {
 			// Services that punctuate send several sentences at once: "delete
 			// last" takes back one sentence at a time.
 			for (const piece of t.match(/\s*[^.!?]+(?:[.!?]+|$)|\s*[.!?]+/g) ?? [t]) this.inserted.push({ kind: 'text', text: piece });
+		}
+		// The empty page's typing area becomes a real row on its first words
+		// (the canvas re-renders): carry on in the column that now has the caret
+		if (!content.isConnected) {
+			const now = ed.canvas.selectionCol ?? ed.activeCol;
+			const next = now ? ed.canvas.content(now) : null;
+			if (!now || !next) return this.stop(false);
+			this.colId = now;
+			content = next;
 		}
 		const at = sel.rangeCount ? sel.getRangeAt(0) : null;
 		if (at && content.contains(at.startContainer)) {

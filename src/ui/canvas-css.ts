@@ -13,7 +13,8 @@
 export const CANVAS_CSS = `
 :root { --bf-c-accent: #0e7490; --bf-c-accent-ink: #ffffff; --bf-c-ring: #0e7490; --bf-c-muted: #475569; --bf-c-line: #7c8797; }
 /* The left gutter holds the row handles, clear of every column */
-.bf-root { position: relative; padding: 20px 0 8px 40px; min-height: 120px; }
+/* 32px at the top: room for the first row's "+" above it */
+.bf-root { position: relative; padding: 32px 0 8px 40px; min-height: 120px; }
 .bf-root.bf-root-empty { padding-left: 16px; padding-right: 16px; }
 [data-bf-row] { position: relative !important; outline: 1px dashed transparent; outline-offset: 2px; }
 [data-bf-row]:hover, [data-bf-row].bf-active, [data-bf-row]:focus-within { outline-color: var(--bf-c-line); }
@@ -33,31 +34,110 @@ export const CANVAS_CSS = `
 	color: var(--bf-c-muted); font: italic 15px/1.4 system-ui, sans-serif;
 }
 [data-bf-col] > .bf-col-content.bf-is-empty:focus::before { content: none; }
+/* The empty page's typing area: a line with its prompt, not a row (no box,
+   no row outline); the prompt stays while it has focus, and focus shows as the ring */
+.bf-pending-row { margin: 0 0 4px; }
+.bf-pending-row > [data-bf-col], .bf-pending-row > [data-bf-col]:hover { outline: none; }
+.bf-pending-row > [data-bf-col] > .bf-col-content { min-height: 1.6em; padding: 4px 6px; text-align: left; }
+.bf-pending-row > [data-bf-col] > .bf-col-content.bf-is-empty,
+.bf-pending-row > [data-bf-col]:hover > .bf-col-content { outline: none; }
+/* Empty, the prompt is centred over the add buttons; typing makes a row, which takes the page's own alignment */
+.bf-pending-row > [data-bf-col] > .bf-col-content.bf-is-empty { text-align: center; }
+.bf-pending-row > [data-bf-col] > .bf-col-content.bf-is-empty::before { inset: 4px 0 auto 0; text-align: center; font-style: normal; }
+.bf-pending-row > [data-bf-col] > .bf-col-content.bf-is-empty:focus::before { content: attr(data-placeholder); }
 
-/* Handles: 28px targets, shown on hover, focus and for the active row; always on touch screens. */
+/* Handles: 28px targets, shown for the active or focused row (a faint row handle on hover); always on touch screens. */
 .bf-handle {
 	all: unset; box-sizing: border-box; position: absolute !important; z-index: 20;
 	width: 28px !important; height: 28px !important; min-width: 0 !important; max-width: none !important;
 	padding: 0 !important; margin: 0 !important; flex: none !important; float: none !important;
 	display: inline-flex !important; align-items: center; justify-content: center;
 	border: 0 !important; border-radius: 6px !important; background: var(--bf-c-accent) !important; color: var(--bf-c-accent-ink) !important;
-	box-shadow: 0 0 0 2px #ffffff !important; cursor: pointer !important; opacity: 0; visibility: visible !important;
-	transform: none !important; text-decoration: none !important;
+	box-shadow: 0 0 0 2px #ffffff !important; cursor: grab !important; opacity: 0; visibility: visible !important;
+	transform: none !important; text-decoration: none !important; touch-action: none; user-select: none; -webkit-user-select: none;
 	font: 600 12px/1 system-ui, sans-serif !important;
 }
 .bf-handle:hover { background: #0c6278 !important; color: #ffffff !important; }
 .bf-handle svg { width: 16px; height: 16px; pointer-events: none; }
 .bf-row-handle { top: 0 !important; left: -38px !important; right: auto !important; bottom: auto !important; }
 /* On the column's top edge, half above it, so it never covers the first line of text */
-.bf-col-handle { top: -14px !important; right: 4px !important; left: auto !important; bottom: auto !important; background: #ffffff !important; color: var(--bf-c-accent) !important; box-shadow: 0 0 0 1px var(--bf-c-accent), 0 0 0 3px #ffffff !important; }
+.bf-col-handle { top: -14px !important; right: calc(4px + var(--bf-nudge, 0px)) !important; left: auto !important; bottom: auto !important; background: #ffffff !important; color: var(--bf-c-accent) !important; box-shadow: 0 0 0 1px var(--bf-c-accent), 0 0 0 3px #ffffff !important; }
 .bf-col-handle:hover { background: #e3f3f7 !important; color: #0c4a5c !important; }
-/* Every column's handle shows while its row is hovered, focused or active */
-[data-bf-row]:hover > .bf-row-handle, [data-bf-row].bf-active > .bf-row-handle, [data-bf-row]:focus-within > .bf-row-handle,
-[data-bf-row]:hover > [data-bf-col] > .bf-col-handle, [data-bf-row].bf-active > [data-bf-col] > .bf-col-handle,
-[data-bf-row]:focus-within > [data-bf-col] > .bf-col-handle,
-.bf-handle:focus, .bf-handle[aria-expanded="true"] { opacity: 1; }
+/* Less clutter: the active (or focused) row shows all its controls. Hovering
+   another row shows only its row handle, faint and after a short pause so a
+   passing pointer doesn't flicker; enough to see it and drag it. Hidden
+   handles take no clicks, so nothing invisible is clicked by accident. */
+.bf-handle { pointer-events: none; }
+[data-bf-row]:hover > .bf-row-handle { pointer-events: auto; opacity: 0.55; transition: opacity 0s linear 150ms; }
+[data-bf-row]:hover > .bf-row-handle:hover { opacity: 1; transition: none; }
+[data-bf-row].bf-active > .bf-row-handle, [data-bf-row]:focus-within > .bf-row-handle,
+[data-bf-row].bf-active > [data-bf-col] > .bf-col-handle, [data-bf-row]:focus-within > [data-bf-col] > .bf-col-handle,
+.bf-handle:focus, .bf-handle[aria-expanded="true"] { opacity: 1; pointer-events: auto; transition: none; }
 .bf-handle:focus-visible { outline: 3px solid var(--bf-c-ring) !important; outline-offset: 2px !important; box-shadow: 0 0 0 2px #ffffff !important; }
-@media (hover: none) { .bf-handle { opacity: 1; } }
+@media (hover: none) { .bf-handle { opacity: 1; pointer-events: auto; } }
+
+/* Dragging: the row or column being moved is faded, and the pointer shows what is happening */
+.bf-dragged { opacity: 0.4 !important; outline: 2px dashed var(--bf-c-ring) !important; outline-offset: 2px !important; }
+/* The chip that follows the pointer while dragging ("Row 2", "Column 1 of row 2") */
+.bf-drag-chip {
+	position: absolute !important; z-index: 2147483001; pointer-events: none; box-sizing: border-box; white-space: nowrap;
+	padding: 4px 10px; border-radius: 6px; background: var(--bf-c-accent); color: #ffffff;
+	box-shadow: 0 0 0 2px #ffffff, 0 4px 12px rgba(15, 23, 42, 0.35); font: 600 13px/1.4 system-ui, sans-serif;
+}
+html.bf-moving, html.bf-moving * { cursor: grabbing !important; user-select: none !important; -webkit-user-select: none !important; }
+html.bf-resizing, html.bf-resizing * { cursor: col-resize !important; user-select: none !important; -webkit-user-select: none !important; }
+
+/* Column resize grip: a 24px wide strip on the boundary with the next column, with a slim bar.
+   Mouse and touch only (aria-hidden); the column menu and Alt+Shift+arrows resize from the keyboard. */
+.bf-col-grip {
+	all: unset; box-sizing: border-box; display: block !important; position: absolute !important; z-index: 15;
+	/* Clear of the row's top and bottom edges, where the column handles and "+" buttons are */
+	top: 16px !important; bottom: 16px !important; right: -12px !important; left: auto !important; width: 24px !important; height: auto !important;
+	margin: 0 !important; padding: 0 !important; cursor: col-resize !important; touch-action: none; user-select: none; -webkit-user-select: none;
+	opacity: 0; pointer-events: none;
+}
+.bf-col-grip::after {
+	content: ''; position: absolute; top: 6px; bottom: 6px; left: 10px; width: 4px; border-radius: 2px;
+	background: var(--bf-c-ring); box-shadow: 0 0 0 1px #ffffff;
+}
+.bf-col-grip:hover::after, html.bf-resizing .bf-col-grip::after { left: 9px; width: 6px; }
+.bf-canvas-dark .bf-col-grip::after { box-shadow: 0 0 0 1px #0f172a; }
+[data-bf-row].bf-active > [data-bf-col] > .bf-col-grip { opacity: 1; pointer-events: auto; }
+.bf-col-grip.bf-grip-off, html.bf-moving .bf-col-grip { display: none !important; }
+
+/* The live widths while a boundary is dragged */
+.bf-size-label {
+	position: absolute !important; z-index: 2147483000; pointer-events: none; box-sizing: border-box; min-width: 64px; text-align: center;
+	padding: 3px 8px; border-radius: 4px; background: #0f172a; color: #ffffff; box-shadow: 0 0 0 2px #ffffff;
+	font: 600 13px/1.4 system-ui, sans-serif; white-space: nowrap;
+}
+
+/* "+" centred just above each row (add above) and just below it (add below), shown for the
+   active row. It is always centred: resize grips stop short of the edges, and a column handle that
+   would sit under it moves aside (--bf-nudge, set by the canvas).
+   Keyboard: Insert row above/below in the row menu. */
+.bf-gap-add {
+	all: unset; box-sizing: border-box; position: absolute !important; z-index: 21;
+	left: calc(50% - 12px) !important; right: auto !important;
+	width: 24px !important; height: 24px !important; min-width: 0 !important; max-width: none !important;
+	padding: 0 !important; margin: 0 !important; flex: none !important; float: none !important;
+	display: inline-flex !important; align-items: center; justify-content: center;
+	border: 0 !important; border-radius: 50% !important; background: #ffffff !important; color: var(--bf-c-accent) !important;
+	box-shadow: 0 0 0 1px var(--bf-c-accent), 0 0 0 3px #ffffff !important; cursor: pointer !important;
+	opacity: 0; pointer-events: none; transform: none !important; touch-action: manipulation;
+}
+/* Just outside the row, clear of its edges and text */
+.bf-gap-add.bf-gap-top { top: -28px !important; bottom: auto !important; }
+.bf-gap-add.bf-gap-bottom { bottom: -28px !important; top: auto !important; }
+.bf-gap-add svg { width: 16px; height: 16px; pointer-events: none; }
+/* Faint in the active row until pointed at, then solid teal: they are quick mouse extras (Insert row
+   above/below in the row menu does the same from the keyboard), so they stay out of the way */
+[data-bf-row].bf-active > .bf-gap-add { opacity: 0.5; pointer-events: auto; }
+[data-bf-row].bf-active > .bf-gap-add:hover, .bf-gap-add:focus, .bf-gap-add[aria-expanded="true"] {
+	opacity: 1; pointer-events: auto; background: var(--bf-c-accent) !important; color: var(--bf-c-accent-ink) !important;
+}
+.bf-gap-add:focus-visible { outline: 3px solid var(--bf-c-ring) !important; outline-offset: 2px !important; }
+html.bf-moving .bf-gap-add, html.bf-resizing .bf-gap-add { opacity: 0 !important; pointer-events: none !important; }
 
 /* Raw HTML/JavaScript placeholders. */
 .bf-raw-box {
@@ -86,9 +166,9 @@ export const CANVAS_CSS = `
 .bf-canvas-dark .bf-cbtn[aria-pressed="true"] { background: #22d3ee !important; color: #0f172a !important; }
 .bf-canvas-dark .bf-raw-preview { border-color: #475569; }
 
-/* Add-row bar at the end of the canvas. */
-.bf-addbar { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; padding: 16px 0; margin-top: 8px; border-top: 1px dashed var(--bf-c-line); }
-.bf-empty { text-align: center; color: var(--bf-c-muted); font: 15px/1.5 system-ui, sans-serif; margin: 24px 0 0; }
+/* Add bar at the end of the canvas: always there, a light dashed line above it once the page has rows. */
+.bf-addbar { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; padding: 16px 0; margin-top: 8px; }
+.bf-addbar-end { padding: 12px 0 4px; margin-top: 20px; border-top: 1px dashed var(--bf-c-line); }
 .bf-drop-target { box-shadow: inset 0 0 0 3px var(--bf-c-ring) !important; }
 /* Dictation: words still being recognised, shown in place but never saved */
 .bf-dictation { color: var(--bf-c-muted); font-style: italic; border-bottom: 2px dotted var(--bf-c-ring); }
@@ -99,21 +179,37 @@ export const CANVAS_CSS = `
 img.bf-selected { outline: 3px solid var(--bf-c-ring); outline-offset: 2px; }
 /* "Go to" from the checker: a ring around the element, dark and light so it shows on any background. */
 .bf-flash { position: absolute !important; z-index: 2147483000; pointer-events: none; box-sizing: border-box; border: 3px solid #b45309; border-radius: 4px; box-shadow: 0 0 0 2px #fff, inset 0 0 0 2px #fff; animation: bf-flash 2.5s ease-out forwards; }
-.bf-drop-line { position: absolute !important; z-index: 2147483000; height: 4px; pointer-events: none; border-radius: 2px; background: #0e7490; box-shadow: 0 0 0 2px #fff; }
+.bf-drop-line { position: absolute !important; z-index: 2147483000; height: 6px; pointer-events: none; border-radius: 3px; background: #0e7490; box-shadow: 0 0 0 2px #fff; }
+/* End caps, so the landing spot reads as a marker, not a border */
+.bf-drop-line::before, .bf-drop-line::after {
+	content: ''; position: absolute; top: -5px; width: 16px; height: 16px; box-sizing: border-box; border-radius: 50%;
+	background: #0e7490; box-shadow: 0 0 0 2px #fff;
+}
+.bf-drop-line::before { left: -8px; }
+.bf-drop-line::after { right: -8px; }
+.bf-drop-line.bf-drop-line-v::before, .bf-drop-line.bf-drop-line-v::after { left: -5px; right: auto; }
+.bf-drop-line.bf-drop-line-v::before { top: -8px; }
+.bf-drop-line.bf-drop-line-v::after { top: auto; bottom: -8px; }
 @keyframes bf-flash { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
 
 @media (forced-colors: active) {
 	/* !important: the base rules above use it against site CSS */
-	.bf-handle, .bf-cbtn { forced-color-adjust: none; background: ButtonFace !important; color: ButtonText !important; border: 1px solid ButtonText !important; box-shadow: none !important; opacity: 1; }
-	.bf-handle:hover, .bf-col-handle:hover, .bf-cbtn:hover { background: ButtonFace !important; color: Highlight !important; border-color: Highlight !important; }
-	.bf-handle:focus-visible, .bf-cbtn:focus-visible { outline: 3px solid Highlight !important; outline-offset: 2px !important; box-shadow: none !important; }
+	.bf-handle, .bf-cbtn, .bf-gap-add { forced-color-adjust: none; background: ButtonFace !important; color: ButtonText !important; border: 1px solid ButtonText !important; box-shadow: none !important; }
+	/* Handles and "+" show as above (active row, faint row handle on hover) */
+	.bf-cbtn { opacity: 1; }
+	.bf-handle:hover, .bf-col-handle:hover, .bf-cbtn:hover, .bf-gap-add:hover { background: ButtonFace !important; color: Highlight !important; border-color: Highlight !important; }
+	.bf-handle:focus-visible, .bf-cbtn:focus-visible, .bf-gap-add:focus-visible { outline: 3px solid Highlight !important; outline-offset: 2px !important; box-shadow: none !important; }
 	[data-bf-col] > .bf-col-content:focus { outline: 3px solid Highlight; box-shadow: none; }
 	.bf-cbtn[aria-pressed="true"] { background: Highlight !important; color: HighlightText !important; }
 	[data-bf-row]:hover, [data-bf-row].bf-active { outline-color: CanvasText; }
 	[data-bf-col] > .bf-col-content.bf-is-empty { outline-color: CanvasText; }
 	.bf-raw-box { border-color: CanvasText; }
 	.bf-flash { forced-color-adjust: none; border-color: Highlight; box-shadow: none; }
-	.bf-drop-line { forced-color-adjust: none; background: Highlight; box-shadow: none; }
+	.bf-drop-line, .bf-drop-line::before, .bf-drop-line::after { forced-color-adjust: none; background: Highlight; box-shadow: none; }
+	.bf-drag-chip { forced-color-adjust: none; background: Canvas; color: CanvasText; border: 2px solid Highlight; box-shadow: none; }
+	.bf-dragged { outline-color: Highlight !important; }
+	.bf-col-grip::after { forced-color-adjust: none; background: Highlight; box-shadow: none; }
+	.bf-size-label { forced-color-adjust: none; background: Canvas; color: CanvasText; border: 1px solid CanvasText; box-shadow: none; }
 	::highlight(bf-reading) { background-color: Highlight; color: HighlightText; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; } .bf-flash, .bf-dictation { animation: none; } }

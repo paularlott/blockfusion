@@ -15,6 +15,10 @@ export interface PopoverOptions {
 	busy?: () => boolean;
 	/** Close when focus moves out of it (tabbing away). Default true. */
 	closeOnFocusOut?: boolean;
+	/** Buttons in the title bar, before Close. */
+	actions?: HTMLElement[];
+	/** Tallest it gets, in pixels, room allowing. Default 640. */
+	maxHeight?: number;
 	/** After it closes; `refocus` is true when focus went back (Escape, the close button). */
 	onClose?: (refocus: boolean) => void;
 }
@@ -37,7 +41,7 @@ export class CentredPopover {
 		this.el = h(
 			'div',
 			{ className: 'bf-pop ' + (opts.className ?? ''), role: 'dialog', 'aria-labelledby': titleId, hidden: true },
-			h('div', { className: 'bf-pop-head' }, h('h2', { className: 'bf-pop-title', id: titleId }, opts.title), close),
+			h('div', { className: 'bf-pop-head' }, h('h2', { className: 'bf-pop-title', id: titleId }, opts.title), h('div', { className: 'bf-pop-actions' }, ...(opts.actions ?? []), close)),
 			this.body,
 		);
 		if ('popover' in this.el) this.el.setAttribute('popover', 'manual');
@@ -102,7 +106,7 @@ export class CentredPopover {
 		const top = !inView
 			? Math.max(8, vh * 0.12)
 			: Math.max(8, Math.min(bar && bar.bottom > 0 ? bar.bottom + 8 : box.top + 8, vh - 248));
-		this.el.style.maxHeight = `${Math.min(640, vh - top - 8)}px`;
+		this.el.style.maxHeight = `${Math.min(this.opts.maxHeight ?? 640, vh - top - 8)}px`;
 		const w = this.el.getBoundingClientRect().width;
 		const mid = inView ? Math.max(box.left, 0) + (Math.min(box.right, vw) - Math.max(box.left, 0)) / 2 : vw / 2;
 		this.el.style.left = `${Math.max(8, Math.min(mid - w / 2, vw - w - 8))}px`;

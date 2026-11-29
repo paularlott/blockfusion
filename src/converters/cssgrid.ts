@@ -4,8 +4,9 @@
  * Breakpoints match fusionCSS: 768, 992, 1200 and 1600px, plus 1920px.
  * Hosts using this converter on their site include `dist/blockfusion-grid.css`
  * (12 columns) or the CSS from `cssGridStylesheet(n)` for another grid size.
- * The stylesheet is layout only (grid, spans, responsive hiding, and `bf-img`
- * for images that fit their column): everything else, including the `bf-btn`
+ * The stylesheet is layout only (grid, spans, responsive hiding, `bf-img`
+ * for images that fit their column and `bf-img-left`, `-right`, `-center` for
+ * aligned images): everything else, including the `bf-btn`
  * button classes, is styled by the site's own CSS.
  */
 import { createGridConverter, spanParser } from './grid';
@@ -35,6 +36,8 @@ export function cssGridStylesheet(columns = 12): string {
 		spans('col', columns),
 		// Images shrink to fit their column
 		`.bf-img{max-width:100%;height:auto}`,
+		// Aligned images: floated with room for the text beside them, or centred
+		`.bf-img-left{float:left;margin:0 1rem 1rem 0}.bf-img-right{float:right;margin:0 0 1rem 1rem}.bf-img-center{display:block;margin-left:auto;margin-right:auto}`,
 		`@media (max-width:${WIDTHS[0][1] - 0.02}px){.bf-hidden-xs{display:none!important}}`,
 	];
 	WIDTHS.forEach(([name, min], i) => {
@@ -60,6 +63,7 @@ export const cssgrid = createGridConverter((columns) => ({
 		base12Implicit: true,
 	},
 	utilities: {
+		imageAlign: { left: ['bf-img-left'], right: ['bf-img-right'], center: ['bf-img-center'] },
 		buttons: [
 			[['button', 'primary'], ['bf-btn', 'bf-btn-primary']],
 			[['button', 'accent'], ['bf-btn', 'bf-btn-accent']],

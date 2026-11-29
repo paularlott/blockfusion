@@ -43,8 +43,12 @@ Normal form posts therefore just work. On any other element, its current HTML be
 - **Rows and columns.**
   - Add a row with a layout picker: 1, 1/2+1/2, 1/3×3, 1/4×4, 2/3+1/3, 1/3+2/3, 3/4+1/4, 1/4+3/4, or a wide centre with narrow sides (1/4+1/2+1/4). Columns can be added, removed and resized afterwards, and exact spans set in column settings.
   - Add, remove, move, resize, duplicate and delete rows and columns.
+  - Drag a row or column by its handle to move it (a column can go into another row), and drag the grip between two columns to resize them on the grid. Every drag also has a keyboard route on the handles.
+  - On an empty page, Add row, Add block and Add HTML; after that, a "+" just above and just below the active row to add a row, block or HTML/JavaScript there.
+  - Click outside the rows (or anywhere outside the editor) to see the page without editing marks.
+  - An empty page can be typed into straight away: the first thing typed (or pasted) becomes a full-width row.
   - Clicking anywhere in a column, including the space below its text, puts the cursor at the end of its text. An empty column is outlined and shows a "Type here…" prompt.
-  - Row and column settings: class, id, element, background, inline style, custom attributes, and spans per breakpoint.
+  - Row and column settings: background colour and image (browse, upload or an address, with a preview, a fit of cover, contain, tile or natural size, and a position), element, id and classes, and under More, inline style and custom attributes; for columns, the width at each screen size.
 - **Blocks.** A block menu with search and categories, in a popover under the toolbar (or `/` on an empty line). A block is one or more rows, given as neutral rows or as HTML for any known framework. Inserting a block converts it to the active framework.
 - **Rich text.**
   - Paragraph, H1–H6 and preformatted.
@@ -52,6 +56,8 @@ Normal form posts therefore just work. On any other element, its current HTML be
   - Bold, italic, underline, strikethrough, subscript and superscript.
   - Quote, indent and outdent, bulleted and numbered lists, alignment.
   - Links, images and text colour.
+  - Image tools. A selected image (click it, or select it with Shift+Arrow keys) gets a small toolbar beside it: Edit, Align (none, left, centre, right), Size (25%, 50%, 75%, 100% of the column, original or custom) and Replace and Remove. Drag a corner to resize it in proportion. Alignment is written with the framework's own classes, and sizes as a share of the column (`width: 40%; height: auto`), so images scale with the page, small ones included.
+  - The image dialog previews the address as it is entered, and says when it doesn't load. Its width is a share of the column or a number of pixels.
   - Clear formatting, and an HTML source view.
   - Automatic paste cleaning. Pastes from Word, Google Docs, Excel and web pages keep their headings, lists, links, emphasis, tables and images, and lose the styles, classes and Office markup. Word's lists become real nested lists. Pictures that are files on the copier's computer are left out, with a message. Rows copied from a spreadsheet as text become a table. When the clipboard holds both text and a picture of it (as Word and Excel put there), the text is pasted.
 - **Raw HTML/JavaScript** rows and columns.

@@ -16,7 +16,8 @@ export const helpPlugin: Plugin = {
 			run: (ed) => {
 				const rows: Array<[string, string]> = [
 					['Move to the toolbar', 'Alt+F10'],
-					['Leave text for the column handle', 'Escape'],
+					['Image tools, with an image selected (Escape goes back)', 'Alt+F10'],
+					['Leave text for the column handle, and back again', 'Escape'],
 					['Open a handle menu', 'Enter, Space or Down arrow'],
 					['Move a row', 'Alt+Up / Alt+Down on its handle'],
 					['Move a column', 'Alt+Left / Alt+Right on its handle'],

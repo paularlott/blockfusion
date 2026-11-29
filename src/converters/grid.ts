@@ -17,6 +17,7 @@ import {
 	tokens,
 	wrapRaw,
 } from './html';
+import { formatBlocks, keepsWhitespace, normaliseBlocks } from './format';
 import type { SiteTheme } from '../types';
 import type { Converter, ParseContext, RenderOptions } from './types';
 
@@ -169,11 +170,17 @@ export function createGridConverter(config: GridConfig | ((columns: number) => G
 			col.kind = 'raw';
 			col.html = code;
 		} else {
-			const html = restoreRaw(el.innerHTML.trim(), ctx);
+			const inner = el.innerHTML.trim();
+			const html = restoreRaw(inner, ctx);
 			if (SCRIPTY.test(html)) {
+				// Code: byte for byte
 				col.kind = 'raw';
 				col.html = html;
-			} else col.html = mapHtml(html, 'in');
+			} else {
+				// Whitespace between blocks is formatting (see format.ts), not content
+				const keep = keepsWhitespace(el.getAttribute('style'));
+				col.html = mapHtml(keep ? html : restoreRaw(normaliseBlocks(inner), ctx), 'in');
+			}
 		}
 		if (attrs) col.attrs = attrs;
 		return col;
@@ -204,10 +211,13 @@ export function createGridConverter(config: GridConfig | ((columns: number) => G
 		let buffer: Node[] = [];
 
 		const flush = () => {
-			const html = restoreRaw(nodesToHtml(buffer).trim(), ctx);
+			const inner = nodesToHtml(buffer).trim();
+			const raw = restoreRaw(inner, ctx);
 			buffer = [];
-			if (!html) return;
-			if (SCRIPTY.test(html)) rows.push({ id: uid('r'), kind: 'raw', cols: [], raw: html });
+			if (!raw) return;
+			// Code stays byte for byte; other content loses the whitespace between blocks
+			const html = SCRIPTY.test(raw) ? raw : restoreRaw(normaliseBlocks(inner), ctx);
+			if (SCRIPTY.test(raw)) rows.push({ id: uid('r'), kind: 'raw', cols: [], raw });
 			else
 				rows.push({
 					id: uid('r'),
@@ -264,7 +274,10 @@ export function createGridConverter(config: GridConfig | ((columns: number) => G
 
 	function renderCol(col: Col, markers: boolean): string {
 		const tag = col.attrs?.tag || 'div';
-		const body = col.kind === 'raw' ? wrapRaw(col.html, markers) : mapHtml(col.html, 'out');
+		// Rich content is indented inside its column, a block per line (format.ts)
+		// (not where the column's own style keeps whitespace)
+		const rich = mapHtml(col.html, 'out');
+		const body = col.kind === 'raw' ? wrapRaw(col.html, markers) : keepsWhitespace(col.attrs?.style) ? rich : formatBlocks(rich, 2);
 		const open = `\t<${tag}${attrString(colClass(col), col.attrs)}>`;
 		return body ? `${open}\n${body}\n\t</${tag}>` : `${open}</${tag}>`;
 	}
@@ -292,6 +305,7 @@ export function createGridConverter(config: GridConfig | ((columns: number) => G
 		withColumns: (n: number) => createGridConverter(config, n),
 		stylesheet: cfg.stylesheet,
 		siteTheme: cfg.siteTheme,
+		imageAlignStyle: cfg.utilities?.imageAlign ? (cfg.utilities.imageAlign.style ?? {}) : undefined,
 		detect,
 		parse,
 		render,

@@ -55,4 +55,6 @@ editor.setCodeEditor((host, { value, labelId }) => {
 });
 ```
 
+The HTML source view (and **Edit HTML…** for a column) is nearly as large as the window, and the element your factory adds to `host` is stretched to fill it, whatever height it sets; an editor that sizes itself to its container (Ace does) follows. Raw code dialogs keep the height you set.
+
 Make sure the code editor you plug in doesn't trap the Tab key: users must be able to leave it with the keyboard.

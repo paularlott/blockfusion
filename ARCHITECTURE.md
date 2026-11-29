@@ -95,7 +95,7 @@ Plugins can add toolbar items, commands, panels, row and column menu items, bloc
 ## Accessibility
 
 - **Toolbar.** The toolbar uses `role=toolbar` with roving tabindex and arrow keys. Each button has a visible label or a tooltip, an `aria-label`, and `aria-pressed` for formatting state.
-- **Keyboard and screen readers.** Each row and column has a focusable handle with a menu, so moving, resizing, duplicating, deleting and changing settings never needs the mouse. Results are announced.
+- **Keyboard and screen readers.** Each row and column has a focusable handle with a menu, so moving, resizing, duplicating, deleting and changing settings never needs the mouse. Results are announced. Dragging rows, columns and column boundaries (`src/ui/drag.ts`, pointer events in the canvas) is a mouse and touch extra over the same commands.
 - **Dialogs.** Link, image, block picker and raw HTML use labelled dialogs that trap focus and return it to where it came from.
 - **Theme and contrast.** Light and dark follow `prefers-color-scheme`, and the host can force either with `data-theme`. Colour tokens meet AA contrast. The editor respects reduced motion and works in forced-colours mode.
 - **Contrast checker.** A built-in checker measures text contrast on the rendered canvas (over a gradient, against its worst colour stop), in both of the site's colour modes when it has two, and also warns about images without alt text, skipped headings and empty links. It's a quick check, not an audit.

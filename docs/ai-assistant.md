@@ -31,7 +31,7 @@ The **Assistant** button (sparkle icon) is a split button when chat is on: the b
   | `read_row` | Returns every column of one row in full. Changes nothing. | providers with `largeContext` |
   | `read_page` | Returns the text of every column (up to 30,000 characters). Changes nothing. | providers with `largeContext` |
 
-  Small (in-browser) models get the short list, which they follow more reliably. Each change is an undo step, and the latest request's changes have an Undo button in the chat; reading shows as a short note and isn't counted as a change. The conversation, and a request still running, carry on while the chat is closed, and the status line shows how long the current step has taken. A request stops when the model says it's done, repeats an action, or after eight rounds.
+  Small (in-browser) models get the short list, which they follow more reliably. Each change is an undo step, and the latest request's changes have an Undo button in the chat; reading shows as a short note and isn't counted as a change. The conversation, and a request still running, carry on while the chat is closed, and the status line shows how long the current step has taken. A request stops when the model says it's done, repeats an action, or after eight rounds. The chat window's **Expand** button makes it as large as the window allows (or drag its corner), and the size is kept for the session.
 
 ```js
 BlockFusion.create(el, {

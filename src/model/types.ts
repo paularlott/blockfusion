@@ -22,6 +22,9 @@ export const BREAKPOINT_LABELS: Record<Breakpoint, string> = {
 	xxl: 'Extra extra large and up',
 };
 
+/** Short names for where room is tight (the column width fields): the usual grid shorthand. */
+export const BREAKPOINT_SHORT: Record<Breakpoint, string> = { base: 'All', sm: 'SM', md: 'MD', lg: 'LG', xl: 'XL', xxl: 'XXL' };
+
 /** The usual grid size; a document or converter may use another. */
 export const DEFAULT_COLUMNS = 12;
 

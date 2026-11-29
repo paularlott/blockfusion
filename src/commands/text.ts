@@ -5,6 +5,7 @@
  * clean <span style> rather than legacy <font> tags.
  */
 import { NEUTRAL_FLUID_IMAGE } from '../converters/classmap';
+import { naturalSize, setImageSize, type ImageSize, type Natural } from './image';
 import type { Converter } from '../converters/types';
 import { escapeHtml } from '../converters/html';
 import type { Editor } from '../editor';
@@ -316,8 +317,10 @@ export function removeLink(editor: Editor, existing: HTMLAnchorElement | null): 
 export interface ImageSpec {
 	src: string;
 	alt: string;
-	width?: number;
-	height?: number;
+	/** A share of the column (width: N%), pixels, or the image's own size (null or left out). */
+	size?: ImageSize;
+	/** The image's own size, when known (the dialog's preview, the file picker). */
+	natural?: Natural | null;
 }
 
 /**
@@ -346,17 +349,14 @@ export function insertImage(d: Document, content: Element, img: HTMLImageElement
 
 export function applyImage(editor: Editor, spec: ImageSpec, existing: HTMLImageElement | null): boolean {
 	return editor.runText(existing ? 'Edit image' : 'Insert image', (d, content) => {
-		const target = existing && content.contains(existing) ? existing : d.createElement('img');
+		const target = (existing && content.contains(existing) ? existing : d.createElement('img')) as HTMLImageElement;
 		target.setAttribute('src', spec.src);
 		target.setAttribute('alt', spec.alt);
-		for (const k of ['width', 'height'] as const) {
-			if (spec[k]) target.setAttribute(k, String(spec[k]));
-			else target.removeAttribute(k);
-		}
-		if (editor.options.fluidImages) fluidImage(target as HTMLImageElement, editor.converter);
+		setImageSize(target, spec.size ?? null, spec.natural ?? (target === existing ? naturalSize(target) : null));
+		if (editor.options.fluidImages) fluidImage(target, editor.converter);
 		if (target !== existing) {
 			target.classList.remove('bf-selected');
-			insertImage(d, content, target as HTMLImageElement);
+			insertImage(d, content, target);
 		}
 	});
 }

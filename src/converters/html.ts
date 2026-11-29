@@ -114,13 +114,16 @@ export function nodesToHtml(nodes: Node[]): string {
  * Rewrite the class attribute of every element in a fragment. Returns the
  * input unchanged when no class changes, so markup is not reformatted.
  */
-export function mapFragmentClasses(html: string, map: (t: string[]) => string[]): string {
+export function mapFragmentClasses(html: string, map: (t: string[], el: Element) => string[]): string {
 	if (!/\bclass\s*=/i.test(html)) return html;
 	const root = fragment(html);
 	let changed = false;
 	for (const el of Array.from(root.querySelectorAll('[class]'))) {
 		const before = tokens(el.getAttribute('class'));
-		const after = map(before);
+		// The map may also change an image's style (the margin beside a float)
+		const style = el.getAttribute('style');
+		const after = map(before, el);
+		if (el.getAttribute('style') !== style) changed = true;
 		if (!sameTokens(before, after)) {
 			changed = true;
 			if (after.length) el.setAttribute('class', after.join(' '));

@@ -333,3 +333,127 @@ export function withoutIds(doc: Doc): unknown {
 		})),
 	};
 }
+
+/* ------------------------------------------------------ drag and drop */
+
+/**
+ * Move a row to a drop position: `index` counts the rows as they are now
+ * (0 is before the first, rows.length after the last). Returns false when
+ * the row would stay where it is.
+ */
+export function moveRowTo(doc: Doc, rowId: string, index: number): boolean {
+	const i = rowIndex(doc, rowId);
+	if (i < 0) return false;
+	index = Math.max(0, Math.min(doc.rows.length, Math.round(index)));
+	if (index === i || index === i + 1) return false;
+	const [row] = doc.rows.splice(i, 1);
+	doc.rows.splice(index > i ? index - 1 : index, 0, row);
+	return true;
+}
+
+/** Set the span a column has at `bp`, at the key a resize there changes. */
+function setSpanAt(col: Col, n: number, bp: Breakpoint, columns: number): void {
+	col.span = normaliseSpan({ ...col.span, [spanKeyFor(col.span, bp)]: n }, columns);
+}
+
+export interface ColMove {
+	/** The column moved to another row. */
+	otherRow: boolean;
+	/** Widths in the rows were changed to make room or fill the gap. */
+	resized: boolean;
+	/** The column's old row was left empty and removed. */
+	rowRemoved: boolean;
+}
+
+/**
+ * Move a column to a drop position in a row: `index` counts that row's
+ * columns as they are now. Within its row the column keeps every span.
+ * Into another row it keeps its width at `bp` when there is room; when the
+ * row is too full it takes the free space, at least an even share, and the
+ * widest columns there give up the rest. A row it leaves that filled the
+ * grid gives its width to the neighbour, so it stays full; a row it leaves
+ * empty is removed. Returns null when nothing changes (same place, a full
+ * or HTML target row).
+ */
+export function moveColTo(doc: Doc, colId: string, rowId: string, index: number, bp: Breakpoint = 'md'): ColMove | null {
+	const ref = findCol(doc, colId);
+	const target = findRow(doc, rowId);
+	if (!ref || !target || target.kind !== 'grid') return null;
+	const columns = columnsOf(doc);
+	const { row: source, col, colIndex } = ref;
+	index = Math.max(0, Math.min(target.cols.length, Math.round(index)));
+	if (target === source) {
+		if (index === colIndex || index === colIndex + 1) return null;
+		source.cols.splice(colIndex, 1);
+		source.cols.splice(index > colIndex ? index - 1 : index, 0, col);
+		return { otherRow: false, resized: false, rowRemoved: false };
+	}
+	if (target.cols.length >= columns) return null;
+
+	const at = (c: Col) => spanAt(c.span, bp, columns);
+	const sum = (cols: Col[]) => cols.reduce((n, c) => n + at(c), 0);
+	const width = at(col);
+	let resized = false;
+
+	// Out of its row
+	const sourceFull = sum(source.cols) === columns;
+	source.cols.splice(colIndex, 1);
+	const rowRemoved = !source.cols.length;
+	if (rowRemoved) doc.rows.splice(doc.rows.indexOf(source), 1);
+	else if (sourceFull) {
+		const nb = source.cols[colIndex - 1] ?? source.cols[colIndex];
+		setSpanAt(nb, at(nb) + width, bp, columns);
+		resized = true;
+	}
+
+	// Into the target row
+	const total = sum(target.cols);
+	target.cols.splice(index, 0, col);
+	// Fit only a row that fitted the grid before; a row that already wraps keeps its spans
+	if (total <= columns && total + width > columns) {
+		const share = Math.floor(columns / target.cols.length);
+		setSpanAt(col, Math.max(1, Math.min(width, Math.max(columns - total, share))), bp, columns);
+		// The widest of the others give up a unit at a time until the row fits
+		let over = sum(target.cols) - columns;
+		while (over > 0) {
+			let widest: Col | null = null;
+			for (const c of target.cols) if (c !== col && at(c) > 1 && (!widest || at(c) > at(widest))) widest = c;
+			if (!widest) break;
+			setSpanAt(widest, at(widest) - 1, bp, columns);
+			over--;
+		}
+		resized = true;
+	}
+	return { otherRow: true, resized, rowRemoved };
+}
+
+/**
+ * The span of the left column of a pair when the boundary between them is
+ * dragged `offset` pixels from the pair's left edge. `width` is the pair's
+ * width in pixels and `total` their combined span. Snaps to whole grid
+ * columns, at least 1 each.
+ */
+export function snapSpan(offset: number, width: number, total: number): number {
+	if (total < 2 || width <= 0) return Math.max(1, total - 1);
+	return Math.max(1, Math.min(total - 1, Math.round((offset / width) * total)));
+}
+
+/**
+ * Resize a column and the next one in its row at `bp`, keeping their
+ * combined span: the left one becomes `left` (at least 1, leaving at least
+ * 1). Returns both new spans, or null when nothing changes.
+ */
+export function resizePair(doc: Doc, colId: string, left: number, bp: Breakpoint = 'md'): { left: number; right: number; total: number } | null {
+	const ref = findCol(doc, colId);
+	const next = ref?.row.cols[ref.colIndex + 1];
+	if (!ref || !next) return null;
+	const columns = columnsOf(doc);
+	const a = spanAt(ref.col.span, bp, columns);
+	const total = a + spanAt(next.span, bp, columns);
+	if (total < 2) return null;
+	const want = Math.max(1, Math.min(total - 1, Math.round(left)));
+	if (want === a) return null;
+	setSpanAt(ref.col, want, bp, columns);
+	setSpanAt(next, total - want, bp, columns);
+	return { left: want, right: total - want, total };
+}

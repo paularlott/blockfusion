@@ -5,6 +5,8 @@
  *   hidden-xs ... hidden-xxl         hidden in that width range only
  *   button primary / button accent   the two standard buttons
  *   img-fluid                        an image that shrinks to fit its column
+ *   img-left / img-right / img-center an image floated left or right (text
+ *                                    wraps round it), or centred on its own line
  *
  * "Visible only in range X" is stored as hidden in every other range, so each
  * visibility state has exactly one neutral form and round trips are exact.
@@ -66,17 +68,89 @@ function coverOf(fr: Range[], r: Range): Range[] {
 /** The neutral class for an image that shrinks to fit its column. */
 export const NEUTRAL_FLUID_IMAGE = 'img-fluid';
 
+/** How an image sits in its column. */
+export type ImageAlign = 'none' | 'left' | 'right' | 'center';
+/** The neutral classes for an aligned image. */
+export const NEUTRAL_IMAGE_ALIGN: Record<Exclude<ImageAlign, 'none'>, string> = {
+	left: 'img-left',
+	right: 'img-right',
+	center: 'img-center',
+};
+
+/**
+ * Inline style for what a framework's classes leave out (the margin beside a
+ * float, when the framework has no spacing utilities). Used when nothing is
+ * configured: the neutral classes, styled inline.
+ */
+export const DEFAULT_IMAGE_ALIGN_STYLE: Record<Exclude<ImageAlign, 'none'>, string> = {
+	left: 'margin: 0 1rem 1rem 0',
+	right: 'margin: 0 0 1rem 1rem',
+	center: 'display: block; margin-left: auto; margin-right: auto',
+};
+/** The margin beside a floated image, for frameworks without spacing utilities. */
+export const IMAGE_FLOAT_MARGIN = DEFAULT_IMAGE_ALIGN_STYLE;
+
+export interface ImageAlignConfig {
+	/** The framework's classes for each alignment (neutral img-left, img-right, img-center). */
+	left: string[];
+	right: string[];
+	center: string[];
+	/**
+	 * Inline style the editor adds with the classes, for what the framework
+	 * has no class for (the margin beside a float in Bootstrap 3).
+	 */
+	style?: Partial<Record<Exclude<ImageAlign, 'none'>, string>>;
+}
+
 export interface UtilityConfig {
 	/** [neutral tokens, framework tokens] pairs. */
 	buttons?: Array<[string[], string[]]>;
 	/** The framework's classes for a fluid image (neutral img-fluid). Default img-fluid. */
 	image?: string[];
+	/** The framework's classes for an aligned image. Default: the neutral classes, with inline style. */
+	imageAlign?: ImageAlignConfig;
 	visibility?: ClassVisibility | DisplayVisibility;
 }
 
+/**
+ * Maps class lists. Given the element (an image), it also maps image
+ * alignment, adding or taking off the inline style that goes with it.
+ */
 export interface ClassMapper {
-	toFramework(tokens: string[]): string[];
-	toNeutral(tokens: string[]): string[];
+	toFramework(tokens: string[], el?: Element): string[];
+	toNeutral(tokens: string[], el?: Element): string[];
+}
+
+/** Each longhand property of a style string, as the browser writes it. */
+export function styleDeclarations(doc: Document, css: string): Array<[string, string]> {
+	if (!css) return [];
+	const probe = doc.createElement('span');
+	probe.setAttribute('style', css);
+	const out: Array<[string, string]> = [];
+	for (let i = 0; i < probe.style.length; i++) {
+		const prop = probe.style[i];
+		out.push([prop, probe.style.getPropertyValue(prop)]);
+	}
+	return out;
+}
+
+function tidyStyle(el: HTMLElement): void {
+	if (!el.style.length || !(el.getAttribute('style') ?? '').trim()) el.removeAttribute('style');
+}
+
+/** Take off a style the editor wrote, only when all of it is still there as written. */
+export function takeOff(el: HTMLElement, css: string): void {
+	const list = styleDeclarations(el.ownerDocument, css);
+	if (!list.length || !list.every(([prop, value]) => el.style.getPropertyValue(prop) === value)) return;
+	for (const [prop] of list) el.style.removeProperty(prop);
+	tidyStyle(el);
+}
+
+/** Add a style, unless the element sets any of its properties itself. */
+export function putOn(el: HTMLElement, css: string): void {
+	const list = styleDeclarations(el.ownerDocument, css);
+	if (!list.length || list.some(([prop]) => el.style.getPropertyValue(prop) !== '')) return;
+	for (const [prop, value] of list) el.style.setProperty(prop, value);
 }
 
 /**
@@ -126,14 +200,35 @@ function hiddenTokens(hidden: Set<Range>): string[] {
 export function makeClassMapper(cfg: UtilityConfig): ClassMapper {
 	const buttons: Array<[string[], string[]]> = [...(cfg.buttons ?? [])];
 	if (cfg.image) buttons.push([[NEUTRAL_FLUID_IMAGE], cfg.image]);
+	// Alignment before visibility: Bootstrap's d-block and Tailwind's block
+	// belong to centring there, not to a display rule
+	// (on images only: Foundation 5's left and Tailwind's block mx-auto mean
+	// other things on other elements)
+	const align = cfg.imageAlign;
+	const aligns = (['left', 'right', 'center'] as const).map((k) => ({
+		k,
+		neutral: NEUTRAL_IMAGE_ALIGN[k],
+		fw: align ? align[k] : [NEUTRAL_IMAGE_ALIGN[k]],
+		style: align ? (align.style?.[k] ?? '') : DEFAULT_IMAGE_ALIGN_STYLE[k],
+	}));
+	const isImg = (el?: Element) => el?.tagName === 'IMG';
 	const vis = cfg.visibility;
 
 	return {
-		toFramework(list) {
+		toFramework(list, el) {
 			const rw = new Rewriter(list);
 			for (const [neutral, fw] of buttons) {
 				const idx = rw.find(neutral);
 				if (idx) rw.replace(idx, fw);
+			}
+			if (isImg(el)) {
+				for (const a of aligns) {
+					const idx = rw.find([a.neutral]);
+					if (!idx) continue;
+					rw.replace(idx, a.fw);
+					// What the framework has no class for, unless the image has its own
+					putOn(el as HTMLElement, a.style);
+				}
 			}
 			if (vis) {
 				const idx = rw.indexWhere((t) => RANGES.some((r) => NEUTRAL_HIDDEN[r] === t));
@@ -146,11 +241,20 @@ export function makeClassMapper(cfg: UtilityConfig): ClassMapper {
 			return rw.result();
 		},
 
-		toNeutral(list) {
+		toNeutral(list, el) {
 			const rw = new Rewriter(list);
 			for (const [neutral, fw] of buttons) {
 				const idx = rw.find(fw);
 				if (idx) rw.replace(idx, neutral);
+			}
+			if (isImg(el)) {
+				for (const a of aligns) {
+					const idx = rw.find(a.fw);
+					if (!idx) continue;
+					rw.replace(idx, [a.neutral]);
+					// The neutral form has no inline margin: take off the one written for this framework
+					takeOff(el as HTMLElement, a.style);
+				}
 			}
 			if (vis?.kind === 'classes') {
 				const fr = frameworkRanges(vis);

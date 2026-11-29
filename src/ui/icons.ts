@@ -41,6 +41,7 @@ const P: Record<string, string> = {
 	search: '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>',
 	help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5v.01"/>',
 	audit: '<path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/>',
+	plus: '<path d="M12 5v14M5 12h14"/>',
 };
 
 export function icon(name: string): string {

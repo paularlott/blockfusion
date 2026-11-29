@@ -11,13 +11,15 @@ export interface CodeDialogOptions {
 	submitLabel?: string;
 	/** An extra field shown under the code (e.g. an option). */
 	after?: HTMLElement;
+	/** Nearly the whole window, the code editor filling it (the source view). */
+	full?: boolean;
 }
 
 /** Edit code with the configured code editor. Resolves with the new code, or null. */
 export function codeDialog(editor: Editor, opts: CodeDialogOptions): Promise<string | null> {
 	const labelId = nextId('bf-code-label');
 	const host = h('div', { className: 'bf-code-host' });
-	const wrap = h('div', { className: 'bf-field' }, h('label', { id: labelId, className: 'bf-label' }, opts.label), host);
+	const wrap = h('div', { className: 'bf-field bf-code-field' }, h('label', { id: labelId, className: 'bf-label' }, opts.label), host);
 	const instance = editor.codeEditor(host, { value: opts.value, mode: 'html', label: opts.label, labelId });
 	// Clicking the label focuses the editor, whatever it is.
 	wrap.querySelector('label')!.addEventListener('click', () => instance.focus());
@@ -27,6 +29,7 @@ export function codeDialog(editor: Editor, opts: CodeDialogOptions): Promise<str
 		description: opts.description,
 		body: opts.after ? [wrap, opts.after] : wrap,
 		wide: true,
+		full: opts.full,
 		submitLabel: opts.submitLabel ?? 'Save',
 		onSubmit: () => {
 			value = instance.getValue();

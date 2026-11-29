@@ -27,7 +27,7 @@ describe('column count', () => {
 	it('builds a 24 column fusionCSS that round-trips and keeps its grid size', () => {
 		const f24 = conv('fusioncss').withColumns!(24);
 		expect(f24.columns).toBe(24);
-		const html = '<div class="row">\n\t<div class="span-m16">\n<p>x</p>\n\t</div>\n\t<div class="span-m8">\n<p>y</p>\n\t</div>\n</div>';
+		const html = '<div class="row">\n\t<div class="span-m16">\n\t\t<p>x</p>\n\t</div>\n\t<div class="span-m8">\n\t\t<p>y</p>\n\t</div>\n</div>';
 		const doc = parseWith(f24, html);
 		expect(doc.columns).toBe(24);
 		expect(doc.rows[0].cols.map((c) => c.span.md)).toEqual([16, 8]);
@@ -110,7 +110,7 @@ describe('xl and xxl breakpoints', () => {
 
 describe('Bootstrap 6', () => {
 	const html =
-		'<div class="row">\n\t<div class="col-12 md:col-6 2xl:col-4">\n<p><a class="btn btn-solid theme-primary" href="#">Go</a></p>\n\t</div>\n\t<div class="md:col-6 md:d-none">\n<p>x</p>\n\t</div>\n</div>';
+		'<div class="row">\n\t<div class="col-12 md:col-6 2xl:col-4">\n\t\t<p><a class="btn btn-solid theme-primary" href="#">Go</a></p>\n\t</div>\n\t<div class="md:col-6 md:d-none">\n\t\t<p>x</p>\n\t</div>\n</div>';
 
 	it('parses prefix classes and round-trips', () => {
 		const b6 = conv('bootstrap6');

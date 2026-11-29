@@ -48,7 +48,7 @@ On a `<textarea>` the editor keeps the field up to date, so normal form posts ju
 
 ## What it does
 
-- **Layout:** add rows from a layout picker, then add, move, resize, duplicate and delete rows and columns, with spans per breakpoint and settings for class, id, background and attributes.
+- **Layout:** add rows from a layout picker, then add, move, resize, duplicate and delete rows and columns, with spans per breakpoint and settings for backgrounds (colour, or an image with fit and position), class, id and attributes.
 - **Rich text:** headings, fonts and sizes, bold, italic and the rest, lists, quotes, alignment, links, images and colour, an HTML source view, and paste cleaning for Word and Google Docs.
 - **Blocks:** a searchable block menu; blocks are data, so each one renders for whichever framework is active.
 - **Raw HTML and JavaScript** rows and columns, written out as they are and never run in the editor.

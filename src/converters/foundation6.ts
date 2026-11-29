@@ -4,6 +4,7 @@
  * xxlarge need `$breakpoint-classes` to include them).
  */
 import { foundationButtons } from './foundation5';
+import { IMAGE_FLOAT_MARGIN } from './classmap';
 import { createGridConverter, spanParser } from './grid';
 
 const BP: Record<string, string> = { base: 'small', sm: 'medium', md: 'large', lg: 'xlarge', xl: 'xxlarge' };
@@ -29,6 +30,13 @@ export const foundation6 = createGridConverter({
 		base12Implicit: true,
 	},
 	utilities: {
+		imageAlign: {
+			left: ['float-left'],
+			right: ['float-right'],
+			center: ['float-center'],
+			// No spacing utilities: the margin beside a float is inline
+			style: { left: IMAGE_FLOAT_MARGIN.left, right: IMAGE_FLOAT_MARGIN.right },
+		},
 		buttons: foundationButtons,
 		visibility: {
 			kind: 'classes',

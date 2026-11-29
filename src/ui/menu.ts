@@ -149,14 +149,27 @@ export function openMenu(host: HTMLElement, opts: MenuOptions): () => void {
 	current = { close };
 
 	host.appendChild(menu);
-	// Position below the anchor, flipping up or left when it would overflow.
+	// Below the anchor, or above it when it fits there and not below. When it
+	// fits neither way, the side with more room, with the menu cut to fit
+	// and scrolling, so every item can be reached.
 	const vw = window.innerWidth;
 	const vh = window.innerHeight;
 	const rect = menu.getBoundingClientRect();
 	let left = Math.min(opts.anchor.left, vw - rect.width - 8);
-	let top = opts.anchor.bottom + 4;
-	if (top + rect.height > vh - 8 && opts.anchor.top - rect.height - 4 > 8) top = opts.anchor.top - rect.height - 4;
 	left = Math.max(8, left);
+	const below = vh - 8 - (opts.anchor.bottom + 4);
+	const above = opts.anchor.top - 4 - 8;
+	let top: number;
+	if (rect.height <= below) top = opts.anchor.bottom + 4;
+	else if (rect.height <= above) top = opts.anchor.top - 4 - rect.height;
+	else if (below >= above) {
+		top = opts.anchor.bottom + 4;
+		menu.style.maxHeight = `${Math.max(120, below)}px`;
+	} else {
+		const h = Math.max(120, above);
+		menu.style.maxHeight = `${h}px`;
+		top = opts.anchor.top - 4 - h;
+	}
 	menu.style.left = `${left}px`;
 	menu.style.top = `${Math.max(8, top)}px`;
 

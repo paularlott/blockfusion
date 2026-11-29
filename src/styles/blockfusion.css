@@ -564,6 +564,12 @@
 	justify-content: space-between;
 	gap: 8px;
 }
+.bf-pop-actions {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 6px;
+}
 .bf-pop-title {
 	margin: 0;
 	font-size: 15px;
@@ -709,6 +715,50 @@
 }
 .bf-dialog-wide {
 	width: min(860px, calc(100vw - 24px));
+}
+/* The HTML source view: nearly the whole window, the code editor filling it */
+.bf-dialog-full {
+	width: min(1200px, calc(100vw - 32px));
+	height: calc(100vh - 64px);
+	height: calc(100dvh - 64px);
+	max-height: calc(100dvh - 24px);
+}
+.bf-dialog-full .bf-dialog-form {
+	height: 100%;
+	max-height: none;
+}
+.bf-dialog-full .bf-dialog-body {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-height: 0;
+}
+.bf-dialog-full .bf-code-field {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-height: 8rem;
+}
+.bf-dialog-full .bf-code-host {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-height: 0;
+}
+/* The textarea, or a host's editor (Ace and the like), fills the room */
+.bf-dialog-full .bf-code-host > * {
+	flex: 1 1 0;
+	min-height: 8rem;
+}
+.bf-dialog-full .bf-code {
+	min-height: 8rem;
+	resize: none;
+}
+@media (max-width: 600px) {
+	.bf-dialog-full {
+		width: calc(100vw - 16px);
+		height: calc(100dvh - 16px);
+	}
 }
 .bf-dialog::backdrop {
 	background: rgb(15 23 42 / 0.5);
@@ -919,6 +969,65 @@ select.bf-input {
 	margin-bottom: 6px;
 	padding: 0;
 }
+/* Row and column settings: groups with a heading, and the folded "More" */
+.bf-settings-group {
+	display: grid;
+	gap: 12px;
+	padding-top: 4px;
+}
+.bf-settings-group + .bf-settings-group,
+.bf-settings-group + .bf-more-settings {
+	margin-top: 4px;
+	padding-top: 16px;
+	border-top: 1px solid var(--bf-border);
+}
+.bf-settings-group > legend {
+	font-size: 15px;
+	font-weight: 600;
+	color: var(--bf-fg);
+}
+.bf-inline-fields[hidden] {
+	display: none;
+}
+.bf-more-settings {
+	display: grid;
+	gap: 12px;
+}
+.bf-more-settings > summary {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 32px;
+	width: fit-content;
+	padding: 0 8px 0 4px;
+	border-radius: 6px;
+	color: var(--bf-fg);
+	font-weight: 600;
+	cursor: pointer;
+	list-style: none;
+}
+.bf-more-settings > summary::-webkit-details-marker {
+	display: none;
+}
+.bf-more-settings > summary::before {
+	content: '';
+	width: 0;
+	height: 0;
+	border-style: solid;
+	border-width: 5px 0 5px 7px;
+	border-color: transparent transparent transparent currentColor;
+	transition: transform 0.15s;
+}
+.bf-more-settings[open] > summary::before {
+	transform: rotate(90deg);
+}
+.bf-more-settings > summary:hover {
+	background: var(--bf-surface-3);
+}
+.bf-more-settings > summary:focus-visible {
+	outline: 2px solid var(--bf-focus);
+	outline-offset: 2px;
+}
 .bf-layouts {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
@@ -949,8 +1058,18 @@ select.bf-input {
 }
 .bf-span-grid {
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+	/* Six across in the dialog on a desktop; fewer per line on a phone */
+	grid-template-columns: repeat(auto-fit, minmax(56px, 1fr));
 	gap: 8px;
+	/* A field showing an error grows; the others stay level with it */
+	align-items: start;
+}
+.bf-span-grid .bf-label {
+	white-space: nowrap;
+}
+.bf-span-grid .bf-input {
+	min-width: 0;
+	text-align: center;
 }
 .bf-file {
 	font: inherit;
@@ -989,6 +1108,86 @@ select.bf-input {
 	align-items: center;
 	justify-content: space-between;
 	gap: 8px;
+}
+
+/* --------------------------------------------------------------- image tools */
+
+/* The selected image's toolbar, floating beside it (ui/imagebar.ts) */
+.bf-imagebar {
+	position: fixed;
+	z-index: 900;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 2px;
+	max-width: calc(100vw - 16px);
+	padding: 4px;
+	border: 1px solid var(--bf-border-strong);
+	border-radius: 8px;
+	background: var(--bf-surface);
+	color: var(--bf-fg);
+	box-shadow: var(--bf-shadow);
+}
+.bf-imagebar-btn {
+	padding-inline: 8px;
+}
+.bf-imagebar-danger {
+	color: var(--bf-danger);
+}
+.bf-imagebar-danger:hover {
+	background: var(--bf-danger-soft);
+}
+/* While a corner is dragged the bar stays out of the way */
+.bf-imagebar.bf-imagebar-dragging {
+	pointer-events: none;
+	opacity: 0.4;
+}
+/* Corner handles: 24px targets (WCAG 2.5.8) around a 12px square, two-tone so
+   they show on any picture */
+.bf-imghandle {
+	position: fixed;
+	z-index: 899;
+	box-sizing: border-box;
+	width: 24px;
+	height: 24px;
+	margin: -12px 0 0 -12px;
+	touch-action: none;
+}
+.bf-imghandle::before {
+	content: "";
+	position: absolute;
+	inset: 6px;
+	border: 2px solid var(--bf-on-solid);
+	border-radius: 3px;
+	background: var(--bf-primary-solid);
+	box-shadow: 0 0 0 1px var(--bf-primary-solid);
+}
+.bf-imghandle-nw,
+.bf-imghandle-se {
+	cursor: nwse-resize;
+}
+.bf-imghandle-ne,
+.bf-imghandle-sw {
+	cursor: nesw-resize;
+}
+/* The image dialog: the width's unit beside it, and a preview of the address */
+.bf-input-line > .bf-size-unit {
+	flex: none;
+	width: auto;
+}
+.bf-img-preview {
+	display: grid;
+	gap: 4px;
+	justify-items: start;
+}
+.bf-img-preview-img {
+	display: block;
+	max-width: 100%;
+	max-height: 160px;
+	width: auto;
+	height: auto;
+	border: 1px solid var(--bf-border-strong);
+	border-radius: 6px;
+	background: var(--bf-surface-2);
 }
 
 /* --------------------------------------------------------------- modes */
@@ -1043,6 +1242,15 @@ select.bf-input {
 	.bf-layout-preview > span {
 		forced-color-adjust: none;
 		background: CanvasText;
+	}
+	.bf-imagebar {
+		border-color: CanvasText;
+	}
+	.bf-imghandle::before {
+		forced-color-adjust: none;
+		border-color: Canvas;
+		background: Highlight;
+		box-shadow: 0 0 0 1px CanvasText;
 	}
 	/* Colour swatches must keep their real colour. */
 	.bf-swatch {

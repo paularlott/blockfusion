@@ -26,6 +26,8 @@ export interface DialogOptions {
 	cancelLabel?: string;
 	extra?: DialogButton[];
 	wide?: boolean;
+	/** Nearly the whole window, with the body filling it (code editing). */
+	full?: boolean;
 	initialFocus?: HTMLElement | null;
 	/** Element to focus when the dialog closes; defaults to the one focused before. */
 	returnFocus?: HTMLElement | null;
@@ -61,7 +63,7 @@ export function openDialog(host: HTMLElement, opts: DialogOptions): Promise<bool
 		const dialog = h(
 			'dialog',
 			{
-				className: 'bf-dialog' + (opts.wide ? ' bf-dialog-wide' : ''),
+				className: 'bf-dialog' + (opts.full ? ' bf-dialog-full' : opts.wide ? ' bf-dialog-wide' : ''),
 				'aria-labelledby': titleId,
 				'aria-describedby': descId,
 			},

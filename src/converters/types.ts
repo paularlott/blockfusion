@@ -48,10 +48,16 @@ export interface Converter {
 	rowClass(row: Row): string;
 	/** Full class attribute for a column element (span classes plus the column's own). */
 	colClass(col: Col): string;
+	/**
+	 * Inline style the editor adds to an aligned image, for what the
+	 * framework's classes leave out (the margin beside a float when it has no
+	 * spacing utilities). Undefined: the neutral classes styled inline.
+	 */
+	imageAlignStyle?: Partial<Record<'left' | 'right' | 'center', string>>;
 	/** Map neutral utility classes (visibility, buttons) to this framework's. */
-	toFramework(tokens: string[]): string[];
+	toFramework(tokens: string[], el?: Element): string[];
 	/** Map this framework's utility classes to the neutral vocabulary. */
-	toNeutral(tokens: string[]): string[];
+	toNeutral(tokens: string[], el?: Element): string[];
 	/** Apply the utility mapping to every element in an HTML fragment. */
 	mapHtml(html: string, direction: 'out' | 'in'): string;
 }

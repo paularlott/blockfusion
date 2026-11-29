@@ -16,6 +16,8 @@ import {
 	insertRaw,
 	insertRow,
 	moveColBy,
+	moveColToRowCmd,
+	neighbourGridRow,
 	moveRowBy,
 	resizeColBy,
 	type InsertAt,
@@ -182,6 +184,13 @@ export const structurePlugin: Plugin = {
 			},
 			run: (ed, r) => moveColBy(ed, r.colId!, 1),
 		});
+		// Into another row (the keyboard route for dragging a column there)
+		const canMoveTo = (ed: Editor, r: { colId?: string }, dir: -1 | 1) => {
+			const target = r.colId ? neighbourGridRow(ed.doc, r.colId, dir) : undefined;
+			return !!target && target.cols.length < ed.columns;
+		};
+		colAct({ id: 'col-row-up', label: 'Move to row above', shortcut: 'Alt+ArrowUp', disabled: (ed, r) => !canMoveTo(ed, r, -1), run: (ed, r) => moveColToRowCmd(ed, r.colId!, -1) });
+		colAct({ id: 'col-row-down', label: 'Move to row below', shortcut: 'Alt+ArrowDown', disabled: (ed, r) => !canMoveTo(ed, r, 1), run: (ed, r) => moveColToRowCmd(ed, r.colId!, 1) });
 		colAct({
 			id: 'col-wider',
 			label: 'Make wider',
@@ -199,7 +208,13 @@ export const structurePlugin: Plugin = {
 			run: (ed, r) => resizeColBy(ed, r.colId!, -1),
 		});
 		colAct({ id: '---3', label: '', run: () => {} });
-		colAct({ id: 'col-edit-text', label: 'Edit text', visible: (ed, r) => !isRawCol(ed, r), run: (ed, r) => ed.canvas.focusCol(r.colId!) });
+		colAct({
+			id: 'col-edit-html',
+			label: 'Edit HTML…',
+			// From the source plugin, when it's installed
+			visible: (ed, r) => !isRawCol(ed, r) && ed.commands.has('columnHtml'),
+			run: (ed, r) => void ed.exec('columnHtml', { colId: r.colId }),
+		});
 		colAct({ id: 'col-edit-code', label: 'Edit code…', visible: isRawCol, run: (ed, r) => ed.editRaw(r.rowId, r.colId) });
 		const full = (ed: Editor, r: { rowId: string }) => (findRow(ed.doc, r.rowId)?.cols.length ?? ed.columns) >= ed.columns;
 		colAct({ id: 'col-add-before', label: 'Add column before', disabled: full, run: (ed, r) => addColCmd(ed, r.rowId, r.colId, 'before') });

@@ -31,8 +31,9 @@ The CSS grid converter needs a stylesheet:
 - The editor adds it to the canvas automatically.
 - Sites using it include `dist/blockfusion-grid.css` (12 columns) or the CSS from `cssGridStylesheet(n)`,
   as a link or pasted into their own stylesheet.
-- It is layout only: the grid, column spans, the `bf-hidden-*` classes and `bf-img` for images
-  that fit their column. Everything else,
+- It is layout only: the grid, column spans, the `bf-hidden-*` classes, `bf-img` for images
+  that fit their column and `bf-img-left`, `bf-img-right` and `bf-img-center` for aligned images.
+  Everything else,
   including the `bf-btn` button classes, comes from the site's own CSS.
 
 ## Grid size
@@ -75,6 +76,36 @@ Converters also map the utility classes the original contentbuilder converter ha
   - CSS grid: `bf-img`, from the grid stylesheet;
   - fusionCSS and Foundation: `img-fluid`. Both already make every image fluid in their base CSS;
     the class keeps it so on conversion to another framework, and a site's own CSS can style it.
+- **Aligned images.** The neutral forms are `img-left` and `img-right` (floated, with text beside
+  them) and `img-center` (centred on its own line). The image bar sets them. Floats get a margin
+  on the side the text is, from the framework's spacing utilities where it has them, otherwise
+  inline (`margin: 0 1rem 1rem 0`):
+
+  | Framework | Left | Right | Centre |
+  | --- | --- | --- | --- |
+  | Bootstrap 5 and 6 | `float-start me-3 mb-3` | `float-end ms-3 mb-3` | `d-block mx-auto` |
+  | Bootstrap 3 | `pull-left` + inline margin | `pull-right` + inline margin | `center-block` |
+  | Foundation 6 | `float-left` + inline margin | `float-right` + inline margin | `float-center` |
+  | Foundation 5 | `left` + inline margin | `right` + inline margin | `img-center` + inline `display: block; margin-left: auto; margin-right: auto` (Foundation 5 has no centring class) |
+  | fusionCSS | `pull-left` + inline margin | `pull-right` + inline margin | `block-center` + inline `display: block` |
+  | Tailwind | `float-left mr-4 mb-4` | `float-right ml-4 mb-4` | `block mx-auto` |
+  | CSS grid | `bf-img-left` | `bf-img-right` | `bf-img-center` (from the grid stylesheet) |
+
+  The mapping applies to `<img>` only, so Foundation 5's `left` or Tailwind's `block mx-auto` on
+  other elements is left alone. The model holds only the neutral class: the converter adds the
+  inline margin when it writes a framework that needs it and takes it off when it reads one (only
+  when it is exactly as written, and never over the image's own margin), so every conversion
+  (loading, pasting, switching framework, undo) gets it right. All the classes of a set must be
+  there to convert, so a bare `float-start` in existing content is written back unchanged; the
+  image bar still shows it as aligned left, and choosing another alignment replaces it. A
+  converter without alignment classes keeps the neutral classes and styles them inline (set
+  `imageAlign` in a grid converter's `utilities`).
+- **Image sizes** are not classes: a size from the image bar, the dialog or a drag is inline
+  `width: N%; height: auto`, a share of the column (small images scale up to it), the same in every framework. The
+  `width` and `height` attributes, when present, are the image's natural size: they give the
+  browser its shape before it loads (no layout shift) and never fix its size, as they always
+  come with `height: auto`. A width in pixels from the dialog is the `width` attribute, as
+  before; an unchanged width keeps the height it has.
 
 ## Guarantees (all tested)
 
@@ -85,6 +116,7 @@ Converters also map the utility classes the original contentbuilder converter ha
   - Unrecognised markup that contains scripts becomes a raw row.
   - Classes a converter doesn't own stay on the element.
 - **Raw code is verbatim.** It's written byte for byte between `<!--bf:raw-->` markers.
+- **Readable, stable output.** Each column's content is indented one level inside its column, with each block element (paragraph, heading, list, table row, quote, figure, div…) on its own line and nested blocks indented further. Only whitespace between block elements, in an element holding nothing but blocks, is added, so the page renders the same. Lists stay on one line (list items are often inline-block, where spaces between them would show). Text and inline markup beside blocks, `pre`, `textarea`, `script`, `style`, raw code, and anything inside an element whose `style` sets `white-space: pre`, `pre-wrap`, `pre-line` or `break-spaces` are left exactly as they are. Loading removes the added whitespace again (code is never touched), so load and save, repeated, give identical output with no growing indentation.
 
 ## Registering a converter
 

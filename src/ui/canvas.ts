@@ -7,11 +7,19 @@
 import type { Converter } from '../converters/types';
 import { escapeAttr } from '../converters/html';
 import type { Editor } from '../editor';
+import { spanKeyFor } from '../model/doc';
 import type { Col, Doc, Row } from '../model/types';
 import type { ColorMode, SiteTheme } from '../types';
 import { CANVAS_CSS } from './canvas-css';
 import { hIn } from './dom';
 import { icon } from './icons';
+
+/**
+ * The id of the empty page's typing area. It behaves as a column (typing,
+ * paste, formatting, the slash menu) and becomes a real row and column as
+ * soon as it has content (Editor.startFromPending).
+ */
+export const PENDING_COL = 'bf-pending';
 
 export interface CanvasConfig {
 	stylesheets: string[];
@@ -107,6 +115,8 @@ export class Canvas {
 		d.addEventListener('dragstart', () => ed.onCanvasDragStart());
 		d.addEventListener('dragend', () => ed.onCanvasDragEnd());
 		d.addEventListener('pointerdown', (e) => ed.onCanvasPointerDown(e));
+		d.addEventListener('compositionend', (e) => ed.onCanvasCompositionEnd(e));
+		ed.drag.attach(d);
 		this.applyTheme();
 		// Keep each column's "empty" mark current as its content changes, however it changes
 		if (typeof MutationObserver !== 'undefined') {
@@ -124,7 +134,10 @@ export class Canvas {
 			this.emptyObs.observe(this.root, { childList: true, characterData: true, subtree: true });
 		}
 		if (typeof ResizeObserver !== 'undefined') {
-			this.resizeObs = new ResizeObserver(() => this.fitHeight());
+			this.resizeObs = new ResizeObserver(() => {
+				this.fitHeight();
+				this.layoutControls();
+			});
 			this.resizeObs.observe(this.doc.documentElement);
 		}
 	}
@@ -153,6 +166,7 @@ export class Canvas {
 			link.href = absolute(href);
 			link.addEventListener('load', () => {
 				this.fitHeight();
+				this.layoutControls();
 				this.editor.refreshSiteTheme();
 			});
 			this.doc.head.insertBefore(link, anchor);
@@ -253,30 +267,61 @@ export class Canvas {
 
 	render(model: Doc, conv: Converter): void {
 		if (!this.doc) return;
-		const d = this.doc;
 		this.root.textContent = '';
 		const n = model.rows.length;
-		// An empty page has no row handles, so no gutter for them: centre what it shows
+		// An empty page has no row handles, so no gutter for them
 		this.root.classList.toggle('bf-root-empty', !n);
+		// An empty page is a place to type straight away
+		if (!n) this.root.appendChild(this.renderPending());
 		model.rows.forEach((row, i) => this.root.appendChild(this.renderRow(row, i, n, conv)));
-		// An empty page shows how to start; once there is content, the toolbar adds
-		if (!n) {
-			this.root.appendChild(hIn(d, 'p', { className: 'bf-empty' }, 'This page is empty. Add a row or a block to start.'));
-			this.root.appendChild(this.renderAddBar());
-		}
+		// An empty page offers what to add; once there are rows, the "+" on
+		// each row's edges adds the next one
+		if (!n) this.root.appendChild(this.renderAddBar(false));
 		this.savedRange = null;
-		requestAnimationFrame(() => this.fitHeight());
+		requestAnimationFrame(() => {
+			this.fitHeight();
+			this.layoutControls();
+		});
+	}
+
+	/**
+	 * The empty page's typing area: a plain line with a prompt, not a row, so
+	 * the page can start with any layout from the add buttons. It is not in
+	 * the document until something is typed, pasted or dropped into it; then
+	 * it becomes a full-width row. Focusing or clicking it adds nothing.
+	 */
+	private renderPending(): HTMLElement {
+		const d = this.doc;
+		const prompt = 'Start typing, or choose what to add';
+		// No grid classes: it must not look like a one-column row
+		const row = hIn(d, 'div', { className: 'bf-pending-row' });
+		const col = hIn(d, 'div', { 'data-bf-col': PENDING_COL });
+		const content = hIn(d, 'div', {
+			className: 'bf-col-content',
+			contenteditable: 'true',
+			role: 'textbox',
+			'aria-multiline': 'true',
+			'aria-label': 'Page text',
+			'aria-placeholder': prompt,
+			'data-placeholder': prompt,
+			'data-bf-content': PENDING_COL,
+		});
+		content.innerHTML = '<p><br></p>';
+		markEmpty(content);
+		col.append(content);
+		row.append(col);
+		return row;
 	}
 
 	private handle(kind: 'row' | 'col', label: string, rowId: string, colId?: string): HTMLElement {
 		const b = hIn(this.doc, 'button', {
 			type: 'button',
-			className: `bf-handle bf-${kind}-handle`,
+			className: `bf-handle bf-${kind}-handle bf-ui-control`,
 			contenteditable: 'false',
 			'aria-haspopup': 'menu',
 			'aria-expanded': 'false',
 			'aria-label': label,
-			'aria-keyshortcuts': kind === 'row' ? 'Alt+ArrowUp Alt+ArrowDown Delete' : 'Alt+ArrowLeft Alt+ArrowRight Alt+Shift+ArrowLeft Alt+Shift+ArrowRight Delete',
+			'aria-keyshortcuts': kind === 'row' ? 'Alt+ArrowUp Alt+ArrowDown Delete' : 'Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown Alt+Shift+ArrowLeft Alt+Shift+ArrowRight Delete',
 			'data-bf-handle': kind,
 			'data-bf-for-row': rowId,
 			'data-bf-for-col': colId,
@@ -290,19 +335,47 @@ export class Canvas {
 		return b;
 	}
 
+	/**
+	 * A "+" in the middle of a row's top or bottom edge, to add a row or block
+	 * above or below it. They show for a hovered or active row; keyboard
+	 * users have Insert row above/below in the row menu, so they are out of
+	 * the tab order.
+	 */
+	private gapButtons(rowId: string, i: number): HTMLElement[] {
+		return (['before', 'after'] as const).map((side) => {
+			const b = hIn(this.doc, 'button', {
+				type: 'button',
+				className: `bf-gap-add bf-gap-${side === 'before' ? 'top' : 'bottom'} bf-ui-control`,
+				contenteditable: 'false',
+				tabindex: '-1',
+				'aria-haspopup': 'menu',
+				'aria-expanded': 'false',
+				'aria-label': `Add ${side === 'before' ? 'above' : 'below'} row ${i + 1}`,
+				'data-bf-gap': rowId,
+				'data-bf-side': side,
+			});
+			b.innerHTML = icon('plus');
+			b.addEventListener('click', (e) => {
+				e.preventDefault();
+				this.editor.openInsertMenu(rowId, b, side);
+			});
+			return b;
+		});
+	}
+
 	private renderRow(row: Row, i: number, n: number, conv: Converter): HTMLElement {
 		const d = this.doc;
 		const label = `Row ${i + 1} of ${n}`;
 		if (row.kind === 'raw') {
 			const el = hIn(d, 'div', { 'data-bf-row': row.id, className: 'bf-raw-row' });
-			el.append(this.handle('row', `${label}, HTML code: actions`, row.id));
+			el.append(this.handle('row', `${label}, HTML code: actions`, row.id), ...this.gapButtons(row.id, i));
 			el.append(this.rawBox(row.raw ?? '', `${label}: HTML/JavaScript`, row.id));
 			return el;
 		}
 		const tag = row.attrs?.tag || 'div';
 		const el = hIn(d, tag, { 'data-bf-row': row.id, className: conv.rowClass(row) });
 		this.applyAttrs(el, row.attrs);
-		el.append(this.handle('row', `${label}: actions`, row.id));
+		el.append(this.handle('row', `${label}: actions`, row.id), ...this.gapButtons(row.id, i));
 		const m = row.cols.length;
 		row.cols.forEach((col, j) => el.append(this.renderCol(row, col, i, j, m, conv)));
 		return el;
@@ -315,6 +388,9 @@ export class Canvas {
 		this.applyAttrs(el, col.attrs);
 		const name = `Row ${i + 1}, column ${j + 1} of ${m}`;
 		el.append(this.handle('col', `${name}: actions`, row.id, col.id));
+		// A grip on the boundary with the next column, for resizing by mouse or touch
+		// (keyboard: Make wider/narrower, Alt+Shift+arrows on the handle)
+		if (j < m - 1) el.append(hIn(d, 'div', { className: 'bf-col-grip bf-ui-control', 'aria-hidden': 'true', contenteditable: 'false' }));
 		if (col.kind === 'raw') {
 			el.append(this.rawBox(col.html, `${name}: HTML/JavaScript`, row.id, col.id));
 		} else {
@@ -382,17 +458,17 @@ export class Canvas {
 		return box;
 	}
 
-	private renderAddBar(): HTMLElement {
+	private renderAddBar(end = this.editor.doc.rows.length > 0): HTMLElement {
 		const d = this.doc;
-		const mk = (label: string, ic: string, fn: () => void) => {
+		const mk = (label: string, fn: () => void) => {
 			const b = hIn(d, 'button', { type: 'button', className: 'bf-cbtn' });
-			b.innerHTML = icon(ic);
+			b.innerHTML = icon('plus');
 			b.append(label);
 			b.addEventListener('click', fn);
 			return b;
 		};
-		const mkAt = (label: string, ic: string, fn: (b: HTMLElement) => void) => {
-			const b = mk(label, ic, () => fn(b));
+		const mkAt = (label: string, fn: (b: HTMLElement) => void) => {
+			const b = mk(label, () => fn(b));
 			b.setAttribute('aria-haspopup', 'dialog');
 			b.setAttribute('aria-expanded', 'false');
 			return b;
@@ -400,11 +476,11 @@ export class Canvas {
 		return hIn(
 			d,
 			'div',
-			{ className: 'bf-addbar', role: 'group', 'aria-label': 'Add content at the end' },
-			mk('Add row', 'addRow', () => this.editor.exec('addRow', { at: 'end' })),
+			{ className: end ? 'bf-addbar bf-addbar-end' : 'bf-addbar', role: 'group', 'aria-label': end ? 'Add at the end of the page' : 'Start the page' },
+			mk('Add row', () => this.editor.exec('addRow', { at: 'end' })),
 			// Only when the page has blocks set up (the Blocks command says so)
-			this.editor.commands.get('blocks')?.isEnabled?.(this.editor) ? mkAt('Add block', 'blocks', (b) => this.editor.exec('blocks', { anchor: b, where: { at: 'end' } })) : null,
-			mk('Add HTML', 'code', () => this.editor.exec('addRaw', { at: 'end' })),
+			this.editor.commands.get('blocks')?.isEnabled?.(this.editor) ? mkAt('Add block', (b) => this.editor.exec('blocks', { anchor: b, where: { at: 'end' } })) : null,
+			mk('Add HTML', () => this.editor.exec('addRaw', { at: 'end' })),
 		);
 	}
 
@@ -426,6 +502,10 @@ export class Canvas {
 
 	content(colId: string): HTMLElement | null {
 		return this.doc?.querySelector(`[data-bf-content="${CSS.escape(colId)}"]`) ?? null;
+	}
+
+	colEl(colId: string): HTMLElement | null {
+		return this.doc?.querySelector(`[data-bf-col="${CSS.escape(colId)}"]`) ?? null;
 	}
 
 	rowEl(rowId: string): HTMLElement | null {
@@ -491,14 +571,18 @@ export class Canvas {
 		return colId;
 	}
 
-	/** Place the caret in a column (at the end by default). */
-	focusCol(colId: string, atStart = false): boolean {
+	/** Place the caret in a column: at the end by default, or the start, or after `offset` characters of its text. */
+	focusCol(colId: string, atStart = false, offset?: number): boolean {
 		const el = this.content(colId);
 		if (!el) return false;
 		el.focus({ preventScroll: true });
-		const r = this.doc.createRange();
-		r.selectNodeContents(el);
-		r.collapse(atStart);
+		let r: Range;
+		if (offset !== undefined) r = rangeAtTextOffset(el, offset);
+		else {
+			r = this.doc.createRange();
+			r.selectNodeContents(el);
+			r.collapse(atStart);
+		}
 		const sel = this.doc.getSelection()!;
 		sel.removeAllRanges();
 		sel.addRange(r);
@@ -602,12 +686,112 @@ export class Canvas {
 			this.doc.body.append(this.dropLine);
 		}
 		const left = box.left + 40;
-		this.dropLine.style.cssText = `top:${y + oy - 2}px;left:${left + ox}px;width:${box.right - left}px`;
+		this.dropLine.style.cssText = `top:${y + oy - 3}px;left:${left + ox}px;width:${box.right - left}px`;
 	}
 
 	hideDropLine(): void {
 		this.dropLine?.remove();
 		this.dropLine = null;
+	}
+
+	private overlays = new Map<string, HTMLElement>();
+
+	/**
+	 * An editor-only mark over the content (a drop bar, a size label), placed
+	 * at a box in canvas viewport coordinates. It lives in the body, outside
+	 * the rows, so it is never part of the content.
+	 */
+	placeOverlay(name: string, className: string, box: { top: number; left: number; width?: number; height?: number }): HTMLElement {
+		let el = this.overlays.get(name);
+		if (!el || !el.isConnected) {
+			el = this.doc.createElement('div');
+			el.setAttribute('aria-hidden', 'true');
+			this.doc.body.append(el);
+			this.overlays.set(name, el);
+		}
+		el.className = className;
+		const { ox, oy } = this.overlayOffset();
+		el.style.top = `${box.top + oy}px`;
+		el.style.left = `${box.left + ox}px`;
+		el.style.width = box.width !== undefined ? `${box.width}px` : '';
+		el.style.height = box.height !== undefined ? `${box.height}px` : '';
+		return el;
+	}
+
+	removeOverlay(name: string): void {
+		this.overlays.get(name)?.remove();
+		this.overlays.delete(name);
+	}
+
+	/** Show two neighbouring columns at new spans while their boundary is dragged (not saved). */
+	previewPair(leftId: string, rightId: string, left: number, right: number): void {
+		const conv = this.editor.converter;
+		const bp = this.editor.options.breakpoint;
+		const pairs: Array<[string, number]> = [
+			[leftId, left],
+			[rightId, right],
+		];
+		for (const [id, n] of pairs) {
+			const el = this.colEl(id);
+			const col = this.editor.doc.rows.flatMap((r) => r.cols).find((c) => c.id === id);
+			if (!el || !col) continue;
+			const active = el.classList.contains('bf-active');
+			el.className = conv.colClass({ ...col, span: { ...col.span, [spanKeyFor(col.span, bp)]: n } });
+			if (active) el.classList.add('bf-active');
+		}
+	}
+
+	/**
+	 * Keep each "+" near the middle of its edge but clear of the column
+	 * handles on that edge (a column boundary near the middle would put a
+	 * handle under it): slide it sideways by the least that clears them.
+	 */
+	/**
+	 * The "+" buttons stay centred on their row's edges. A column handle on
+	 * the top edge that would sit under the top "+" (a column boundary near
+	 * the middle of the row) moves left, clear of it.
+	 */
+	private layoutGaps(): void {
+		for (const row of Array.from(this.root.querySelectorAll<HTMLElement>(':scope > [data-bf-row]'))) {
+			const top = row.querySelector<HTMLElement>(':scope > .bf-gap-top');
+			const handles = Array.from(row.querySelectorAll<HTMLElement>(':scope > [data-bf-col] > .bf-col-handle'));
+			for (const h of handles) h.style.removeProperty('--bf-nudge');
+			if (!top) continue;
+			const r = row.getBoundingClientRect();
+			const centre = r.left + r.width / 2;
+			// The "+" with a little space either side
+			const [a, z] = [centre - 12 - 6, centre + 12 + 6];
+			for (const h of handles) {
+				const hr = h.getBoundingClientRect();
+				if (hr.width && hr.right > a && hr.left < z) h.style.setProperty('--bf-nudge', `${Math.ceil(hr.right - a)}px`);
+			}
+		}
+	}
+
+	/**
+	 * Show a resize grip only where its column and the next sit side by side
+	 * (not where the grid stacks them at this width).
+	 */
+	layoutControls(): void {
+		if (!this.doc) return;
+		for (const grip of Array.from(this.root.querySelectorAll<HTMLElement>('.bf-col-grip'))) {
+			const col = grip.parentElement!;
+			let next = col.nextElementSibling;
+			while (next && !next.hasAttribute('data-bf-col')) next = next.nextElementSibling;
+			let beside = false;
+			if (next) {
+				const a = col.getBoundingClientRect();
+				const b = next.getBoundingClientRect();
+				beside = a.width > 0 && b.width > 0 && Math.abs(a.top - b.top) < 2 && b.left >= a.right - 2;
+			}
+			grip.classList.toggle('bf-grip-off', !beside);
+		}
+		this.layoutGaps();
+	}
+
+	/** Forget the remembered caret (after deselecting). */
+	clearSavedSelection(): void {
+		this.savedRange = null;
 	}
 
 	focusHandle(kind: 'row' | 'col', id: string): boolean {
@@ -636,7 +820,43 @@ export class Canvas {
 /** Content that shows nothing: no text and no image, media or table. Dictation in progress counts as content. */
 const VISIBLE = 'img, video, audio, iframe, picture, svg, canvas, embed, object, table, hr, input, select, textarea, button, .bf-dictation';
 
+/** Whether content shows nothing (see VISIBLE). */
+export function isEmptyContent(content: Element): boolean {
+	return !(content.textContent ?? '').trim() && !content.querySelector(VISIBLE);
+}
+
 function markEmpty(content: HTMLElement): void {
-	const empty = !(content.textContent ?? '').trim() && !content.querySelector(VISIBLE);
-	content.classList.toggle('bf-is-empty', empty);
+	content.classList.toggle('bf-is-empty', isEmptyContent(content));
+}
+
+/** Characters of text before a point in an element (the caret's place in its text). */
+export function textOffsetOf(root: Node, node: Node, offset: number): number {
+	const r = root.ownerDocument!.createRange();
+	r.selectNodeContents(root);
+	try {
+		r.setEnd(node, offset);
+	} catch {
+		return (root.textContent ?? '').length;
+	}
+	return r.toString().length;
+}
+
+/** A collapsed range after `offset` characters of an element's text (at the end when it is shorter). */
+export function rangeAtTextOffset(root: Node, offset: number): Range {
+	const doc = root.ownerDocument!;
+	const r = doc.createRange();
+	const walker = doc.createTreeWalker(root, 4 /* NodeFilter.SHOW_TEXT */);
+	let left = Math.max(0, offset);
+	for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+		const len = (n as Text).length;
+		if (left <= len) {
+			r.setStart(n, left);
+			r.collapse(true);
+			return r;
+		}
+		left -= len;
+	}
+	r.selectNodeContents(root);
+	r.collapse(false);
+	return r;
 }

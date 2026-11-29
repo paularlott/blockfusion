@@ -3,7 +3,7 @@
 ```js
 const editor = BlockFusion.create(textareaOrElementOrSelector, options);
 
-editor.getHTML();                       // markup from the active converter
+editor.getHTML();                       // markup from the active converter, indented (see Frameworks)
 editor.setHTML(html);                   // any known framework, converted (undoable)
 editor.getDoc(); editor.setDoc(doc);    // the neutral model
 editor.setConverter('bootstrap5', { stylesheets: [...], bodyClass: 'container' }); // re-renders
@@ -23,13 +23,14 @@ editor.setMediaProvider(provider);      // see Media provider
 editor.addBlocks(blocks); editor.loadBlocks(url);
 editor.refreshSiteTheme();              // re-detect the site's colour mode after its CSS changes
 editor.focusCanvas();                   // put the caret back in the content
+editor.deselect();                      // no current row or column (as a click outside the rows does)
 editor.readCol(colId);                  // a column's content as clean HTML
 editor.togglePanel('blocks'); editor.showPanel(id); editor.closePanel();
 editor.ai;                              // the editor's AI for the page's own jobs, or null; see AI assistant
 
 editor.on('change', () => {});          // editor.off(event, fn) removes a listener
 editor.on('ready', () => {});
-editor.on('selectionchange', ({ rowId, colId }) => {});
+editor.on('selectionchange', ({ rowId, colId }) => {});  // both null after deselect
 editor.on('converterchange', ({ id }) => {});
 editor.on('colormodechange', ({ mode }) => {});
 editor.on('sitethemechange', ({ available }) => {});

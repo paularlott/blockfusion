@@ -3,6 +3,7 @@
  * Buttons follow the original contentbuilder mapping: fusionCSS
  * `button primary` is `btn btn-default`, `button accent` is `btn btn-primary`.
  */
+import { IMAGE_FLOAT_MARGIN } from './classmap';
 import { createGridConverter, spanParser } from './grid';
 
 const BP: Record<string, string> = { base: 'xs', sm: 'sm', md: 'md', lg: 'lg' };
@@ -18,6 +19,13 @@ export const bootstrap3 = createGridConverter({
 		base12Implicit: true,
 	},
 	utilities: {
+		imageAlign: {
+			left: ['pull-left'],
+			right: ['pull-right'],
+			center: ['center-block'],
+			// No spacing utilities: the margin beside a float is inline
+			style: { left: IMAGE_FLOAT_MARGIN.left, right: IMAGE_FLOAT_MARGIN.right },
+		},
 		buttons: [
 			[['button', 'primary'], ['btn', 'btn-default']],
 			[['button', 'accent'], ['btn', 'btn-primary']],

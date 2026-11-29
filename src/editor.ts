@@ -8,7 +8,7 @@ import { loadHTML } from './converters/convert';
 import { getConverter } from './converters/registry';
 import type { Converter } from './converters/types';
 import { History } from './history/history';
-import { clone, columnsOf, emptyDoc, findCol, findRow, insertRows, reId, scaleDoc, scaleRows } from './model/doc';
+import { clone, columnsOf, createRow, emptyDoc, findCol, findRow, insertRows, reId, scaleDoc, scaleRows } from './model/doc';
 import { DEFAULT_COLUMNS, type Block, type Breakpoint, type Doc, type Row } from './model/types';
 import { blockLineBreaks, cleanPasteResult, textToHtml, textToTable, type PasteFilter } from './paste/clean';
 import type {
@@ -27,22 +27,28 @@ import type {
 	ToolbarItem,
 } from './types';
 import { fluidImage, insertImage, normaliseContent, semanticInline, trailingBreaks } from './commands/text';
-import { Canvas } from './ui/canvas';
+import { Canvas, PENDING_COL, isEmptyContent, textOffsetOf } from './ui/canvas';
+import { CanvasDrag } from './ui/drag';
 import { deepActiveElement } from './ui/dialog';
 import { h, isMac } from './ui/dom';
 import { icon } from './ui/icons';
+import { ImageBar } from './ui/imagebar';
 import { Announcer } from './ui/live';
 import { closeMenus, openMenu } from './ui/menu';
 import { Toolbar, describeShortcut } from './ui/toolbar';
 import { builtinPlugins } from './plugins/index';
 import { textareaCodeEditor } from './ui/code-editor';
 import { editorAI, queuedProvider, type EditorAI } from './ai';
+import type { InsertAt } from './commands/structure';
 
-export type FocusTarget = { kind: 'row-handle' | 'col-handle' | 'col'; id: string; atStart?: boolean } | null;
+/** Where focus goes after a change. For a column, `offset` puts the caret after that many characters of its text. */
+export type FocusTarget = { kind: 'row-handle' | 'col-handle' | 'col'; id: string; atStart?: boolean; offset?: number } | null;
 
 export interface ApplyOptions {
 	focus?: FocusTarget | ((doc: Doc) => FocusTarget);
 	announce?: string | ((doc: Doc) => string);
+	/** Typing that follows in the same column (with this key) joins the same undo step. */
+	mergeKey?: string;
 }
 
 type Listener = (detail?: unknown) => void;
@@ -114,6 +120,8 @@ export class Editor {
 	readonly toolbar: Toolbar;
 	readonly canvas: Canvas;
 	readonly live: Announcer;
+	/** Dragging rows, columns and column boundaries in the canvas. */
+	readonly drag: CanvasDrag;
 	readonly ready: Promise<void>;
 	doc: Doc;
 	converter: Converter;
@@ -132,6 +140,8 @@ export class Editor {
 	activeRow: string | null = null;
 	activeCol: string | null = null;
 	selectedImage: HTMLImageElement | null = null;
+	/** Tools for the selected image: the floating image bar and resize handles. */
+	readonly imageBar: ImageBar;
 	isReady = false;
 	/** How the site switches light/dark, or null when the preview isn't available. */
 	siteTheme: SiteTheme | null = null;
@@ -200,6 +210,17 @@ export class Editor {
 		this.live = new Announcer(this.root);
 		this.toolbar = new Toolbar(this, header, `${this.options.label} toolbar`);
 
+		// A click on the page outside the editor (not on its toasts) ends the
+		// current row, as a click outside the rows does
+		const outside = (e: PointerEvent) => {
+			const t = e.target as Element | null;
+			if (!t || this.root.contains(t) || t.closest?.('.bf-toasts')) return;
+			this.deselect();
+		};
+		document.addEventListener('pointerdown', outside, true);
+		this.cleanups.push(() => document.removeEventListener('pointerdown', outside, true));
+		this.drag = new CanvasDrag(this);
+
 		// The side panel sticks below the toolbar, whose height changes as it
 		// wraps (and is 0 when the toolbar scrolls away on narrow screens).
 		if (typeof ResizeObserver !== 'undefined') {
@@ -264,6 +285,9 @@ export class Editor {
 		});
 		if (this.options.height === 'auto') this.canvas.iframe.style.minHeight = this.options.minHeight;
 		else this.canvas.iframe.style.height = this.options.height;
+
+		this.imageBar = new ImageBar(this);
+		this.cleanups.push(() => this.imageBar.destroy());
 
 		// Chrome keyboard shortcuts (undo/redo etc.) outside the canvas too.
 		this.root.addEventListener('keydown', (e) => this.onChromeKeyDown(e));
@@ -385,7 +409,8 @@ export class Editor {
 		const conv = this.resolveConverter(id);
 		this.converter = conv;
 		this.options.converter = id;
-		this.doc = this.fitDoc(this.doc);
+		// A copy: history entries share the current document
+		this.doc = clone(this.fitDoc(this.doc));
 		if (opts.stylesheets) this.setStylesheets(opts.stylesheets);
 		if (opts.bodyClass !== undefined) this.setBodyClass(opts.bodyClass);
 		this.canvas.setGridStylesheet(conv.stylesheet ?? '');
@@ -560,7 +585,8 @@ export class Editor {
 		this.focusCanvas();
 	}
 
-	focusCanvas(): void {
+	/** Focus the canvas: the active column, else the first one (at its start, or its end with `atEnd`), else the empty page's typing area. */
+	focusCanvas(atEnd = false): void {
 		if (this.activeCol && this.canvas.content(this.activeCol)) {
 			if (this.canvas.selectionCol === this.activeCol) this.canvas.restoreSelection();
 			else this.canvas.focusCol(this.activeCol);
@@ -568,8 +594,9 @@ export class Editor {
 		}
 		const first = this.doc.rows.find((r) => r.cols.some((c) => c.kind === 'rich'));
 		const col = first?.cols.find((c) => c.kind === 'rich');
-		if (col) this.canvas.focusCol(col.id, true);
-		else this.canvas.doc?.querySelector<HTMLElement>('.bf-addbar button, .bf-handle')?.focus();
+		if (col) this.canvas.focusCol(col.id, !atEnd);
+		// An empty page: its typing area
+		else if (!this.canvas.focusCol(PENDING_COL, true)) this.canvas.doc?.querySelector<HTMLElement>('.bf-handle, .bf-addbar button')?.focus();
 	}
 
 	exec(id: string, arg?: unknown): void {
@@ -689,6 +716,7 @@ export class Editor {
 		this.syncTextarea();
 		this.destroyed = true;
 		closeMenus();
+		this.drag.destroy();
 		this.toolbar.destroy();
 		for (const fn of this.cleanups.reverse()) {
 			try {
@@ -719,7 +747,7 @@ export class Editor {
 		const draft = clone(this.doc);
 		if (mutate(draft) === false) return false;
 		this.doc = draft;
-		this.history.record(label, before, draft);
+		this.history.record(label, before, draft, { mergeKey: opts.mergeKey });
 		this.renderCanvas();
 		const focus = typeof opts.focus === 'function' ? opts.focus(draft) : opts.focus;
 		if (focus) this.focusTarget(focus);
@@ -774,12 +802,53 @@ export class Editor {
 	}
 
 	private commitCol(colId: string, label: string, before: Doc, mergeKey?: string): void {
+		if (colId === PENDING_COL) return this.startFromPending(mergeKey !== undefined);
 		const html = this.readCol(colId);
 		const ref = findCol(this.doc, colId);
 		if (html === null || !ref || ref.col.html === html) return;
 		ref.col.html = html;
 		this.history.record(label, before, this.doc, { mergeKey });
 		this.changed();
+	}
+
+	/**
+	 * The empty page's typing area has content (typed, pasted, dropped,
+	 * dictated): it becomes a real full-width row holding it, with the caret
+	 * where it was, as one undo step. Typing straight on joins that step, so
+	 * undo goes back to the empty page.
+	 */
+	private startFromPending(typing: boolean): void {
+		const el = this.canvas.content(PENDING_COL);
+		if (!el || this.doc.rows.length) return;
+		const html = this.readCol(PENDING_COL) ?? '';
+		const probe = el.ownerDocument.createElement('div');
+		probe.innerHTML = html;
+		if (!html || isEmptyContent(probe)) return;
+		const sel = this.canvas.doc.getSelection();
+		const offset = sel?.rangeCount && sel.focusNode && el.contains(sel.focusNode) ? textOffsetOf(el, sel.focusNode, sel.focusOffset) : undefined;
+		const row = createRow([this.columns], this.options.breakpoint, '', this.columns);
+		const col = row.cols[0];
+		col.html = html;
+		this.apply(
+			'Add row',
+			(d) => {
+				insertRows(d, [row], 0);
+				// Already the current column: moving focus into it doesn't end the undo step
+				this.activeCol = col.id;
+				this.activeRow = row.id;
+			},
+			{
+				focus: { kind: 'col', id: col.id, offset },
+				// Not mid-word while typing: the caret staying put says enough
+				announce: typing ? '' : 'Row added',
+				mergeKey: typing ? `type:${col.id}` : undefined,
+			},
+		);
+	}
+
+	/** Typing with an input method: the empty page's typing area waits for the composed text. */
+	onCanvasCompositionEnd(e: Event): void {
+		if (this.canvas.colOf(e.target as Node) === PENDING_COL) this.commitCol(PENDING_COL, 'Typing', this.doc, 'type:');
 	}
 
 	private restore(target: Doc, message: string): void {
@@ -813,7 +882,8 @@ export class Editor {
 			} else if (wasHandle && handleId && this.canvas.focusHandle(wasHandle as 'row' | 'col', handleId)) {
 				/* focus kept on the same handle */
 			} else if (this.activeCol && this.canvas.content(this.activeCol)) this.canvas.focusCol(this.activeCol);
-			else this.focusCanvas();
+			// Redo after undoing back to the empty page: carry on at the end of the text
+			else this.focusCanvas(true);
 		}
 		this.announce(message);
 		this.toolbar.update();
@@ -822,7 +892,7 @@ export class Editor {
 
 	focusTarget(t: NonNullable<FocusTarget>): void {
 		if (t.kind === 'col') {
-			if (!this.canvas.focusCol(t.id, t.atStart)) this.canvas.focusHandle('col', t.id);
+			if (!this.canvas.focusCol(t.id, t.atStart, t.offset)) this.canvas.focusHandle('col', t.id);
 		} else this.canvas.focusHandle(t.kind === 'row-handle' ? 'row' : 'col', t.id);
 		// Make it the current row and column even if no focus event follows
 		// (a closing dialog can hand focus back elsewhere first).
@@ -833,7 +903,7 @@ export class Editor {
 	renderCanvas(): void {
 		if (!this.canvas.doc) return;
 		this.canvas.render(this.doc, this.converter);
-		this.selectedImage = null;
+		this.imageBar.select(null);
 		if (this.activeRow && !findRow(this.doc, this.activeRow)) this.activeRow = null;
 		if (this.activeCol && !findCol(this.doc, this.activeCol)) this.activeCol = null;
 		this.canvas.setActive(this.activeRow, this.activeCol);
@@ -892,6 +962,8 @@ export class Editor {
 		if (this.suppressInput) return;
 		const colId = this.canvas.colOf(e.target as Node);
 		if (!colId) return;
+		// Re-rendering mid-composition would lose it: wait for compositionend
+		if (colId === PENDING_COL && e.isComposing) return;
 		const label = e.inputType?.startsWith('delete') ? 'Delete text' : e.inputType === 'insertFromDrop' ? 'Drop' : 'Typing';
 		const before = clone(this.doc);
 		this.commitCol(colId, label, before, label === 'Drop' ? undefined : `type:${colId}`);
@@ -995,7 +1067,8 @@ export class Editor {
 		let hit: (() => void) | null = null;
 		if (mod && !e.altKey && e.code === 'KeyZ') hit = e.shiftKey ? () => this.redo() : () => this.undo();
 		else if (!isMac && e.ctrlKey && !e.shiftKey && !e.altKey && e.code === 'KeyY') hit = () => this.redo();
-		else if (e.altKey && e.key === 'F10') hit = () => this.toolbar.focus();
+		// Into the image bar when an image is selected, then on to the toolbar
+		else if (e.altKey && e.key === 'F10') hit = () => this.imageBar.enter() || this.toolbar.focus();
 		else if (!chrome) {
 			for (const cmd of this.commands.values()) {
 				if (cmd.shortcut && matchShortcut(cmd.shortcut, e)) {
@@ -1026,27 +1099,15 @@ export class Editor {
 		if (colId && colId !== this.activeCol && this.canvas.doc.activeElement?.getAttribute('data-bf-content') === colId) {
 			this.onCanvasFocus(this.canvas.content(colId)!);
 		}
+		this.imageBar.onSelection();
 		this.toolbar.update();
 		this.emit('selectionchange', { rowId: this.activeRow, colId: this.activeCol });
 	}
 
 	onCanvasClick(e: MouseEvent): void {
 		const t = e.target as HTMLElement;
-		if (this.selectedImage && this.selectedImage !== t) {
-			this.selectedImage.classList.remove('bf-selected');
-			if (!this.selectedImage.getAttribute('class')) this.selectedImage.removeAttribute('class');
-			this.selectedImage = null;
-		}
-		if (t.tagName === 'IMG' && this.canvas.colOf(t)) {
-			// Select the image so the image dialog edits it.
-			this.selectedImage = t as HTMLImageElement;
-			t.classList.add('bf-selected');
-			const r = this.canvas.doc.createRange();
-			r.selectNode(t);
-			const sel = this.canvas.doc.getSelection()!;
-			sel.removeAllRanges();
-			sel.addRange(r);
-		}
+		// Select an image clicked (the image dialog and bar act on it), or none
+		this.imageBar.onClick(t);
 		if (t.closest('a') && this.canvas.colOf(t)) e.preventDefault();
 	}
 
@@ -1058,8 +1119,45 @@ export class Editor {
 		// so "after the current row" means the row that was clicked. Text
 		// columns select themselves when they take focus.
 		const t = e.target as HTMLElement;
+		// A resize grip; a press on a handle may become a drag
+		if (this.drag.onPointerDown(e)) return;
 		if (this.typeInEmptySpace(e, t)) return;
+		// Empty canvas space on an empty page: the typing area
+		if (!this.doc.rows.length && e.button === 0 && !t.closest?.('button, [data-bf-content], .bf-addbar')) {
+			e.preventDefault();
+			this.canvas.focusCol(PENDING_COL);
+			return;
+		}
 		if (t.closest?.('[data-bf-row]') && !t.closest('[data-bf-content]')) this.onCanvasFocus(t);
+		// Outside every row (the margins, the gutter, below the last row): no
+		// current row, so the page shows without the editing marks
+		else if (e.button === 0 && this.doc.rows.length && !t.closest?.('[data-bf-row], button, a, input, textarea, select, [contenteditable="true"]')) {
+			e.preventDefault();
+			this.deselect();
+		}
+	}
+
+	/**
+	 * No current row or column, as when the editor loads: the caret leaves
+	 * the page and the handles, "+" buttons and outlines go, so the work can
+	 * be seen as it will look. Clicking a row (or Tab) brings them back.
+	 */
+	deselect(): void {
+		if (!this.activeRow && !this.activeCol) return;
+		this.history.seal();
+		this.activeRow = null;
+		this.activeCol = null;
+		this.canvas.setActive(null, null);
+		const doc = this.canvas.doc;
+		if (doc) {
+			const a = doc.activeElement as HTMLElement | null;
+			if (a && a !== doc.body) a.blur();
+			doc.getSelection()?.removeAllRanges();
+		}
+		this.canvas.clearSavedSelection();
+		this.imageBar.onSelection();
+		this.toolbar.update();
+		this.emit('selectionchange', { rowId: null, colId: null });
 	}
 
 	/**
@@ -1245,9 +1343,7 @@ export class Editor {
 						},
 			);
 		// The handle is in the iframe; translate its box to page coordinates.
-		const frame = this.canvas.iframe.getBoundingClientRect();
-		const r = btn.getBoundingClientRect();
-		const anchor = new DOMRect(frame.left + r.left, frame.top + r.top, r.width, r.height);
+		const anchor = this.canvasRectToPage(btn.getBoundingClientRect());
 		btn.setAttribute('aria-expanded', 'true');
 		const row = findRow(this.doc, rowId);
 		const label = kind === 'row' ? `Row ${this.doc.rows.indexOf(row!) + 1} actions` : `Column ${(row?.cols.findIndex((c) => c.id === colId) ?? 0) + 1} actions`;
@@ -1255,6 +1351,32 @@ export class Editor {
 			label,
 			items,
 			anchor,
+			returnFocus: btn,
+			onClose: () => btn.setAttribute('aria-expanded', 'false'),
+		});
+	}
+
+	/** A canvas element's box in the page's coordinates (for menus anchored in the canvas). */
+	private canvasRectToPage(r: DOMRect): DOMRect {
+		const frame = this.canvas.iframe.getBoundingClientRect();
+		return new DOMRect(frame.left + r.left, frame.top + r.top, r.width, r.height);
+	}
+
+	/** The "+" between rows: add a row or a block before `rowId`. */
+	openInsertMenu(rowId: string, btn: HTMLElement, side: 'before' | 'after' = 'before'): void {
+		const where: InsertAt = { at: side, rowId };
+		const blocks = this.commands.get('blocks');
+		const items = [
+			{ label: 'Add row here…', run: () => this.exec('addRow', where) },
+			...(blocks && (!blocks.isEnabled || blocks.isEnabled(this)) ? [{ label: 'Add block here…', run: () => this.exec('blocks', { anchor: btn, where }) }] : []),
+			{ label: 'Add HTML or JavaScript here…', run: () => this.exec('addRaw', where) },
+		];
+		btn.setAttribute('aria-expanded', 'true');
+		const i = this.doc.rows.findIndex((r) => r.id === rowId);
+		openMenu(this.root, {
+			label: `Add ${side === 'before' ? 'above' : 'below'} row ${i + 1}`,
+			items,
+			anchor: this.canvasRectToPage(btn.getBoundingClientRect()),
 			returnFocus: btn,
 			onClose: () => btn.setAttribute('aria-expanded', 'false'),
 		});
@@ -1273,6 +1395,13 @@ export class Editor {
 		if (e.key === 'ArrowDown' && !e.altKey && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
 			e.preventDefault();
 			this.openHandleMenu(kind, rowId, colId, e.currentTarget as HTMLElement);
+		}
+		// Escape on a column's handle goes back to its text: the other half of
+		// Escape in the text going to the handle (an HTML code column has none)
+		else if (e.key === 'Escape' && kind === 'col' && colId && !e.altKey && !e.shiftKey && !e.ctrlKey && !e.metaKey && this.canvas.content(colId)) {
+			e.preventDefault();
+			e.stopPropagation();
+			this.canvas.focusCol(colId);
 		}
 	}
 

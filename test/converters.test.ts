@@ -191,7 +191,9 @@ describe('loading foreign and unknown markup', () => {
 		const doc = loadHTML(html, getConverter('bootstrap5'));
 		expect(doc.rows).toHaveLength(1);
 		expect(doc.rows[0].cols[0].html).toBe(html);
-		expect(getConverter('bootstrap5')!.render(doc)).toContain(html);
+		// Saved indented, and loaded back unchanged
+		const again = loadHTML(getConverter('bootstrap5')!.render(doc), getConverter('bootstrap5'));
+		expect(again.rows[0].cols[0].html).toBe(html);
 	});
 
 	it('keeps classes it does not own', () => {
@@ -204,7 +206,7 @@ describe('loading foreign and unknown markup', () => {
 	it('converts old contentbuilder fusionCSS content to Bootstrap 3 like the PHP mapping', () => {
 		const html = '<div class="row"><div class="span-s12"><p><a class="button primary" href="#">x</a></p></div></div>';
 		expect(convertHTML(html, 'bootstrap3')).toBe(
-			'<div class="row">\n\t<div class="col-sm-12">\n<p><a class="btn btn-default" href="#">x</a></p>\n\t</div>\n</div>',
+			'<div class="row">\n\t<div class="col-sm-12">\n\t\t<p><a class="btn btn-default" href="#">x</a></p>\n\t</div>\n</div>',
 		);
 	});
 

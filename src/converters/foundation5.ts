@@ -5,6 +5,7 @@
  * has no xlarge grid classes, so an lg span is kept as `xlarge-N`, which
  * round-trips but is not styled by Foundation itself.
  */
+import { IMAGE_FLOAT_MARGIN } from './classmap';
 import { createGridConverter, spanParser } from './grid';
 
 const BP: Record<string, string> = { base: 'small', sm: 'medium', md: 'large', lg: 'xlarge' };
@@ -31,6 +32,13 @@ export const foundation5 = createGridConverter({
 		base12Implicit: true,
 	},
 	utilities: {
+		imageAlign: {
+			left: ['left'],
+			right: ['right'],
+			// No centring helper: the neutral class, centred inline
+			center: ['img-center'],
+			style: { ...IMAGE_FLOAT_MARGIN },
+		},
 		buttons: foundationButtons,
 		visibility: {
 			kind: 'classes',

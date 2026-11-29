@@ -28,6 +28,7 @@ export const tailwind = createGridConverter((columns) => ({
 		base12Implicit: false,
 	},
 	utilities: {
+		imageAlign: { left: ['float-left', 'mr-4', 'mb-4'], right: ['float-right', 'ml-4', 'mb-4'], center: ['block', 'mx-auto'] },
 		buttons: [
 			[['button', 'primary'], TAILWIND_PRIMARY],
 			[['button', 'accent'], TAILWIND_ACCENT],

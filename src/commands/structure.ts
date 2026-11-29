@@ -3,7 +3,7 @@
  * announcement, and focus lands on the moved/created item's handle so
  * keyboard users can carry on.
  */
-import type { Editor } from '../editor';
+import type { Editor, FocusTarget } from '../editor';
 import { confirmDialog } from '../ui/dialogs/confirm';
 import { describeShortcut } from '../ui/toolbar';
 import {
@@ -18,10 +18,13 @@ import {
 	findRow,
 	insertRows,
 	moveCol,
+	moveColTo,
 	moveRow,
+	moveRowTo,
 	removeCol,
 	removeRow,
 	resizeCol,
+	resizePair,
 	rowIndex,
 	spanAt,
 } from '../model/doc';
@@ -279,4 +282,76 @@ export function duplicateColCmd(editor: Editor, colId: string): void {
 		{ focus: () => ({ kind: 'col-handle', id }), announce: 'Column duplicated' },
 	);
 	if (!id) editor.announce(`A row can have at most ${editor.columns} columns`);
+}
+
+/* ------------------------------------------------ pointer drags */
+
+/** A row dragged by its handle to a drop position (see moveRowTo). */
+export function moveRowToCmd(editor: Editor, rowId: string, index: number, focus?: FocusTarget): boolean {
+	return editor.apply('Move row', (d) => moveRowTo(d, rowId, index), {
+		focus: focus ?? { kind: 'row-handle', id: rowId },
+		announce: (d) => `Row moved, now ${position(d, rowId)}`,
+	});
+}
+
+/** A column dragged by its handle to a drop position in a row (see moveColTo). */
+export function moveColToCmd(editor: Editor, colId: string, rowId: string, index: number, focus?: FocusTarget): boolean {
+	let how: ReturnType<typeof moveColTo> = null;
+	const ok = editor.apply(
+		'Move column',
+		(d) => {
+			how = moveColTo(d, colId, rowId, index, editor.options.breakpoint);
+			return how !== null;
+		},
+		{
+			focus: focus ?? { kind: 'col-handle', id: colId },
+			announce: (d) => {
+				const ref = findCol(d, colId)!;
+				const where = how?.otherRow ? `Column moved to row ${ref.rowIndex + 1}` : 'Column moved';
+				return `${where}, now column ${ref.colIndex + 1} of ${ref.row.cols.length}${how?.resized ? '. Widths adjusted to fit' : ''}`;
+			},
+		},
+	);
+	if (!ok) {
+		const target = findRow(editor.doc, rowId);
+		if (target && target.kind === 'grid' && target.cols.length >= editor.columns && !target.cols.some((c) => c.id === colId))
+			editor.announce(`Row ${rowIndex(editor.doc, rowId) + 1} is full: a row can have at most ${editor.columns} columns`);
+	}
+	return ok;
+}
+
+/** Two neighbouring columns resized by dragging the boundary between them. */
+export function resizePairCmd(editor: Editor, colId: string, left: number, focus?: FocusTarget): boolean {
+	let res: ReturnType<typeof resizePair> = null;
+	return editor.apply(
+		'Resize columns',
+		(d) => {
+			res = resizePair(d, colId, left, editor.options.breakpoint);
+			return res !== null;
+		},
+		{
+			focus: focus ?? { kind: 'col-handle', id: colId },
+			announce: () => `Columns now ${res!.left} and ${res!.right} of ${editor.columns}`,
+		},
+	);
+}
+
+/** The nearest row with columns above (-1) or below (1) a column's row, if any. */
+export function neighbourGridRow(doc: Doc, colId: string, dir: -1 | 1): Row | undefined {
+	const ref = findCol(doc, colId);
+	if (!ref) return undefined;
+	for (let i = ref.rowIndex + dir; i >= 0 && i < doc.rows.length; i += dir) if (doc.rows[i].kind === 'grid') return doc.rows[i];
+	return undefined;
+}
+
+/**
+ * Move a column into the row above (at its end) or below (at its start):
+ * the keyboard route for dragging a column to another row, with the same
+ * width rules (see moveColTo).
+ */
+export function moveColToRowCmd(editor: Editor, colId: string, dir: -1 | 1): void {
+	const target = neighbourGridRow(editor.doc, colId, dir);
+	if (!target) return editor.announce(dir < 0 ? 'No row above to move into' : 'No row below to move into');
+	if (target.cols.length >= editor.columns) return editor.announce(`That row is full: a row can have at most ${editor.columns} columns`);
+	moveColToCmd(editor, colId, target.id, dir < 0 ? target.cols.length : 0);
 }

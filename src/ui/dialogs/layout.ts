@@ -37,15 +37,25 @@ export function layoutDialog(editor: Editor, title = 'Add row'): Promise<number[
 	const layouts = layoutsFor(columns);
 	let result: number[] | null = null;
 	const radios: HTMLInputElement[] = [];
+	let submitting = false;
 	const list = h('div', { className: 'bf-layouts' });
 	layouts.forEach((l, i) => {
 		const id = `${name}-${i}`;
 		const r = h('input', { type: 'radio', name, id, value: String(i), className: 'bf-radio', checked: i === 0 });
 		radios.push(r);
-		list.append(h('label', { for: id, className: 'bf-layout' }, r, layoutPreview(l.spans), h('span', {}, l.name)));
+		const label = h('label', { for: id, className: 'bf-layout' }, r, layoutPreview(l.spans), h('span', {}, l.name));
+		// Double-click adds it straight away (the clicks before it have selected it)
+		label.addEventListener('dblclick', (e) => {
+			e.preventDefault();
+			r.checked = true;
+			if (submitting) return;
+			submitting = true;
+			label.closest('form')?.requestSubmit();
+		});
+		list.append(label);
 	});
 	const fieldset = h('fieldset', { className: 'bf-fieldset' }, h('legend', { className: 'bf-label' }, 'Columns'), list);
-	const hint = h('p', { className: 'bf-hint' }, 'Columns can be added, removed and resized afterwards.');
+	const hint = h('p', { className: 'bf-hint' }, 'Double-click a layout to add it straight away. Columns can be added, removed and resized afterwards.');
 
 	return openDialog(editor.root, {
 		title,
