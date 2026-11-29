@@ -87,7 +87,8 @@ export const formattingPlugin: Plugin = {
 				isEnabled: hasText,
 				value: (ed) => {
 					const cur = currentStyle(ed, prop);
-					return (cur && list().find((f) => f.value.replace(/\s/g, '') === cur.replace(/\s/g, ''))?.name) || (cur ? 'Custom' : 'Default');
+					// "Default font", not just "Default": the two menus side by side need telling apart
+					return (cur && list().find((f) => f.value.replace(/\s/g, '') === cur.replace(/\s/g, ''))?.name) || (cur ? `Custom ${label.toLowerCase()}` : `Default ${label.toLowerCase()}`);
 				},
 				items: (ed) => {
 					const cur = currentStyle(ed, prop)?.replace(/\s/g, '');

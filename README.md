@@ -19,7 +19,7 @@
 - **True WYSIWYG.** The page is edited inside your site's own stylesheets, in an iframe, so what you see is how it looks.
 - **Your framework's markup.** Content is written as clean grid markup for fusionCSS, Bootstrap 3, 5 or 6, Foundation 5 or 6, Tailwind CSS or a plain CSS grid, and markup from any of them converts to the others.
 - **Rows, columns and blocks.** Lay a page out in rows of columns, move and resize them, and insert ready-made blocks.
-- **Accessible.** WCAG 2.2 AA in light and dark, fully usable from the keyboard, with announcements for screen readers and a built-in contrast checker.
+- **Built with accessibility in mind.** To WCAG 2.2 AA in light and dark, usable from the keyboard, with announcements for screen readers and a built-in contrast checker. It is checked with automated tests and axe; see [Accessibility](docs/accessibility.md).
 - **No dependencies.** One script and one stylesheet, no CDN, MIT licensed.
 - **Optional extras.** Dictation and read aloud with the browser's speech APIs, and an AI assistant that rewrites text, describes images and changes the page on request, with models in the browser or on your server.
 

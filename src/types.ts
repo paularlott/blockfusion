@@ -241,8 +241,14 @@ export interface Command {
 	isEnabled?(editor: Editor): boolean;
 }
 
+/**
+ * On a narrow toolbar (under 600px) items marked `narrow: 'more'` move into a
+ * "More" menu; 'keep' stays on the bar. Unmarked items use the editor's
+ * defaults: undo, redo, text style, bold, italic, lists, link, image, blocks,
+ * add row and the assistant stay; the rest move.
+ */
 export type ToolbarItem =
-	| { type: 'button'; id: string; command: string; label?: string; icon?: string; toggle?: boolean; text?: string }
+	| { type: 'button'; id: string; command: string; label?: string; icon?: string; toggle?: boolean; text?: string; /** Opens a dialog or panel: aria-haspopup and aria-expanded instead of aria-pressed */ popup?: 'dialog' | 'menu'; narrow?: 'keep' | 'more' }
 	| {
 			type: 'menu';
 			id: string;
@@ -253,6 +259,7 @@ export type ToolbarItem =
 			items: (editor: Editor) => MenuItem[];
 			minWidth?: string;
 			isEnabled?: (editor: Editor) => boolean;
+			narrow?: 'keep' | 'more';
 	  }
 	| {
 			/**
@@ -267,6 +274,9 @@ export type ToolbarItem =
 			/** Name of the arrow part. Default "More <label> options". */
 			menuLabel?: string;
 			items: (editor: Editor) => MenuItem[];
+			/** The main part opens a dialog or panel (aria-haspopup and aria-expanded). */
+			popup?: 'dialog' | 'menu';
+			narrow?: 'keep' | 'more';
 	  }
 	| { type: 'separator'; id: string };
 
@@ -389,6 +399,12 @@ export interface EditorOptions {
 	 * Default "Mod+;". False turns them off.
 	 */
 	chordKey?: string | false;
+	/**
+	 * Typing "/" on an empty line opens the block menu (default true). Set
+	 * false for users who dictate, where saying "slash" should type one
+	 * (WCAG 2.1.4); the block menu is still on the toolbar and Mod+; then B.
+	 */
+	slashMenu?: boolean;
 	plugins?: Plugin[];
 	/** Breakpoint new layouts and resizes apply to. Default 'md'. */
 	breakpoint?: Exclude<Breakpoint, 'base'>;

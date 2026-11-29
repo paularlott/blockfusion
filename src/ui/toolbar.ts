@@ -7,7 +7,7 @@ import type { Editor } from '../editor';
 import type { ToolbarItem } from '../types';
 import { h, isMac } from './dom';
 import { icon } from './icons';
-import { openMenu } from './menu';
+import { openMenu, type MenuItem } from './menu';
 
 /** Turn "Mod+Shift+7" into a display string and an aria-keyshortcuts value. */
 export function describeShortcut(shortcut: string): { text: string; aria: string } {
@@ -31,7 +31,18 @@ export function commandKeys(editor: Editor, cmd: { shortcut?: string; chord?: st
 interface Entry {
 	item: ToolbarItem;
 	el: HTMLElement;
+	/** Index of its group (between separators), for the More menu's separators. */
+	group?: number;
+	/** Moves into the More menu on a narrow toolbar. */
+	more?: boolean;
+	/** The More button itself. */
+	isMore?: boolean;
 }
+
+/** Below this width the toolbar keeps its main tools and puts the rest in "More". */
+const NARROW = 600;
+/** What stays on a narrow toolbar unless an item says otherwise. */
+const KEEP_NARROW = new Set(['undo', 'redo', 'block', 'bold', 'italic', 'ul', 'ol', 'link', 'image', 'blocks', 'addRow', 'assistant']);
 
 export class Toolbar {
 	readonly el: HTMLElement;
@@ -49,9 +60,121 @@ export class Toolbar {
 		this.el.addEventListener('focusin', (e) => {
 			const i = this.entries.findIndex((x) => x.el === e.target);
 			if (i >= 0) this.setActive(i);
-			this.el.classList.remove('bf-tips-off');
+			const btn = e.target as HTMLElement;
+			if (btn.matches?.(':focus-visible') && !this.hovered) this.showTip(btn);
+		});
+		this.el.addEventListener('focusout', (e) => {
+			if (this.tipFor === e.target && !this.hovered) this.hideTips();
+		});
+		this.el.addEventListener('pointerover', (e) => {
+			const btn = (e.target as HTMLElement).closest?.<HTMLElement>('.bf-tbtn[data-tip]');
+			if (!btn) return;
+			this.hovered = btn;
+			this.showTip(btn);
+		});
+		this.el.addEventListener('pointerout', (e) => {
+			const btn = (e.target as HTMLElement).closest?.('.bf-tbtn[data-tip]');
+			if (!btn || btn.contains(e.relatedTarget as Node)) return;
+			this.hovered = null;
+			this.hideSoon();
+		});
+		// A click hides the tip (its button's menu or dialog takes over)
+		this.el.addEventListener('click', () => this.hideTips());
+
+		// One tooltip for the toolbar (WCAG 1.4.13): shown on hover and keyboard
+		// focus, it stays while the pointer moves onto it, and Escape or a click
+		// anywhere hides it. It is not part of its button, so it never runs it.
+		this.tip = h('div', { className: 'bf-tip', 'aria-hidden': 'true', hidden: true });
+		this.tip.addEventListener('pointerenter', () => clearTimeout(this.tipTimer));
+		this.tip.addEventListener('pointerleave', () => this.hideSoon());
+		this.tip.addEventListener('pointerdown', (e) => {
+			// Pass the press on to the toolbar button under the tip, if any
+			e.preventDefault();
+			this.hideTips();
+			const under = host.ownerDocument.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
+			const btn = under?.closest?.<HTMLElement>('.bf-tbtn');
+			if (btn && this.el.contains(btn)) {
+				btn.focus();
+				btn.click();
+			}
+		});
+		const doc = host.ownerDocument;
+		const onKey = (e: KeyboardEvent) => {
+			// Escape hides a showing tip and does nothing else
+			if (e.key === 'Escape' && !this.tip.hidden) {
+				this.hideTips();
+				e.preventDefault();
+				e.stopPropagation();
+			}
+		};
+		const onDown = (e: Event) => {
+			if (!this.tip.contains(e.target as Node)) this.hideTips();
+		};
+		doc.addEventListener('keydown', onKey, true);
+		doc.addEventListener('pointerdown', onDown, true);
+		this.offs.push(() => {
+			doc.removeEventListener('keydown', onKey, true);
+			doc.removeEventListener('pointerdown', onDown, true);
 		});
 		host.appendChild(this.el);
+		host.appendChild(this.tip);
+		if (typeof ResizeObserver !== 'undefined') {
+			let was: boolean | null = null;
+			const ro = new ResizeObserver(() => {
+				const now = this.el.clientWidth > 0 && this.el.clientWidth < NARROW;
+				if (now !== was) {
+					was = now;
+					this.applyNarrow();
+				}
+			});
+			ro.observe(this.el);
+			this.offs.push(() => ro.disconnect());
+		}
+	}
+
+	private tip: HTMLElement;
+	private tipFor: HTMLElement | null = null;
+	private hovered: HTMLElement | null = null;
+	private tipTimer = 0;
+	private offs: Array<() => void> = [];
+
+	/** Whether a tooltip is showing. */
+	get tipShowing(): boolean {
+		return !this.tip.hidden;
+	}
+
+	private showTip(btn: HTMLElement): void {
+		clearTimeout(this.tipTimer);
+		const text = btn.getAttribute('data-tip');
+		if (!text || btn.getAttribute('aria-expanded') === 'true') return this.hideTips();
+		this.tipFor = btn;
+		this.tip.textContent = text;
+		this.tip.hidden = false;
+		const host = this.tip.offsetParent as HTMLElement | null;
+		const hr = (host ?? this.el).getBoundingClientRect();
+		const br = btn.getBoundingClientRect();
+		const w = this.tip.offsetWidth;
+		const left = Math.min(Math.max(4, br.left + br.width / 2 - w / 2 - hr.left), hr.width - w - 4);
+		this.tip.style.left = `${Math.max(4, left)}px`;
+		this.tip.style.top = `${br.bottom - hr.top}px`;
+	}
+
+	/** After a moment, so the pointer can cross onto the tip. */
+	private hideSoon(): void {
+		clearTimeout(this.tipTimer);
+		this.tipTimer = window.setTimeout(() => {
+			if (this.tip.matches(':hover') || this.hovered) return;
+			// Keep the focused button's tip for keyboard users
+			const f = document.activeElement as HTMLElement | null;
+			if (f && this.el.contains(f) && f.matches(':focus-visible')) this.showTip(f);
+			else this.hideTips();
+		}, 150);
+	}
+
+	destroy(): void {
+		for (const off of this.offs) off();
+		this.offs = [];
+		this.tip.remove();
 	}
 
 	add(item: ToolbarItem, where?: { before?: string; after?: string }): void {
@@ -73,6 +196,9 @@ export class Toolbar {
 
 	/** Build the DOM, optionally in the order of `layout` (ids, '|' separators). */
 	build(layout?: string[]): void {
+		// Rebuilding (a plugin adding a button after load) must not lose focus
+		const focused = this.el.contains(document.activeElement) ? (document.activeElement as HTMLElement).getAttribute('data-id') : null;
+		const activeId = this.entries[this.active]?.item.id;
 		this.el.textContent = '';
 		this.entries = [];
 		let list = this.items;
@@ -86,30 +212,144 @@ export class Toolbar {
 
 		let group = h('div', { className: 'bf-tgroup', role: 'group' });
 		this.el.append(group);
+		let groupNo = 0;
+		const moves = (it: ToolbarItem) => ('narrow' in it && it.narrow ? it.narrow === 'more' : !KEEP_NARROW.has(it.id));
 		for (const item of list) {
 			if (item.type === 'separator') {
 				group = h('div', { className: 'bf-tgroup', role: 'group' });
 				this.el.append(h('div', { className: 'bf-tsep', role: 'separator', 'aria-orientation': 'vertical' }), group);
+				groupNo++;
 				continue;
 			}
 			if (item.type === 'split') {
 				// Two toolbar stops in one frame: the command, then its menu
-				const main = { type: 'button', id: item.id, command: item.command, label: item.label, icon: item.icon } as const;
+				const main = { type: 'button', id: item.id, command: item.command, label: item.label, icon: item.icon, popup: item.popup } as const;
 				const more = { type: 'menu', id: item.id + '-menu', label: item.menuLabel ?? `More ${item.label.toLowerCase()} options`, items: item.items } as const;
 				const a = this.buildItem(main);
 				const b = this.buildItem(more);
 				b.setAttribute('aria-label', more.label);
 				b.classList.add('bf-tbtn-split-more');
 				group.append(h('span', { className: 'bf-tsplit' }, a, b));
-				this.entries.push({ item: main, el: a }, { item: more, el: b });
+				this.entries.push({ item: main, el: a, group: groupNo, more: moves(item) }, { item: more, el: b, group: groupNo, more: moves(item) });
 				continue;
 			}
 			const el = this.buildItem(item);
 			group.append(el);
-			this.entries.push({ item, el });
+			this.entries.push({ item, el, group: groupNo, more: moves(item) });
 		}
-		this.setActive(Math.min(this.active, this.entries.length - 1));
+		// "More": on a narrow toolbar, the tools that don't fit
+		const moreBtn = h('button', {
+			type: 'button',
+			className: 'bf-tbtn bf-tbtn-more',
+			'aria-label': 'More tools',
+			'aria-haspopup': 'menu',
+			'aria-expanded': 'false',
+			'data-tip': 'More tools',
+			'data-id': 'bf-more',
+		});
+		moreBtn.insertAdjacentHTML('beforeend', icon('more'));
+		moreBtn.addEventListener('click', () => this.openMore(moreBtn));
+		moreBtn.addEventListener('keydown', (e) => {
+			if (e.key === 'ArrowDown') {
+				e.preventDefault();
+				this.openMore(moreBtn);
+			}
+		});
+		const moreGroup = h('div', { className: 'bf-tgroup bf-tgroup-more', role: 'group' }, moreBtn);
+		this.el.append(moreGroup);
+		this.entries.push({ item: { type: 'button', id: 'bf-more', command: '' }, el: moreBtn, isMore: true });
+		this.applyNarrow();
+		const keep = this.entries.findIndex((x) => x.item.id === (focused ?? activeId));
+		this.setActive(keep >= 0 ? keep : Math.min(this.active, this.entries.length - 1));
 		this.update();
+		if (focused) this.entries[this.active]?.el.focus();
+	}
+
+	private narrow = false;
+
+	/** Narrow or not: hide the tools that move into "More", or show them all. */
+	private applyNarrow(): void {
+		const narrow = this.el.clientWidth > 0 && this.el.clientWidth < NARROW;
+		this.narrow = narrow;
+		this.el.classList.toggle('bf-toolbar-narrow', narrow);
+		for (const e of this.entries) {
+			const hide = e.isMore ? !narrow || !this.entries.some((x) => x.more) : narrow && !!e.more;
+			e.el.hidden = hide;
+			const split = e.el.parentElement?.classList.contains('bf-tsplit') ? e.el.parentElement : null;
+			if (split) split.hidden = hide;
+		}
+		// A group with nothing left on the bar goes too
+		for (const g of Array.from(this.el.querySelectorAll<HTMLElement>(':scope > .bf-tgroup'))) {
+			g.hidden = !Array.from(g.querySelectorAll<HTMLElement>('.bf-tbtn')).some((b) => !b.hidden);
+		}
+		// Focus on a tool that just moved: go to More
+		const cur = this.entries[this.active];
+		if (cur?.el.hidden) {
+			const had = cur.el === document.activeElement;
+			const to = this.entries.findIndex((x) => !x.el.hidden && (x.isMore || x === cur));
+			this.setActive(to >= 0 ? to : this.entries.findIndex((x) => !x.el.hidden));
+			if (had) this.entries[this.active]?.el.focus();
+		}
+	}
+
+	/** The tools hidden on a narrow toolbar, as a menu, in their toolbar order and groups. */
+	private openMore(btn: HTMLElement): void {
+		const items: MenuItem[] = [];
+		let lastGroup = -1;
+		const say = (label: string, keys: string | null) => (keys ? { label, shortcut: keys } : { label });
+		for (const e of this.entries) {
+			if (!e.more || e.isMore) continue;
+			if (lastGroup >= 0 && e.group !== lastGroup) items.push({ label: '', separator: true });
+			lastGroup = e.group ?? lastGroup;
+			const item = e.item;
+			if (item.type === 'menu') {
+				// A menu of its own (font, size, colour): opened next to More
+				const value = item.value?.(this.editor);
+				const enabled = item.isEnabled ? item.isEnabled(this.editor) : true;
+				items.push({
+					label: `${value ? `${item.label}: ${value}` : item.label}…`,
+					disabled: !enabled,
+					run: () => {
+						btn.setAttribute('aria-expanded', 'true');
+						openMenu(this.editor.root, {
+							label: item.label,
+							items: item.items(this.editor),
+							anchor: btn.getBoundingClientRect(),
+							returnFocus: btn,
+							onClose: () => btn.setAttribute('aria-expanded', 'false'),
+						});
+					},
+				});
+				continue;
+			}
+			if (item.type !== 'button') continue;
+			const cmd = this.editor.commands.get(item.command);
+			if (!cmd) continue;
+			const label = item.label ?? cmd.label ?? item.id;
+			const enabled = cmd.isEnabled ? cmd.isEnabled(this.editor) : true;
+			const toggle = item.toggle && !item.popup;
+			items.push({
+				...say(item.popup ? `${label}…` : label, commandKeys(this.editor, cmd)),
+				disabled: !enabled,
+				...(toggle ? { checked: !!cmd.isActive?.(this.editor), checkbox: true } : {}),
+				run: () => this.editor.exec(item.command),
+			});
+		}
+		btn.setAttribute('aria-expanded', 'true');
+		openMenu(this.editor.root, {
+			label: 'More tools',
+			items,
+			anchor: btn.getBoundingClientRect(),
+			returnFocus: btn,
+			onClose: () => btn.setAttribute('aria-expanded', 'false'),
+		});
+	}
+
+	/** Hide the tooltip (WCAG 1.4.13: dismissable). */
+	hideTips(): void {
+		clearTimeout(this.tipTimer);
+		this.tip.hidden = true;
+		this.tipFor = null;
 	}
 
 	private buildItem(item: Exclude<ToolbarItem, { type: 'separator' | 'split' }>): HTMLElement {
@@ -145,7 +385,9 @@ export class Toolbar {
 			'aria-label': label,
 			'data-tip': keys ? `${label} (${keys})` : label,
 			'aria-keyshortcuts': shortcut?.aria ?? null,
-			'aria-pressed': item.toggle ? 'false' : null,
+			'aria-pressed': item.toggle && !item.popup ? 'false' : null,
+			'aria-haspopup': item.popup ?? null,
+			'aria-expanded': item.popup ? 'false' : null,
 			'data-id': item.id,
 		});
 		const ic = item.icon ?? cmd?.icon;
@@ -179,25 +421,27 @@ export class Toolbar {
 	}
 
 	private onKey(e: KeyboardEvent): void {
-		const n = this.entries.length;
+		// Only the tools on the bar (a narrow toolbar hides some in More)
+		const shown = this.entries.map((x, j) => (x.el.hidden ? -1 : j)).filter((j) => j >= 0);
+		const n = shown.length;
 		if (!n) return;
-		let i = this.active;
+		let k = Math.max(0, shown.indexOf(this.active));
 		switch (e.key) {
 			case 'ArrowRight':
-				i = (i + 1) % n;
+				k = (k + 1) % n;
 				break;
 			case 'ArrowLeft':
-				i = (i - 1 + n) % n;
+				k = (k - 1 + n) % n;
 				break;
 			case 'Home':
-				i = 0;
+				k = 0;
 				break;
 			case 'End':
-				i = n - 1;
+				k = n - 1;
 				break;
 			case 'Escape':
-				// Dismiss tooltips (WCAG 1.4.13) and go back to the canvas.
-				this.el.classList.add('bf-tips-off');
+				// Back to the canvas (a showing tip took the first Escape)
+				this.hideTips();
 				this.editor.focusCanvas();
 				e.preventDefault();
 				return;
@@ -205,6 +449,7 @@ export class Toolbar {
 				return;
 		}
 		e.preventDefault();
+		const i = shown[k];
 		this.setActive(i);
 		this.entries[i].el.focus();
 	}
@@ -230,7 +475,7 @@ export class Toolbar {
 			if (!cmd) continue;
 			const enabled = cmd.isEnabled ? cmd.isEnabled(this.editor) : true;
 			el.setAttribute('aria-disabled', String(!enabled));
-			if (item.toggle) el.setAttribute('aria-pressed', String(!!cmd.isActive?.(this.editor)));
+			if (item.toggle && !item.popup) el.setAttribute('aria-pressed', String(!!cmd.isActive?.(this.editor)));
 			// Commands may change their label (undo/redo name the step).
 			const label = item.label ?? cmd.label;
 			if (el.getAttribute('aria-label') !== label) {

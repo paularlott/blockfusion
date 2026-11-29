@@ -22,7 +22,10 @@ export const CANVAS_CSS = `
 [data-bf-col] > .bf-col-content { position: relative; min-height: 1.6em; outline: 1px dotted transparent; outline-offset: 1px; border-radius: 2px; }
 /* The typing area shows on hover; the column's empty space also takes clicks (see Editor.onCanvasPointerDown) */
 [data-bf-col]:hover > .bf-col-content { outline-color: var(--bf-c-line); }
-[data-bf-col] > .bf-col-content:focus { outline-color: transparent; box-shadow: 0 0 0 2px var(--bf-c-ring); }
+/* Two tones, so the ring shows on any row background, light or dark (WCAG 1.4.11) */
+[data-bf-col] > .bf-col-content:focus { outline-color: transparent; box-shadow: 0 0 0 2px var(--bf-c-ring), 0 0 0 4px #ffffff; }
+/* Clear of the editor's sticky toolbar when brought into view (WCAG 2.4.11) */
+[data-bf-row], [data-bf-col] > .bf-col-content, .bf-handle, .bf-cbtn { scroll-margin-top: calc(var(--bf-cover-top, 0px) + 12px); }
 /* An empty column (no text, images or media; kept current by the canvas): outlined, with a prompt */
 [data-bf-col] > .bf-col-content.bf-is-empty { outline: 1px dashed var(--bf-c-line); }
 [data-bf-col] > .bf-col-content.bf-is-empty::before {
@@ -45,7 +48,8 @@ export const CANVAS_CSS = `
 .bf-handle:hover { background: #0c6278 !important; color: #ffffff !important; }
 .bf-handle svg { width: 16px; height: 16px; pointer-events: none; }
 .bf-row-handle { top: 0 !important; left: -38px !important; right: auto !important; bottom: auto !important; }
-.bf-col-handle { top: 2px !important; right: 2px !important; left: auto !important; bottom: auto !important; background: #ffffff !important; color: var(--bf-c-accent) !important; box-shadow: 0 0 0 1px var(--bf-c-accent), 0 0 0 3px #ffffff !important; }
+/* On the column's top edge, half above it, so it never covers the first line of text */
+.bf-col-handle { top: -14px !important; right: 4px !important; left: auto !important; bottom: auto !important; background: #ffffff !important; color: var(--bf-c-accent) !important; box-shadow: 0 0 0 1px var(--bf-c-accent), 0 0 0 3px #ffffff !important; }
 .bf-col-handle:hover { background: #e3f3f7 !important; color: #0c4a5c !important; }
 /* Every column's handle shows while its row is hovered, focused or active */
 [data-bf-row]:hover > .bf-row-handle, [data-bf-row].bf-active > .bf-row-handle, [data-bf-row]:focus-within > .bf-row-handle,
@@ -99,9 +103,12 @@ img.bf-selected { outline: 3px solid var(--bf-c-ring); outline-offset: 2px; }
 @keyframes bf-flash { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
 
 @media (forced-colors: active) {
-	.bf-handle, .bf-cbtn { forced-color-adjust: none; background: ButtonFace; color: ButtonText; border: 1px solid ButtonText; opacity: 1; }
-	.bf-handle:focus-visible, .bf-cbtn:focus-visible, [data-bf-col] > .bf-col-content:focus { outline: 3px solid Highlight; }
-	.bf-cbtn[aria-pressed="true"] { background: Highlight; color: HighlightText; }
+	/* !important: the base rules above use it against site CSS */
+	.bf-handle, .bf-cbtn { forced-color-adjust: none; background: ButtonFace !important; color: ButtonText !important; border: 1px solid ButtonText !important; box-shadow: none !important; opacity: 1; }
+	.bf-handle:hover, .bf-col-handle:hover, .bf-cbtn:hover { background: ButtonFace !important; color: Highlight !important; border-color: Highlight !important; }
+	.bf-handle:focus-visible, .bf-cbtn:focus-visible { outline: 3px solid Highlight !important; outline-offset: 2px !important; box-shadow: none !important; }
+	[data-bf-col] > .bf-col-content:focus { outline: 3px solid Highlight; box-shadow: none; }
+	.bf-cbtn[aria-pressed="true"] { background: Highlight !important; color: HighlightText !important; }
 	[data-bf-row]:hover, [data-bf-row].bf-active { outline-color: CanvasText; }
 	[data-bf-col] > .bf-col-content.bf-is-empty { outline-color: CanvasText; }
 	.bf-raw-box { border-color: CanvasText; }

@@ -197,6 +197,15 @@
 	flex-wrap: wrap;
 	gap: 2px;
 }
+/* A narrow toolbar: the main tools, then More (see Toolbar) */
+.bf-toolbar-narrow .bf-tsep {
+	display: none;
+}
+.bf-tgroup[hidden],
+.bf-tsplit[hidden],
+.bf-tbtn[hidden] {
+	display: none;
+}
 .bf-tsep {
 	width: 1px;
 	align-self: stretch;
@@ -235,6 +244,15 @@
 .bf-tbtn[aria-expanded="true"] {
 	background: var(--bf-surface-3);
 }
+/* A pressed button keeps its own background (accent text on surface-3 is
+   under 4.5:1 in light); hover shows as a thicker edge instead */
+.bf-tbtn[aria-pressed="true"]:hover,
+.bf-tbtn[aria-pressed="true"][aria-expanded="true"] {
+	background: var(--bf-primary-soft);
+}
+.bf-tbtn[aria-pressed="true"]:hover {
+	box-shadow: inset 0 0 0 1px var(--bf-primary);
+}
 .bf-tbtn[aria-disabled="true"] {
 	color: var(--bf-fg-subtle);
 	cursor: default;
@@ -255,7 +273,8 @@
 	border-end-end-radius: 0;
 }
 .bf-tsplit > .bf-tbtn-split-more {
-	min-width: 20px;
+	/* 24px: the target size minimum (WCAG 2.5.8), as it touches the main button */
+	min-width: 24px;
 	padding-inline: 2px;
 	border-start-start-radius: 0;
 	border-end-start-radius: 0;
@@ -275,27 +294,27 @@
 	padding-inline: 2px;
 }
 
-/* Tooltips: shown on hover and keyboard focus, dismissed with Escape. */
-.bf-tbtn[data-tip]:hover::after,
-.bf-tbtn[data-tip]:focus-visible::after {
-	content: attr(data-tip);
+/* The toolbar's one tooltip (see Toolbar): shown on hover and keyboard focus,
+   hoverable, and dismissed with Escape or a click (WCAG 1.4.13). It sits
+   against the button, with no gap to cross. */
+.bf-tip {
 	position: absolute;
-	top: calc(100% + 6px);
-	left: 50%;
 	z-index: 30;
-	transform: translateX(-50%);
+	max-width: min(320px, calc(100% - 8px));
+	margin-top: 2px;
 	padding: 4px 8px;
 	border-radius: 4px;
 	background: var(--bf-fg);
 	color: var(--bf-surface);
 	font-size: 12px;
 	font-weight: 500;
-	pointer-events: none;
+	line-height: 1.4;
 	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
 }
-.bf-tips-off .bf-tbtn::after,
-.bf-tbtn[aria-expanded="true"]::after {
-	display: none !important;
+.bf-tip[hidden] {
+	display: none;
 }
 
 /* --------------------------------------------------------------- layout */
@@ -410,7 +429,8 @@
 /* On small screens a wrapped toolbar is tall; let it scroll away. */
 @container (max-width: 600px) {
 	.bf-header {
-		position: static;
+		/* relative, not static: it still places the toolbar's tooltip */
+		position: relative;
 	}
 	.bf-toolbar {
 		padding: 4px;
@@ -1017,8 +1037,7 @@ select.bf-input {
 		outline: 3px solid Highlight;
 		outline-offset: 2px;
 	}
-	.bf-tbtn[data-tip]:hover::after,
-	.bf-tbtn[data-tip]:focus-visible::after {
+	.bf-tip {
 		border: 1px solid CanvasText;
 	}
 	.bf-layout-preview > span {

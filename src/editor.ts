@@ -206,6 +206,7 @@ export class Editor {
 			const measure = () => {
 				const sticky = getComputedStyle(header).position === 'sticky';
 				this.root.style.setProperty('--bf-header-h', `${sticky ? Math.ceil(header.getBoundingClientRect().height) : 0}px`);
+				this.syncScrollMargin();
 			};
 			const ro = new ResizeObserver(measure);
 			ro.observe(header);
@@ -276,6 +277,7 @@ export class Editor {
 			if (this.destroyed) return;
 			this.canvas.setGridStylesheet(this.converter.stylesheet ?? '');
 			this.renderCanvas();
+			this.syncScrollMargin();
 			this.isReady = true;
 			// Stylesheets have loaded: prefers-color-scheme rules can be seen now
 			this.refreshSiteTheme();
@@ -461,7 +463,7 @@ export class Editor {
 	/**
 	 * Show a short message as a toast at the bottom right of the window, and
 	 * announce it.
-	 * It goes by itself (after 6 seconds, 12 for errors), waits while the
+	 * An info message goes by itself after 6 seconds (an error stays until dismissed), waits while the
 	 * pointer or focus is on it, and can be dismissed. A message with the
 	 * same `key` replaces the last one; clearNotices(key) removes them.
 	 */
@@ -487,11 +489,16 @@ export class Editor {
 		let timer = 0;
 		const remove = () => {
 			clearTimeout(timer);
+			// A dismissed (or pushed out) toast that has focus hands it back to the editor
+			const hadFocus = el.contains(document.activeElement);
 			el.remove();
+			if (hadFocus) this.focusCanvas();
 		};
+		(el as HTMLElement & { _bfRemove?: () => void })._bfRemove = remove;
 		const arm = () => {
 			clearTimeout(timer);
-			timer = window.setTimeout(remove, kind === 'error' ? 12000 : 6000);
+			// An error stays until dismissed, so it can't be missed
+			if (kind !== 'error') timer = window.setTimeout(remove, 6000);
 		};
 		close.addEventListener('click', remove);
 		// Wait while someone is reading or about to dismiss it
@@ -501,7 +508,11 @@ export class Editor {
 		el.addEventListener('focusout', arm);
 		host.append(el);
 		// At most three at once
-		while (host.children.length > 3) host.firstElementChild!.remove();
+		while (host.children.length > 3) {
+			const old = host.firstElementChild as HTMLElement & { _bfRemove?: () => void };
+			if (old._bfRemove) old._bfRemove();
+			else old.remove();
+		}
 		arm();
 	}
 
@@ -522,6 +533,26 @@ export class Editor {
 		for (const t of Array.from(document.querySelectorAll<HTMLElement>('.bf-toasts > .bf-toast'))) {
 			if ((t as HTMLElement & { _bfEditor?: Editor })._bfEditor === this && (!key || t.dataset.key === key)) t.remove();
 		}
+	}
+
+	/**
+	 * What covers the top of the canvas (the sticky toolbar and any host bar
+	 * above it), as a scroll margin in the canvas, so a handle or column
+	 * brought into view is not hidden under the toolbar (WCAG 2.4.11).
+	 */
+	syncScrollMargin(): void {
+		const root = this.canvas?.doc?.documentElement;
+		if (!root) return;
+		// Only when the canvas grows with its content and the page scrolls it;
+		// a fixed-height canvas scrolls inside itself, under nothing
+		const header = this.root.querySelector<HTMLElement>('.bf-header');
+		let cover = 0;
+		if (header && this.options.height === 'auto') {
+			const cs = getComputedStyle(header);
+			// The resolved top (the host's --bf-sticky-top, whatever its units) plus the header
+			if (cs.position === 'sticky') cover = (parseFloat(cs.top) || 0) + header.getBoundingClientRect().height;
+		}
+		root.style.setProperty('--bf-cover-top', `${Math.ceil(cover)}px`);
 	}
 
 	/** Focus the editor: the active column, else the first one, else the add bar. */
@@ -587,7 +618,7 @@ export class Editor {
 			this.addBlocks(Array.isArray(data) ? data : data.blocks ?? []);
 		} catch (err) {
 			console.error('BlockFusion: could not load blocks from', url, err);
-			this.announce('The block library could not be loaded');
+			this.notify('The block library could not be loaded.', 'error');
 		}
 	}
 
@@ -658,6 +689,7 @@ export class Editor {
 		this.syncTextarea();
 		this.destroyed = true;
 		closeMenus();
+		this.toolbar.destroy();
 		for (const fn of this.cleanups.reverse()) {
 			try {
 				fn();
@@ -692,7 +724,8 @@ export class Editor {
 		const focus = typeof opts.focus === 'function' ? opts.focus(draft) : opts.focus;
 		if (focus) this.focusTarget(focus);
 		const msg = typeof opts.announce === 'function' ? opts.announce(draft) : opts.announce;
-		this.announce(msg ?? label);
+		// An empty message: the caller reports it itself (the assistant's chat log)
+		if (msg !== '') this.announce(msg ?? label);
 		this.changed();
 		return true;
 	}
@@ -753,6 +786,8 @@ export class Editor {
 		const prev = this.doc;
 		this.doc = this.fitDoc(clone(target));
 		const active = deepActiveElement();
+		// Undo from the toolbar (or a chat's undo button) keeps focus there, so it can be pressed again
+		const keepFocus = !!active && active.ownerDocument === document && active !== document.body;
 		const wasHandle = active?.getAttribute?.('data-bf-handle');
 		const handleId = wasHandle === 'row' ? active!.getAttribute('data-bf-for-row') : active?.getAttribute?.('data-bf-for-col');
 		const strip = (d: Doc) =>
@@ -770,10 +805,12 @@ export class Editor {
 					}
 				}
 			}
-			if (last) this.canvas.focusCol(last);
+			if (last && !keepFocus) this.canvas.focusCol(last);
 		} else {
 			this.renderCanvas();
-			if (wasHandle && handleId && this.canvas.focusHandle(wasHandle as 'row' | 'col', handleId)) {
+			if (keepFocus) {
+				/* focus stays in the toolbar or chat */
+			} else if (wasHandle && handleId && this.canvas.focusHandle(wasHandle as 'row' | 'col', handleId)) {
 				/* focus kept on the same handle */
 			} else if (this.activeCol && this.canvas.content(this.activeCol)) this.canvas.focusCol(this.activeCol);
 			else this.focusCanvas();
@@ -861,6 +898,13 @@ export class Editor {
 	}
 
 	onCanvasKeyDown(e: KeyboardEvent): void {
+		// The pointer can be showing a toolbar tooltip while the caret is here:
+		// Escape hides it and does nothing else (WCAG 1.4.13)
+		if (e.key === 'Escape' && this.toolbar.tipShowing) {
+			this.toolbar.hideTips();
+			e.preventDefault();
+			return;
+		}
 		if (this.handleShortcut(e)) return;
 		const target = e.target as HTMLElement;
 		if (e.key === 'Escape' && target.hasAttribute?.('data-bf-content')) {
@@ -879,7 +923,9 @@ export class Editor {
 
 	/* ------------------------------------------------ two-step shortcuts */
 
+	/** Non-zero while a two-step shortcut waits for its letter. */
 	private chordTimer = 0;
+	private chordOff: (() => void) | null = null;
 	private chordHint: HTMLElement | null = null;
 
 	/** Commands reachable as chord key then a letter, enabled ones only. */
@@ -888,8 +934,9 @@ export class Editor {
 	}
 
 	private endChord(): void {
-		clearTimeout(this.chordTimer);
 		this.chordTimer = 0;
+		this.chordOff?.();
+		this.chordOff = null;
 		this.chordHint?.remove();
 		this.chordHint = null;
 	}
@@ -906,7 +953,19 @@ export class Editor {
 		);
 		this.root.append(this.chordHint);
 		this.announce(`Shortcut: press ${list.join(', ')}. Escape cancels.`);
-		this.chordTimer = window.setTimeout(() => this.endChord(), 2500);
+		// No time limit (WCAG 2.2.1): it waits for the next key, and a click or
+		// leaving the window cancels it
+		this.chordTimer = 1;
+		const end = () => this.endChord();
+		const docs = [document, this.canvas.doc].filter((d): d is Document => !!d);
+		// With focus in the canvas, leaving the window blurs the canvas's window, not the page's
+		const wins = [window, this.canvas.win].filter((w): w is Window => !!w);
+		for (const d of docs) d.addEventListener('pointerdown', end, true);
+		for (const w of wins) w.addEventListener('blur', end);
+		this.chordOff = () => {
+			for (const d of docs) d.removeEventListener('pointerdown', end, true);
+			for (const w of wins) w.removeEventListener('blur', end);
+		};
 	}
 
 	/** The key after the chord key: run its command, or cancel. */
@@ -992,6 +1051,8 @@ export class Editor {
 	}
 
 	onCanvasPointerDown(e: PointerEvent): void {
+		this.toolbar.hideTips();
+		this.syncScrollMargin();
 		closeMenus();
 		// Clicking an HTML code row or column selects it, like a text column,
 		// so "after the current row" means the row that was clicked. Text
@@ -1157,7 +1218,7 @@ export class Editor {
 				this.announce(alt ? `Image uploaded: ${alt}` : 'Image uploaded. Add alt text with the image button.');
 			} catch (err) {
 				console.error(err);
-				this.announce(`Upload failed for ${file.name}`);
+				this.notify(`Upload failed for ${file.name}.`, 'error');
 			}
 		}
 	}

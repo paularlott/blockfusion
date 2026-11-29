@@ -22,6 +22,8 @@ const wordCount = {
 		});
 		// Toolbar items: buttons, menus (with menuitemradio items), split buttons
 		// ({ type: 'split', command, items }: a command plus a menu) and separators.
+		// On a narrow toolbar (under 600px) items go into a "More" menu unless they
+		// say narrow: 'keep'. A button that opens a dialog or panel sets popup: 'dialog'.
 		editor.addToolbarItem({ type: 'button', id: 'wordCount', command: 'wordCount' }, { after: 'help' });
 		// Row/column handle menu actions.
 		editor.addHandleAction({ id: 'row-log', kind: 'row', label: 'Log row', run: (ed, { rowId }) => console.log(rowId) });

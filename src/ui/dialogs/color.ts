@@ -8,6 +8,7 @@ import type { Editor } from '../../editor';
 import { input, openDialog } from '../dialog';
 import { h } from '../dom';
 import { colorField, toHexColor } from './settings';
+import { validateAll, validator } from './validation';
 
 export async function textColorDialog(editor: Editor): Promise<void> {
 	const range = editor.canvas.range;
@@ -26,7 +27,7 @@ export async function textColorDialog(editor: Editor): Promise<void> {
 	const need = requiredRatio(large);
 
 	const initial = currentStyle(editor, 'color') ?? (cs ? cs.color : '');
-	const text = input({ value: currentStyle(editor, 'color') ?? '', autocomplete: 'off', spellcheck: 'false', required: true });
+	const text = input({ value: currentStyle(editor, 'color') ?? '', autocomplete: 'off', spellcheck: 'false' });
 	const picker = h('input', { type: 'color', className: 'bf-color', 'aria-label': 'Pick text colour', value: toHexColor(initial) ?? '#000000' }) as HTMLInputElement;
 
 	const sample = h('p', { className: 'bf-color-sample', 'aria-hidden': 'true' }, 'Sample text');
@@ -73,19 +74,26 @@ export async function textColorDialog(editor: Editor): Promise<void> {
 	});
 	update();
 
+	const colour = colorField(text, picker, 'Colour', 'Any CSS colour, e.g. #1a5f7a or rgb(26 95 122)');
+	const textCheck = validator(
+		text,
+		() => {
+			const v = text.value.trim();
+			if (!v) return 'Enter a colour.';
+			return toHexColor(v) ? null : 'Enter a colour the browser understands, e.g. #1a5f7a.';
+		},
+		{ required: true },
+	);
+	picker.addEventListener('input', textCheck.refresh);
+
 	await openDialog(editor.root, {
 		title: 'Custom text colour',
-		body: [colorField(text, picker, 'Colour', 'Any CSS colour, e.g. #1a5f7a or rgb(26 95 122)'), sample, status],
+		body: [colour, sample, status],
 		submitLabel: 'Apply colour',
 		initialFocus: text,
 		onSubmit: () => {
+			if (!validateAll([textCheck])) return false;
 			const v = text.value.trim();
-			if (!toHexColor(v)) {
-				text.setCustomValidity(v ? 'Enter a valid CSS colour.' : 'Enter a colour.');
-				text.reportValidity();
-				text.setCustomValidity('');
-				return false;
-			}
 			applyInlineStyle(editor, `Colour: ${v}`, 'color', v);
 		},
 	});

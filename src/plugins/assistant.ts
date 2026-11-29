@@ -16,7 +16,7 @@ import type { Editor } from '../editor';
 import { addAssistantStyles } from '../assistant/styles';
 import { type Marks, type Own, rebuild, toMarked } from '../assistant/marked';
 import { sanitizeHtml } from '../assistant/sanitize';
-import { callKey, pageContext, pageTools, runPageTool } from '../assistant/tools';
+import { callKey, keepCanvasFocus, pageContext, pageTools, runPageTool } from '../assistant/tools';
 import type { AssistantAction, AssistantMessage, ImageDialogHook, MenuItem, Plugin } from '../types';
 import { openDialog } from '../ui/dialog';
 import { h, nextId } from '../ui/dom';
@@ -162,6 +162,7 @@ async function rewriteFlow(editor: Editor, action: AssistantAction): Promise<voi
 	// One request per paragraph, so each one's suggestion goes back into the
 	// same element (small models merge paragraphs when given several)
 	const replies: string[] = [];
+	const progress = progressReporter(status);
 	(async () => {
 		for (const part of parts) {
 			let streamed = '';
@@ -175,11 +176,11 @@ async function rewriteFlow(editor: Editor, action: AssistantAction): Promise<voi
 				onToken: (t) => {
 					streamed += t;
 					output.value = [...replies, streamed].join('\n\n');
-					status.textContent = parts.length > 1 ? `Writing paragraph ${replies.length + 1} of ${parts.length}…` : 'Writing…';
+					// Only when it changes: setting the same text again can be read out again
+					const step = parts.length > 1 ? `Writing paragraph ${replies.length + 1} of ${parts.length}…` : 'Writing…';
+					if (status.textContent !== step) status.textContent = step;
 				},
-				onProgress: (p) => {
-					status.textContent = p.progress !== undefined ? `${p.text} (${Math.round(p.progress * 100)}%)` : p.text;
-				},
+				onProgress: progress,
 			});
 			// A reply stays one paragraph
 			replies.push(reply.trim().replace(/\n{2,}/g, ' '));
@@ -263,6 +264,42 @@ async function rewriteFlow(editor: Editor, action: AssistantAction): Promise<voi
 	editor.announce('Text replaced. Undo with Control or Command Z.');
 }
 
+/** How often, at most, a model's loading progress is read out (besides each quarter). */
+const PROGRESS_EVERY = 10000;
+
+/**
+ * Show a model's loading progress in a status line without flooding a
+ * screen reader. The detail and percentage are shown as they come, but
+ * hidden from screen readers; a copy for them is updated only at the start,
+ * at each quarter (25%, 50% ...) and at most every 10 seconds. Anything else
+ * writing to the status line simply replaces it.
+ */
+export function progressReporter(status: HTMLElement, now: () => number = () => Date.now()) {
+	let spoken: HTMLElement | null = null;
+	let shown: HTMLElement | null = null;
+	let quarter = -1;
+	let at = 0;
+	return (p: { text: string; progress?: number }) => {
+		const pct = p.progress !== undefined ? Math.round(p.progress * 100) : undefined;
+		const text = pct !== undefined ? `${p.text} (${pct}%)` : p.text;
+		const fresh = !spoken || spoken.parentNode !== status || shown!.parentNode !== status;
+		if (fresh) {
+			spoken = h('span', { className: 'bf-sr-only' });
+			shown = h('span', { 'aria-hidden': 'true' });
+			status.replaceChildren(spoken, shown);
+			quarter = -1;
+		}
+		shown!.textContent = text;
+		const q = pct === undefined ? -1 : Math.min(4, Math.floor(pct / 25));
+		const t = now();
+		if ((fresh || q !== quarter || t - at >= PROGRESS_EVERY) && spoken!.textContent !== text) {
+			spoken!.textContent = text;
+			at = t;
+		}
+		quarter = q;
+	};
+}
+
 /** The image file, when the browser lets the editor read it (same origin, data: or blob:). */
 async function readImage(src: string): Promise<Blob | null> {
 	try {
@@ -289,15 +326,14 @@ const describeHook: ImageDialogHook = ({ editor, src, alt, setDescribed }) => {
 		abort = new AbortController();
 		suggest.disabled = true;
 		status.textContent = 'Looking at the image…';
+		const progress = progressReporter(status);
 		try {
 			const text = await provider.describeImage!({
 				src: new URL(src.value.trim(), document.baseURI).href,
 				image: await readImage(src.value.trim()),
 				lang: editor.canvas.doc.documentElement.lang || document.documentElement.lang || 'en',
 				signal: abort.signal,
-				onProgress: (p) => {
-					status.textContent = p.progress !== undefined ? `${p.text} (${Math.round(p.progress * 100)}%)` : p.text;
-				},
+				onProgress: progress,
 			});
 			const clean = text.trim().replace(/^["“]|["”]$/g, '');
 			if (clean) {
@@ -324,8 +360,8 @@ const describeHook: ImageDialogHook = ({ editor, src, alt, setDescribed }) => {
 // Reading a column first takes a round, so a little more than the actions need
 const MAX_ROUNDS = 8;
 
-/** The chat: a conversation that can read and change the page through the page tools. */
-function chatPanel(editor: Editor, close?: () => void) {
+/** The chat: a conversation that can read and change the page through the page tools. Exported for tests. */
+export function chatPanel(editor: Editor, close?: () => void) {
 	const provider = editor.assistant!;
 	const history: AssistantMessage[] = [];
 	let busy: AbortController | null = null;
@@ -341,8 +377,12 @@ function chatPanel(editor: Editor, close?: () => void) {
 			const status = h('p', { className: 'bf-hint bf-chat-status', role: 'status' });
 			const inputId = nextId('bf-chat-in');
 			const input = h('textarea', { id: inputId, className: 'bf-input bf-chat-input', rows: '3', placeholder: 'e.g. Add a row with 3 columns', autocomplete: 'off' }) as HTMLTextAreaElement;
+			// One button, Send then Stop while a request runs, so focus never has to move
 			const send = h('button', { type: 'submit', className: 'bf-btn bf-btn-primary' }, 'Send');
-			const stop = h('button', { type: 'button', className: 'bf-btn', hidden: true }, 'Stop');
+			const running = (on: boolean) => {
+				send.textContent = on ? 'Stop' : 'Send';
+				send.classList.toggle('bf-btn-primary', !on);
+			};
 			const closeBtn = close ? h('button', { type: 'button', className: 'bf-btn' }, 'Close') : null;
 			closeBtn?.addEventListener('click', () => close!());
 			const form = h(
@@ -351,7 +391,7 @@ function chatPanel(editor: Editor, close?: () => void) {
 				h('label', { for: inputId, className: 'bf-label' }, 'Ask the assistant'),
 				input,
 				// Close on the left, Send (or Stop) on the right
-				h('div', { className: 'bf-chat-buttons' }, closeBtn, h('span', { className: 'bf-chat-actions' }, stop, send)),
+				h('div', { className: 'bf-chat-buttons' }, closeBtn, h('span', { className: 'bf-chat-actions' }, send)),
 			);
 			container.append(intro, log, status, form);
 
@@ -367,8 +407,34 @@ function chatPanel(editor: Editor, close?: () => void) {
 				requestAnimationFrame(reveal);
 				return el;
 			};
-			const bubble = (role: 'user' | 'assistant' | 'note', text: string) =>
-				show(h('div', { className: `bf-chat-msg bf-chat-${role}` }, h('span', { className: 'bf-sr-only' }, role === 'user' ? 'You: ' : role === 'assistant' ? 'Assistant: ' : ''), text));
+			const message = (role: 'user' | 'assistant' | 'note', text: string) =>
+				h('div', { className: `bf-chat-msg bf-chat-${role}` }, h('span', { className: 'bf-sr-only' }, role === 'user' ? 'You: ' : role === 'assistant' ? 'Assistant: ' : ''), text);
+			const bubble = (role: 'user' | 'assistant' | 'note', text: string) => show(message(role, text));
+			/**
+			 * A reply as it streams in: shown, but hidden from screen readers so
+			 * the log doesn't read out every word. finish() swaps in the whole
+			 * reply as a new message, which the log reads out once.
+			 */
+			const streaming = () => {
+				const el = message('assistant', '');
+				el.setAttribute('aria-hidden', 'true');
+				return show(el);
+			};
+			const finish = (el: HTMLElement, text: string) => {
+				if (!el.isConnected) return;
+				const done = message('assistant', text);
+				el.replaceWith(done);
+				log.scrollTop = log.scrollHeight;
+			};
+
+			/** The chat's popover (or the panel), and whether it's showing. */
+			const chatBox = () => (container.closest('.bf-pop') as HTMLElement | null) ?? container;
+			const chatShown = () => container.isConnected && !container.closest('[hidden]');
+			/** Focus in the host page, or null when nothing has it (it went with an element that went away). */
+			const focused = () => {
+				const a = document.activeElement as HTMLElement | null;
+				return a && a !== document.body && a !== document.documentElement ? a : null;
+			};
 
 			input.addEventListener('keydown', (e) => {
 				// Enter sends; Shift+Enter is a new line
@@ -377,7 +443,11 @@ function chatPanel(editor: Editor, close?: () => void) {
 					form.requestSubmit();
 				}
 			});
-			stop.addEventListener('click', () => busy?.abort());
+			send.addEventListener('click', (e) => {
+				if (!busy) return;
+				e.preventDefault();
+				busy.abort();
+			});
 
 			form.addEventListener('submit', async (e) => {
 				e.preventDefault();
@@ -387,8 +457,9 @@ function chatPanel(editor: Editor, close?: () => void) {
 				bubble('user', text);
 				history.push({ role: 'user', content: text });
 				busy = new AbortController();
-				send.hidden = true;
-				stop.hidden = false;
+				running(true);
+				// Where the author is in the page, to go back to once it's done (changes redraw it)
+				const backToPage = keepCanvasFocus(ed);
 				// The step and how long it has taken, so a slow model reads as working, not stuck
 				let step = 'Thinking…';
 				let since = Date.now();
@@ -409,14 +480,16 @@ function chatPanel(editor: Editor, close?: () => void) {
 					clock.textContent = `${s} s`;
 				}, 1000);
 				setStep('Thinking…');
+				const progress = progressReporter(status);
 				const startChanges = changes;
 				let actions = 0;
 				let reply: HTMLElement | null = null;
+				let streamed = '';
 				// A model repeating itself has lost track: stop rather than run on
 				const seen = new Set<string>();
 				try {
 					for (let round = 0; round < MAX_ROUNDS; round++) {
-						let streamed = '';
+						streamed = '';
 						reply = null;
 						const res = await provider.chat!({
 							messages: history,
@@ -428,7 +501,10 @@ function chatPanel(editor: Editor, close?: () => void) {
 								streamed += t;
 								// Show prose as it comes; action calls are shown as notes once run
 								if (!/<tool_call>|^\s*\{/.test(streamed)) {
-									reply ??= bubble('assistant', '');
+									if (!reply) {
+										reply = streaming();
+										setStep('Writing…');
+									}
 									reply.lastChild!.textContent = streamed;
 									// Keep a growing reply in view
 									log.scrollTop = log.scrollHeight;
@@ -436,7 +512,7 @@ function chatPanel(editor: Editor, close?: () => void) {
 							},
 							onProgress: (p) => {
 								step = '';
-								status.textContent = p.progress !== undefined ? `${p.text} (${Math.round(p.progress * 100)}%)` : p.text;
+								progress(p);
 							},
 						});
 						// Each distinct action once: small models sometimes repeat a call within a reply too
@@ -453,14 +529,20 @@ function chatPanel(editor: Editor, close?: () => void) {
 							// Leftover call markup (a made-up "done" action, say) isn't for the reader
 							let said = res.text.replace(/<tool_call>[\s\S]*?(<\/tool_call>|$)/g, '').trim().replace(/^DONE\.?$/i, '');
 							if (repeated || /my request was|make the (next )?tool call|reply DONE/i.test(said)) said = '';
-							if (reply) (reply as HTMLElement).lastChild!.textContent = said || 'Done.';
+							if (reply) finish(reply, said || 'Done.');
 							else if (said || !actions) bubble('assistant', said || 'Done.');
+							reply = null;
 							break;
 						}
 						if (reply) (reply as HTMLElement).remove();
+						reply = null;
 						const reports: string[] = [];
 						for (const call of fresh) {
-							const r = runPageTool(ed, call, provider);
+							// The change is reported in the log, so the editor doesn't announce it too,
+							// and focus stays in the chat if it was there (inserting text uses the page's caret)
+							const had = focused();
+							const r = runPageTool(ed, call, provider, { announce: false });
+							if (had && had.isConnected && chatBox().contains(had) && document.activeElement !== had) had.focus({ preventScroll: true });
 							// Reading changes nothing, so it isn't one of the changes to undo
 							if (r.ok && r.changed !== false) actions++;
 							reports.push(r.report);
@@ -470,14 +552,20 @@ function chatPanel(editor: Editor, close?: () => void) {
 						setStep('Working…');
 					}
 				} catch (err) {
+					// What had come of the reply so far stays, readable
+					if (reply && streamed.trim()) finish(reply, streamed.trim());
+					else (reply as HTMLElement | null)?.remove();
 					if ((err as Error).name === 'AbortError') bubble('note', 'Stopped.');
 					else bubble('note', `The assistant couldn't help: ${(err as Error).message}`);
 				} finally {
 					window.clearInterval(ticker);
 					busy = null;
-					send.hidden = false;
-					stop.hidden = true;
+					running(false);
 					status.textContent = '';
+					backToPage();
+					// Focus isn't moved when it ends (that would cut the reply's reading short),
+					// unless it was lost: then back to the box for the next question
+					if (chatShown() && !focused()) input.focus();
 				}
 				if (actions) {
 					const made = changes - startChanges;
@@ -496,7 +584,6 @@ function chatPanel(editor: Editor, close?: () => void) {
 					show(h('div', { className: 'bf-chat-msg bf-chat-note' }, undo));
 				}
 				ed.announce('Assistant finished');
-				input.focus();
 			});
 		},
 	};
@@ -512,10 +599,46 @@ function chatPopover(editor: Editor) {
 	const pop: CentredPopover = new CentredPopover(editor, {
 		title: 'Assistant',
 		className: 'bf-chatpop',
-		// Changes the assistant makes can move focus into the page: stay open
+		// The author can work on the page while a request runs: stay open
 		closeOnFocusOut: false,
-		onClose: () => editor.toolbar.update(),
+		onClose: () => {
+			unlisten();
+			expanded(false);
+			editor.toolbar.update();
+		},
 	});
+	/** The toolbar button says whether the chat is open (it opens a dialog, so aria-expanded). */
+	const expanded = (open: boolean) => editor.root.querySelector('.bf-toolbar [data-id="assistant"]')?.setAttribute('aria-expanded', String(open));
+	/**
+	 * Escape closes it from the rest of the editor and the host page too, as
+	 * it stays open over the page. What handles Escape itself comes first:
+	 * dialogs, menus, dictation, and text in the page, where Escape goes to the
+	 * column's handle. The toolbar's Escape (back to the page) closes it as well.
+	 */
+	const onEscape = (e: KeyboardEvent) => {
+		if (e.key !== 'Escape' || !pop.isOpen || e.isComposing) return;
+		const t = e.target as Element | null;
+		// Only Escape in the editor (the chat, toolbar or page), not the host's own widgets
+		if (!t || !(editor.root.contains(t) || pop.el.contains(t) || (canvasDoc && t.ownerDocument === canvasDoc))) return;
+		const inToolbar = !!t?.closest?.('.bf-toolbar');
+		if (e.defaultPrevented && !inToolbar) return;
+		if (t?.closest?.('dialog, [role="dialog"], [role="alertdialog"], [role="menu"], [data-bf-content]')) return;
+		// Focus stays where the author is, unless it was nowhere in particular
+		const a = document.activeElement;
+		pop.close(!inToolbar && (!a || a === document.body));
+		if (!inToolbar) e.preventDefault();
+	};
+	let canvasDoc: Document | null = null;
+	const listen = () => {
+		document.addEventListener('keydown', onEscape);
+		canvasDoc = editor.canvas.doc ?? null;
+		canvasDoc?.addEventListener('keydown', onEscape);
+	};
+	const unlisten = () => {
+		document.removeEventListener('keydown', onEscape);
+		canvasDoc?.removeEventListener('keydown', onEscape);
+		canvasDoc = null;
+	};
 	return {
 		get isOpen() {
 			return pop.isOpen;
@@ -528,11 +651,14 @@ function chatPopover(editor: Editor) {
 			}
 			const opener = ed.root.querySelector<HTMLElement>('.bf-toolbar [data-id="assistant"]') ?? (document.activeElement as HTMLElement | null);
 			pop.open(opener);
+			listen();
+			expanded(true);
 			(pop.body.querySelector('.bf-chat-input') as HTMLElement | null)?.focus();
 			ed.toolbar.update();
 		},
 		destroy() {
 			pop.close(false);
+			unlisten();
 			pop.el.remove();
 		},
 	};
@@ -584,9 +710,10 @@ export const assistantPlugin: Plugin = {
 				isActive: () => chatPop.isOpen,
 			});
 			if (actions.length || describe) {
-				addItem({ type: 'split', id: 'assistant', command: 'assistantChat', label: 'Assistant chat', icon: 'sparkle', menuLabel: 'Assistant actions', items: menuItems });
+				// popup: the main part opens a dialog (aria-haspopup and aria-expanded, not aria-pressed)
+				addItem({ type: 'split', id: 'assistant', command: 'assistantChat', label: 'Assistant chat', icon: 'sparkle', menuLabel: 'Assistant actions', items: menuItems, popup: 'dialog' });
 			} else {
-				addItem({ type: 'button', id: 'assistant', command: 'assistantChat', toggle: true });
+				addItem({ type: 'button', id: 'assistant', command: 'assistantChat', toggle: true, popup: 'dialog' });
 			}
 			return () => chatPop.destroy();
 		}

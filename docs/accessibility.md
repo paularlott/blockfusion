@@ -1,12 +1,15 @@
 # Accessibility
 
-BlockFusion targets **WCAG 2.2 AA**.
+BlockFusion is designed to meet **WCAG 2.2 AA**. It is checked with unit tests (including every colour pairing), axe in light and dark, and keyboard testing, but it has not had a formal audit or full testing with screen readers. Please report anything that gets in your way.
 
 ## Toolbar
 
 - It uses `role=toolbar` with a roving tabindex. Tab enters and leaves it as one stop; Arrow keys, Home and End move within it.
+- On a narrow toolbar (under 600px) the main tools stay on the bar and the rest are in a **More tools** menu, in the same order, with on/off tools as `menuitemcheckbox`.
 - **Alt+F10** jumps to it from the canvas, and **Escape** goes back.
-- Every button has an `aria-label` and a tooltip, shown on hover and keyboard focus and dismissed with Escape.
+- Every button has an `aria-label` and a tooltip, shown on hover and keyboard focus. Only one shows at a time, the pointer can move onto it, and Escape hides it wherever focus is (WCAG 1.4.13).
+- Buttons that open a panel or dialog (Blocks) have `aria-haspopup` and `aria-expanded`; on/off buttons (Bold) have `aria-pressed`.
+- Focus stays on a toolbar button when the toolbar is rebuilt (a plugin adding a button after load), and Undo or Redo pressed on the toolbar leaves focus there, so it can be pressed again.
 - Formatting buttons expose `aria-pressed`. Menus use `menuitemradio` with `aria-checked`. Undo and redo are labelled with the step they would take, for example "Undo Insert row".
 
 ## Structure from the keyboard
@@ -47,14 +50,16 @@ Dialogs are modal `<dialog>` elements that:
 - close with Escape;
 - return focus to where it was, including inside the canvas.
 
-Invalid fields are marked with `aria-invalid` and `aria-errormessage`.
+Invalid fields are marked with `aria-invalid` and `aria-describedby`, pointing at a message under the field that stays until the value is fixed; the first invalid field gets focus. There are no browser validation bubbles. The image dialog shows upload progress and errors inside the dialog, in a `role=status` line.
 
 ## Visual
 
 - **Focus and targets.** Focus is always visible. Every control is at least 24×24px; toolbar buttons are 32px.
 - **Themes.** Light and dark follow `prefers-color-scheme`. The host can override this with `theme` or a `data-theme` attribute on an ancestor.
 - **Contrast.** `test/contrast.test.ts` checks every colour token pairing numerically for AA, in both themes.
-- **Forced colours.** Pressed, focus and disabled states use system colours.
+- **Forced colours.** Pressed, focus and disabled states use system colours, in the toolbar and on the canvas handles.
+- **Focus not obscured.** Handles and columns brought into view stop below the sticky toolbar. On narrow screens the toolbar is not sticky.
+- **Text focus.** A column being typed in has a two-tone ring, so it shows on light and dark rows.
 - **Reduced motion.** Transitions are turned off.
 
 ## Contrast checker
@@ -86,6 +91,6 @@ It is a quick check, not a full accessibility audit. The image dialog asks for a
 | Clear formatting | Mod+\ |
 | Block menu, add row, HTML source | Mod+; then B, R, H |
 | Read aloud, dictate, assistant chat | Mod+; then S, D, A |
-| Block menu (on an empty line; / then Escape types a slash) | / |
+| Block menu (on an empty line; / then Escape types a slash; the `slashMenu` option turns it off) | / |
 
-**Mod** is ⌘ on macOS and Ctrl elsewhere. **Mod+; then a letter** is a two-step shortcut: press ⌘; (Ctrl+;), let go, then the letter. The editor shows which letters are on offer, and Escape cancels. These replace ⌘⌥ combinations that browsers keep for themselves on macOS. Change the first key with the `chordKey` option (or turn them off with `false`); plugins give a command a letter with `chord`.
+**Mod** is ⌘ on macOS and Ctrl elsewhere. **Mod+; then a letter** is a two-step shortcut: press ⌘; (Ctrl+;), let go, then the letter. The editor shows which letters are on offer, and waits with no time limit; Escape, a click or leaving the window cancels. These replace ⌘⌥ combinations that browsers keep for themselves on macOS. Change the first key with the `chordKey` option (or turn them off with `false`); plugins give a command a letter with `chord`.

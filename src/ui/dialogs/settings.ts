@@ -8,6 +8,8 @@ import { BREAKPOINT_LABELS } from '../../model/types';
 import type { Attrs, Span } from '../../model/types';
 import { field, input, openDialog } from '../dialog';
 import { h } from '../dom';
+import type { FieldValidator } from './validation';
+import { validateAll, validator, wholeNumberCheck } from './validation';
 
 /** Split an inline style into the background parts the form edits and the rest. */
 function splitStyle(style = ''): { color: string; image: string; rest: string } {
@@ -63,7 +65,7 @@ export async function settingsDialog(editor: Editor, kind: 'row' | 'col', id: st
 	const style = splitStyle(attrs.style);
 
 	const cls = input({ value: attrs.className ?? '', autocomplete: 'off', spellcheck: 'false' });
-	const elId = input({ value: attrs.id ?? '', autocomplete: 'off', spellcheck: 'false', pattern: '[^\\s]*' });
+	const elId = input({ value: attrs.id ?? '', autocomplete: 'off', spellcheck: 'false' });
 	const tag = h('select', { className: 'bf-input' });
 	for (const t of kind === 'row' ? ['div', 'section', 'header', 'footer', 'article', 'aside', 'main'] : ['div', 'section', 'article', 'aside']) {
 		tag.append(h('option', { value: t, selected: (attrs.tag ?? 'div') === t }, `<${t}>`));
@@ -80,7 +82,6 @@ export async function settingsDialog(editor: Editor, kind: 'row' | 'col', id: st
 	const rest = input({ value: style.rest, autocomplete: 'off', spellcheck: 'false' });
 	const extra = h('textarea', { className: 'bf-input', rows: '3', spellcheck: 'false' }) as HTMLTextAreaElement;
 	extra.value = attrsToText(attrs.extra);
-	const error = h('p', { className: 'bf-error', hidden: true, id: 'bf-attr-err-' + id });
 
 	const body: HTMLElement[] = [];
 	let spanInputs: Record<keyof Span, HTMLInputElement> | null = null;
@@ -90,7 +91,7 @@ export async function settingsDialog(editor: Editor, kind: 'row' | 'col', id: st
 		const grid = h('div', { className: 'bf-span-grid' });
 		const cols = String(editor.columns);
 		for (const bp of editor.converter.breakpoints ?? (['base', 'sm', 'md', 'lg'] as const)) {
-			const inp = input({ type: 'number', min: '1', max: cols, inputmode: 'numeric', value: col.span[bp] !== undefined ? String(col.span[bp]) : '', placeholder: bp === 'base' ? cols : 'inherit' });
+			const inp = input({ inputmode: 'numeric', value: col.span[bp] !== undefined ? String(col.span[bp]) : '', placeholder: bp === 'base' ? cols : 'inherit' });
 			inputs[bp] = inp;
 			grid.append(field(BREAKPOINT_LABELS[bp], inp));
 		}
@@ -104,7 +105,19 @@ export async function settingsDialog(editor: Editor, kind: 'row' | 'col', id: st
 		field('Background image address', bgImage),
 		field('Other inline style', rest, 'For example: padding: 2rem 0'),
 		field('Custom attributes', extra, 'One per line, e.g. data-section="intro" or aria-label="Intro"'),
-		error,
+	);
+	const checks: FieldValidator[] = [];
+	if (spanInputs) {
+		const inputs: Record<string, HTMLInputElement> = spanInputs;
+		const max = editor.columns;
+		for (const inp of Object.values(inputs)) checks.push(validator(inp, wholeNumberCheck(inp, 1, max, `Enter a whole number from 1 to ${max}, or leave it blank.`)));
+	}
+	checks.push(
+		validator(elId, () => (/\s/.test(elId.value.trim()) ? 'An id can’t contain spaces.' : null)),
+		validator(extra, () => {
+			const parsed = parseAttrText(extra.value);
+			return 'error' in parsed ? parsed.error : null;
+		}),
 	);
 
 	const where = kind === 'row' ? `Row ${editor.doc.rows.indexOf(row!) + 1}` : `Column ${row!.cols.indexOf(col!) + 1} of row ${editor.doc.rows.indexOf(row!) + 1}`;
@@ -113,18 +126,12 @@ export async function settingsDialog(editor: Editor, kind: 'row' | 'col', id: st
 		body,
 		submitLabel: 'Save settings',
 		onSubmit: () => {
+			if (!validateAll(checks)) return false;
 			const parsed = parseAttrText(extra.value);
-			if ('error' in parsed) {
-				error.textContent = parsed.error;
-				error.hidden = false;
-				extra.setAttribute('aria-invalid', 'true');
-				extra.setAttribute('aria-errormessage', error.id);
-				extra.focus();
-				return false;
-			}
+			if ('error' in parsed) return false;
 			const next = cleanAttrs({
 				className: cls.value,
-				id: elId.value,
+				id: elId.value.trim(),
 				tag: tag.value,
 				style: joinStyle(bgColor.value, bgImage.value, rest.value),
 				extra: parsed.extra,

@@ -51,6 +51,10 @@ const pairs: Array<[string, string[], number]> = [
 	['control', surfaces, 3],
 	['focus', [...surfaces, 'primary-soft'], 3],
 	['primary', ['primary-soft'], 3],
+	// A focused or pressed item: danger items, shortcut text and swatch borders on the pale accent
+	['danger', ['primary-soft'], 4.5],
+	['fg-muted', ['primary-soft'], 4.5],
+	['control', ['primary-soft'], 3],
 ];
 
 describe('colour tokens meet WCAG AA', () => {
@@ -67,6 +71,11 @@ describe('colour tokens meet WCAG AA', () => {
 			}
 		});
 	}
+
+	it('primary text is never on surface-3 (4.47:1 in light): a pressed button keeps its own background', () => {
+		expect(ratio(themes.light.primary, themes.light['surface-3'])).toBeLessThan(4.5);
+		expect(css).toMatch(/\.bf-tbtn\[aria-pressed="true"\]:hover,\s*\.bf-tbtn\[aria-pressed="true"\]\[aria-expanded="true"\]\s*\{\s*background: var\(--bf-primary-soft\)/);
+	});
 
 	it('the system dark theme matches the forced dark theme', () => {
 		expect(themes['dark (system)']).toEqual(themes.dark);

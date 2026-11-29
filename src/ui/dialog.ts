@@ -2,6 +2,7 @@
  * Accessible modal dialogs: labelled, focus kept inside, Escape cancels and
  * focus goes back to where it came from (including inside the canvas).
  */
+import { hasValidator, validator, type FieldValidator } from './dialogs/validation';
 import { focusables, h, nextId } from './dom';
 import { icon } from './icons';
 
@@ -102,13 +103,24 @@ export function openDialog(host: HTMLElement, opts: DialogOptions): Promise<bool
 		}
 		form.append(header, body, footer);
 
+		// No browser bubble (it goes at once and leaves nothing on the field):
+		// a field the browser finds invalid gets an inline message that stays
+		form.noValidate = true;
+		const native = new WeakMap<HTMLElement, FieldValidator>();
 		form.addEventListener('submit', async (e) => {
 			e.preventDefault();
 			if (!form.checkValidity()) {
-				const bad = form.querySelector<HTMLElement>(':invalid');
-				bad?.focus();
-				form.reportValidity?.();
-				return;
+				const bad = Array.from(form.querySelectorAll<HTMLInputElement>(':invalid')).filter((el) => el.matches('input, select, textarea') && (native.has(el) || !hasValidator(el)));
+				for (const el of bad) {
+					let v = native.get(el);
+					if (!v) native.set(el, (v = validator(el, () => (el.checkValidity() ? null : el.validationMessage || 'Check this value.'))));
+					v.validate();
+				}
+				if (bad.length) {
+					bad[0].focus();
+					return;
+				}
+				// Only fields with their own validator are invalid: onSubmit checks them
 			}
 			const result = await opts.onSubmit?.();
 			if (result !== false) close(true);

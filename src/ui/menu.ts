@@ -10,6 +10,8 @@ export interface MenuItem {
 	run?: () => void;
 	/** Shown as a radio state (aria-checked) when defined. */
 	checked?: boolean;
+	/** With `checked`: an on/off item (menuitemcheckbox), not one of a set. */
+	checkbox?: boolean;
 	disabled?: boolean;
 	shortcut?: string;
 	/** Inline style for the label (font previews). */
@@ -50,7 +52,7 @@ export function openMenu(host: HTMLElement, opts: MenuOptions): () => void {
 			'button',
 			{
 				type: 'button',
-				role: item.checked !== undefined ? 'menuitemradio' : 'menuitem',
+				role: item.checked !== undefined ? (item.checkbox ? 'menuitemcheckbox' : 'menuitemradio') : 'menuitem',
 				'aria-checked': item.checked !== undefined ? String(item.checked) : null,
 				'aria-disabled': item.disabled ? 'true' : null,
 				tabindex: '-1',
@@ -71,12 +73,21 @@ export function openMenu(host: HTMLElement, opts: MenuOptions): () => void {
 		menu.append(btn);
 	}
 
+	// Roving tabindex: the focused item is the menu's one tab stop (a long,
+	// scrolling menu then has a focusable item; Tab closes the menu anyway)
+	const focusItem = (b: HTMLElement) => {
+		for (const x of buttons) x.tabIndex = x === b ? 0 : -1;
+		b.focus();
+	};
 	const focusAt = (i: number) => {
 		const n = buttons.length;
 		if (!n) return;
-		buttons[((i % n) + n) % n].focus();
+		focusItem(buttons[((i % n) + n) % n]);
 	};
 	const index = () => buttons.indexOf(document.activeElement as HTMLElement);
+	menu.addEventListener('focusin', (e) => {
+		if (buttons.includes(e.target as HTMLElement)) for (const b of buttons) b.tabIndex = b === e.target ? 0 : -1;
+	});
 
 	menu.addEventListener('keydown', (e) => {
 		switch (e.key) {
@@ -104,8 +115,10 @@ export function openMenu(host: HTMLElement, opts: MenuOptions): () => void {
 					const start = index() + 1;
 					for (let j = 0; j < buttons.length; j++) {
 						const b = buttons[(start + j) % buttons.length];
-						if (b.textContent?.trim().toLowerCase().startsWith(k)) {
-							b.focus();
+						// The label, not the tick or shortcut beside it
+						const label = b.querySelector('.bf-menu-label')?.textContent ?? b.textContent ?? '';
+						if (label.trim().toLowerCase().startsWith(k)) {
+							focusItem(b);
 							break;
 						}
 					}
@@ -131,7 +144,8 @@ export function openMenu(host: HTMLElement, opts: MenuOptions): () => void {
 		opts.onClose?.();
 		if (refocus && opts.returnFocus?.isConnected) opts.returnFocus.focus({ preventScroll: true });
 	}
-	const onResize = () => close(false);
+	// A resize (or browser zoom) closes the menu; focus in it goes back to the opener
+	const onResize = () => close(menu.contains(document.activeElement));
 	current = { close };
 
 	host.appendChild(menu);
@@ -150,7 +164,8 @@ export function openMenu(host: HTMLElement, opts: MenuOptions): () => void {
 		document.addEventListener('pointerdown', onDocDown, true);
 		window.addEventListener('resize', onResize);
 	});
-	const checked = opts.items.filter((i) => !i.separator).findIndex((i) => i.checked);
+	// Start on the chosen one of a set (a font), not on a ticked on/off tool
+	const checked = opts.items.filter((i) => !i.separator).findIndex((i) => i.checked && !i.checkbox);
 	focusAt(checked >= 0 ? checked : 0);
 	return () => close(false);
 }

@@ -176,12 +176,10 @@ class BlockPopover {
 				if (!rows.length) return ed.announce(`Block ${b.name} is empty`);
 				const at = insertIndex(ed, this.where);
 				if (!ed.insertRowsAt(rows, at, `Insert block ${b.name}`)) return;
-				// The button that opened it can go with the redraw (Add block on an
-				// empty page): carry on in the new block instead
-				if (!this.pop.opener?.isConnected) {
-					const col = ed.doc.rows[at]?.kind !== 'raw' ? ed.doc.rows[at]?.cols[0] : undefined;
-					if (col) ed.canvas.content(col.id)?.focus();
-				}
+				// Carry on in the new block, as Add row does: its first column's
+				// text, or the row's handle for an HTML row
+				const row = ed.doc.rows[at];
+				if (row) ed.focusTarget(row.kind !== 'raw' && row.cols[0] ? { kind: 'col', id: row.cols[0].id, atStart: true } : { kind: 'row-handle', id: row.id });
 			});
 			let rowsAtStart = 0;
 			btn.addEventListener('dragstart', (e) => {
@@ -259,7 +257,7 @@ export const blocksPlugin = (opts: { blocks?: Block[]; blocksUrl?: string; defau
 		// Blocks are offered when the page has some set up (built-in, the blocks
 		// option, blocksUrl even while it loads) or adds them later
 		const hasBlocks = (ed: Editor) => ed.blocks.length > 0 || !!opts.blocksUrl;
-		const item = { type: 'button', id: 'blocks', command: 'blocks', toggle: true, text: 'Blocks' } as const;
+		const item = { type: 'button', id: 'blocks', command: 'blocks', popup: 'dialog', text: 'Blocks' } as const;
 		let shown = hasBlocks(editor);
 		if (shown) editor.addToolbarItem(item);
 		const syncButton = () => {
@@ -276,7 +274,7 @@ export const blocksPlugin = (opts: { blocks?: Block[]; blocksUrl?: string; defau
 		// "/" on an empty line opens the menu (Notion / WordPress style). Plain
 		// typing is never a browser shortcut, unlike Cmd+Option+B on a Mac.
 		const onSlash = (e: KeyboardEvent) => {
-			if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || !hasBlocks(editor) || pop.isOpen) return;
+			if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || editor.options.slashMenu === false || !hasBlocks(editor) || pop.isOpen) return;
 			const target = e.target as HTMLElement;
 			const colId = target.getAttribute?.('data-bf-content');
 			if (!colId) return;

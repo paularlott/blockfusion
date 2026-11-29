@@ -1,7 +1,8 @@
 /**
  * What the chat assistant sees of the page, and the actions it can take.
  * Actions go through the editor's normal commands, so each is one undo step
- * and announced. Reading tools let a model see a column or the page in full
+ * and announced (unless the caller reports them itself). They don't move
+ * focus: the author stays where they are, in the chat or the page. Reading tools let a model see a column or the page in full
  * when the outline only shows the start of each.
  */
 import { rebuild } from './marked';
@@ -259,6 +260,110 @@ export interface PageToolResult {
 	changed?: boolean;
 }
 
+/** How runPageTool reports what it does. */
+export interface PageToolOptions {
+	/**
+	 * Announce the change through the editor (default true). False when the
+	 * caller shows it in its own live region, such as the chat log, so it is
+	 * said once.
+	 */
+	announce?: boolean;
+}
+
+/**
+ * Make a column the current one (so "after_current" follows it) without
+ * moving focus: changes the assistant makes don't pull focus into the page.
+ */
+function makeCurrent(editor: Editor, colId: string): void {
+	const el = editor.canvas?.content?.(colId);
+	if (!el) return;
+	editor.onCanvasFocus(el);
+	// A caret at its start, so insert_text and the next request's context use it.
+	// Not when the author is on something in the page: their caret stays.
+	const doc = el.ownerDocument;
+	if (canvasHasFocus(editor) && doc.activeElement && doc.activeElement !== doc.body) return;
+	const r = doc.createRange();
+	r.selectNodeContents(el);
+	r.collapse(true);
+	const sel = doc.getSelection();
+	if (!sel) return;
+	sel.removeAllRanges();
+	sel.addRange(r);
+	editor.canvas.saveSelection();
+}
+
+/** Whether focus is in the page (the canvas frame), rather than the chat or elsewhere. */
+function canvasHasFocus(editor: Editor): boolean {
+	const doc = editor.canvas?.doc;
+	const frame = doc?.defaultView?.frameElement;
+	return !!frame && frame.ownerDocument.activeElement === frame;
+}
+
+/** Where focus was in the page: a column (with its caret as a character offset) or a handle. */
+type CanvasSpot = { kind: 'col'; id: string; offset: number; el: Element } | { kind: 'row' | 'col-handle'; id: string; el: Element };
+
+function canvasSpot(editor: Editor): CanvasSpot | null {
+	if (!canvasHasFocus(editor)) return null;
+	const doc = editor.canvas.doc;
+	const a = doc.activeElement as HTMLElement | null;
+	if (!a) return null;
+	const col = a.getAttribute('data-bf-content');
+	if (col) {
+		let offset = 0;
+		const sel = doc.getSelection();
+		if (sel?.rangeCount && a.contains(sel.anchorNode)) {
+			const pre = doc.createRange();
+			pre.selectNodeContents(a);
+			pre.setEnd(sel.anchorNode!, sel.anchorOffset);
+			offset = pre.toString().length;
+		}
+		return { kind: 'col', id: col, offset, el: a };
+	}
+	const handle = a.getAttribute('data-bf-handle');
+	if (handle === 'row') return { kind: 'row', id: a.getAttribute('data-bf-for-row') ?? '', el: a };
+	if (handle === 'col') return { kind: 'col-handle', id: a.getAttribute('data-bf-for-col') ?? '', el: a };
+	return null;
+}
+
+/**
+ * Put focus back where it was in the page after a change redrew it (a redraw
+ * takes the focused element and the caret with it). Falls back to the
+ * current column when that column or handle has gone.
+ */
+function restoreSpot(editor: Editor, spot: CanvasSpot): void {
+	const canvas = editor.canvas;
+	const doc = canvas.doc;
+	// Still there: nothing to do
+	if (spot.el.isConnected && doc.activeElement === spot.el) return;
+	if (spot.kind === 'col') {
+		const el = canvas.content(spot.id);
+		if (el) {
+			el.focus({ preventScroll: true });
+			// The caret at the same character, or the end when the text is shorter now
+			const walker = doc.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+			let left = spot.offset;
+			const r = doc.createRange();
+			r.selectNodeContents(el);
+			r.collapse(false);
+			for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+				const len = n.textContent?.length ?? 0;
+				if (left <= len) {
+					r.setStart(n, left);
+					r.collapse(true);
+					break;
+				}
+				left -= len;
+			}
+			const sel = doc.getSelection()!;
+			sel.removeAllRanges();
+			sel.addRange(r);
+			canvas.saveSelection();
+			return;
+		}
+	} else if (canvas.focusHandle(spot.kind === 'row' ? 'row' : 'col', spot.id)) return;
+	editor.focusCanvas();
+}
+
 /** Most characters read_page returns. */
 const READ_PAGE_LIMIT = 30000;
 
@@ -289,9 +394,37 @@ export function replaceInHtml(html: string, find: string, replace: string, match
 	return { html: tpl.innerHTML, count };
 }
 
-/** Run one action. Returns what happened, for the model and the chat. */
-export function runPageTool(editor: Editor, call: AssistantToolCall, provider?: Pick<AssistantProvider, 'html'>): PageToolResult {
+/**
+ * Remember where the author is in the page (a column and its caret, or a
+ * handle), for a run of actions that redraw it. The returned function puts
+ * focus and the caret back, but only if focus was there to start with and
+ * is now lost (on the page's body, or gone with a redrawn element): not if
+ * the author has moved on.
+ */
+export function keepCanvasFocus(editor: Editor): () => void {
+	const spot = canvasSpot(editor);
+	return () => {
+		if (!spot) return;
+		const doc = editor.canvas.doc;
+		const frame = doc.defaultView?.frameElement;
+		const host = frame?.ownerDocument.activeElement;
+		const lost = !host || host === frame?.ownerDocument.body;
+		// Focus on the page's body: the author's spot was redrawn away and they
+		// haven't moved since (a click elsewhere in the page is left alone)
+		const inPage = host === frame && (!doc.activeElement || doc.activeElement === doc.body);
+		if (lost || inPage) restoreSpot(editor, spot);
+	};
+}
+
+/**
+ * Run one action. Returns what happened, for the model and the chat. The
+ * action doesn't move focus itself; keepCanvasFocus() puts the author back
+ * after a run of them.
+ */
+export function runPageTool(editor: Editor, call: AssistantToolCall, provider?: Pick<AssistantProvider, 'html'>, opts: PageToolOptions = {}): PageToolResult {
 	const a = call.arguments ?? {};
+	// An empty message: the change is still one undo step, but said by the caller
+	const say = (message: string) => (opts.announce === false ? '' : message);
 	const rowText = (r: number) =>
 		(editor.doc.rows[r - 1]?.cols ?? [])
 			.map((c) => (c.kind === 'rich' ? columnText(c.html) : ''))
@@ -323,7 +456,7 @@ export function runPageTool(editor: Editor, call: AssistantToolCall, provider?: 
 		if (!total) return { ok: false, report: `"${find}" wasn't found${r ? ` in row ${r}${c ? `, column ${c}` : ''}` : ' on the page'}. It may be split by formatting, or written differently.` };
 		editor.apply('Assistant: replace text', (d) => {
 			for (const ch of changes) setColHtml(d, ch.id, ch.html);
-		}, { announce: `Replaced ${total} ${total === 1 ? 'match' : 'matches'}` });
+		}, { announce: say(`Replaced ${total} ${total === 1 ? 'match' : 'matches'}`) });
 		return { ok: true, report: `Replaced ${total} ${total === 1 ? 'match' : 'matches'} of "${find}" in ${changes.length} ${changes.length === 1 ? 'column' : 'columns'}.` };
 	}
 	if (call.name === 'write_column_html') {
@@ -336,10 +469,8 @@ export function runPageTool(editor: Editor, call: AssistantToolCall, provider?: 
 		box.append(sanitizeHtml(String(a.html ?? ''), document, { blocks: true }));
 		const html = box.innerHTML.trim();
 		if (!box.textContent?.trim() && !box.querySelector('img')) return { ok: false, report: 'There was no content to write.' };
-		editor.apply('Assistant: write column', (d) => setColHtml(d, found.col!.id, html), {
-			focus: { kind: 'col', id: found.col!.id },
-			announce: `Wrote into row ${r}, column ${c}`,
-		});
+		editor.apply('Assistant: write column', (d) => setColHtml(d, found.col!.id, html), { announce: say(`Wrote into row ${r}, column ${c}`) });
+		makeCurrent(editor, found.col!.id);
 		return { ok: true, report: `Wrote into row ${r}, column ${c}.` };
 	}
 	if (call.name === 'remove_row') {
@@ -350,7 +481,7 @@ export function runPageTool(editor: Editor, call: AssistantToolCall, provider?: 
 		const text = rowText(r);
 		editor.apply('Assistant: remove row', (d) => {
 			removeRow(d, row.id);
-		}, { announce: `Row ${r} removed` });
+		}, { announce: say(`Row ${r} removed`) });
 		return { ok: true, report: `Removed row ${r}${text ? ` ("${clip(text, 60)}")` : ' (it was empty)'}. The rows after it moved up one.` };
 	}
 	if (call.name === 'move_row') {
@@ -360,7 +491,7 @@ export function runPageTool(editor: Editor, call: AssistantToolCall, provider?: 
 		const row = editor.doc.rows[r - 1];
 		if (!row) return { ok: false, report: `There is no row ${r}.` };
 		if (to === r) return { ok: false, report: `Row ${r} is already at position ${to}.` };
-		editor.apply('Assistant: move row', (d) => moveRow(d, row.id, to - r), { announce: `Row moved to position ${to}` });
+		editor.apply('Assistant: move row', (d) => moveRow(d, row.id, to - r), { announce: say(`Row moved to position ${to}`) });
 		return { ok: true, report: `Moved row ${r} to position ${to}. The rows between moved by one.` };
 	}
 	if (call.name === 'read_column') {
@@ -421,9 +552,9 @@ export function runPageTool(editor: Editor, call: AssistantToolCall, provider?: 
 		const cur = editor.activeRow ? editor.doc.rows.findIndex((r) => r.id === editor.activeRow) : -1;
 		const at = pos === 'start' ? 0 : pos === 'before_current' && cur >= 0 ? cur : pos === 'after_current' && cur >= 0 ? cur + 1 : editor.doc.rows.length;
 		editor.apply(count > 1 ? 'Assistant: add rows' : 'Assistant: add row', (d) => insertRows(d, rows, at), {
-			focus: { kind: 'col', id: rows[rows.length - 1].cols[0].id, atStart: true },
-			announce: count > 1 ? `${count} rows added` : 'Row added',
+			announce: say(count > 1 ? `${count} rows added` : 'Row added'),
 		});
+		makeCurrent(editor, rows[rows.length - 1].cols[0].id);
 		const ids = new Set(rows.map((r) => r.id));
 		const added = editor.doc.rows.map((r, i) => (ids.has(r.id) ? i + 1 : -1)).filter((i) => i > 0);
 		if (!added.length) return { ok: false, report: 'Could not add the row.' };
@@ -443,10 +574,8 @@ export function runPageTool(editor: Editor, call: AssistantToolCall, provider?: 
 		if (col.kind !== 'rich') return { ok: false, report: `Row ${r}, column ${c} is HTML code and can't be written.` };
 		const html = textToContent(String(a.text ?? ''));
 		if (!html) return { ok: false, report: 'There was no text to write.' };
-		editor.apply('Assistant: write column', (d) => setColHtml(d, col.id, html), {
-			focus: { kind: 'col', id: col.id },
-			announce: `Wrote into row ${r}, column ${c}`,
-		});
+		editor.apply('Assistant: write column', (d) => setColHtml(d, col.id, html), { announce: say(`Wrote into row ${r}, column ${c}`) });
+		makeCurrent(editor, col.id);
 		return { ok: true, report: `Wrote into row ${r}, column ${c}.` };
 	}
 	if (call.name === 'insert_text') {

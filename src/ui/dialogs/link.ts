@@ -4,6 +4,7 @@ import type { Editor } from '../../editor';
 import type { DialogButton } from '../dialog';
 import { checkbox, field, input, openDialog } from '../dialog';
 import { h } from '../dom';
+import { validateAll, validator } from './validation';
 
 export async function linkDialog(editor: Editor): Promise<void> {
 	if (!editor.canvas.selectionCol) {
@@ -14,7 +15,7 @@ export async function linkDialog(editor: Editor): Promise<void> {
 	const range = editor.canvas.range;
 	const selected = range && !range.collapsed ? range.toString() : '';
 
-	const href = input({ type: 'text', required: true, inputmode: 'url', autocomplete: 'url', value: existing?.getAttribute('href') ?? '' });
+	const href = input({ type: 'text', inputmode: 'url', autocomplete: 'url', value: existing?.getAttribute('href') ?? '' });
 	const text = input({ value: existing?.textContent ?? selected });
 	const title = input({ value: existing?.getAttribute('title') ?? '' });
 	const newTab = checkbox('Open in a new tab', existing?.target === '_blank');
@@ -34,6 +35,7 @@ export async function linkDialog(editor: Editor): Promise<void> {
 							if (res) {
 								href.value = res.href;
 								if (!text.value && res.title) text.value = res.title;
+								hrefCheck.refresh();
 							}
 							href.focus();
 						},
@@ -47,6 +49,17 @@ export async function linkDialog(editor: Editor): Promise<void> {
 	if (existing || !selected) body.push(field('Link text', text));
 	body.push(field('Title (optional)', title), newTab.wrap);
 
+	const hrefCheck = validator(
+		href,
+		() => {
+			const url = href.value.trim();
+			if (!url) return 'Enter the address to link to.';
+			if (/^(javascript|vbscript|data):/i.test(url)) return 'This kind of address is not allowed. Use a web, email or phone address.';
+			return null;
+		},
+		{ required: true },
+	);
+
 	const extra: DialogButton[] = existing
 		? [{ label: 'Remove link', danger: true, onClick: (close) => (close(false), removeLink(editor, existing)) }]
 		: [];
@@ -57,13 +70,8 @@ export async function linkDialog(editor: Editor): Promise<void> {
 		extra,
 		submitLabel: existing ? 'Save link' : 'Add link',
 		onSubmit: () => {
+			if (!validateAll([hrefCheck])) return false;
 			const url = href.value.trim();
-			if (/^\s*(javascript|vbscript|data):/i.test(url)) {
-				href.setCustomValidity('This kind of address is not allowed.');
-				href.reportValidity();
-				href.setCustomValidity('');
-				return false;
-			}
 			applyLink(editor, { href: url, text: text.value.trim() || undefined, newTab: newTab.input.checked, title: title.value.trim() || undefined }, existing);
 			editor.announce(existing ? 'Link updated' : 'Link added');
 		},

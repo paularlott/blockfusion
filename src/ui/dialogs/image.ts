@@ -4,6 +4,7 @@ import type { Editor } from '../../editor';
 import type { ImageDialogAddition } from '../../types';
 import { checkbox, field, input, openDialog } from '../dialog';
 import { h } from '../dom';
+import { validateAll, validator, wholeNumberCheck } from './validation';
 
 /** `suggest`: start Suggest a description as soon as the dialog opens. */
 export async function imageDialog(editor: Editor, opts: { suggest?: boolean } = {}): Promise<void> {
@@ -21,18 +22,17 @@ export async function imageDialog(editor: Editor, opts: { suggest?: boolean } = 
 		if (!picked) return;
 	}
 
-	const src = input({ required: true, inputmode: 'url', value: existing?.getAttribute('src') ?? picked?.src ?? '' });
+	const src = input({ inputmode: 'url', value: existing?.getAttribute('src') ?? picked?.src ?? '' });
 	const alt = input({ value: existing?.getAttribute('alt') ?? picked?.alt ?? '' });
 	const decorative = checkbox('Decorative image (no alt text)', existing ? existing.getAttribute('alt') === '' : false);
 	const width = input({
-		type: 'number',
-		min: '1',
 		inputmode: 'numeric',
 		value: existing?.getAttribute('width') ?? (picked?.width ? String(picked.width) : ''),
 	});
 	const sync = () => {
 		alt.disabled = decorative.input.checked;
-		alt.required = !decorative.input.checked;
+		if (alt.disabled) alt.removeAttribute('aria-required');
+		else alt.setAttribute('aria-required', 'true');
 	};
 	decorative.input.addEventListener('change', sync);
 	sync();
@@ -49,6 +49,7 @@ export async function imageDialog(editor: Editor, opts: { suggest?: boolean } = 
 					if (res) {
 						src.value = res.src;
 						if (res.alt) alt.value = res.alt;
+						checks.forEach((c) => c.refresh());
 					}
 					src.focus();
 				},
@@ -60,19 +61,28 @@ export async function imageDialog(editor: Editor, opts: { suggest?: boolean } = 
 		file.addEventListener('change', async () => {
 			const f = file.files?.[0];
 			if (!f) return;
-			editor.announce(`Uploading ${f.name}`);
+			setStatus(`Uploading ${f.name}…`);
 			try {
 				const res = await editor.media!.upload!(f);
 				src.value = res.src;
 				if (res.alt && !alt.value) alt.value = res.alt;
-				editor.announce('Upload complete');
+				checks.forEach((c) => c.refresh());
+				setStatus(`Uploaded ${f.name}. Its address is filled in above.`);
 			} catch {
-				editor.announce('Upload failed');
+				setStatus(`Could not upload ${f.name}. Try again, or enter the image address.`, true);
 			}
 		});
 		tools.append(h('label', { for: file.id, className: 'bf-label' }, 'Upload a file'), file);
 	}
 	if (tools.childNodes.length) body.push(tools);
+	// Upload progress, shown and announced inside the dialog: the editor's
+	// own live region is outside the modal, so screen readers can't hear it.
+	const uploadStatus = h('p', { className: 'bf-hint bf-upload-status', role: 'status' });
+	const setStatus = (message: string, failed = false) => {
+		uploadStatus.textContent = message;
+		uploadStatus.className = failed ? 'bf-error bf-upload-status' : 'bf-hint bf-upload-status';
+	};
+	if (editor.media?.upload) body.push(uploadStatus);
 	const altField = field('Alternative text', alt, 'Describe the image for people who cannot see it.');
 	body.push(altField);
 	// Plugins add their own fields (the assistant's Suggest a description)
@@ -85,6 +95,7 @@ export async function imageDialog(editor: Editor, opts: { suggest?: boolean } = 
 				setDescribed: () => {
 					decorative.input.checked = false;
 					sync();
+					checks.forEach((c) => c.refresh());
 				},
 			}),
 		)
@@ -94,6 +105,13 @@ export async function imageDialog(editor: Editor, opts: { suggest?: boolean } = 
 		decorative.wrap,
 		field('Width in pixels (optional)', width),
 	);
+	const checks = [
+		validator(src, () => (src.value.trim() ? null : 'Enter the image address.'), { required: true }),
+		validator(alt, () => (decorative.input.checked || alt.value.trim() ? null : 'Describe the image, or tick ‘Decorative image’ if it adds nothing.'), {
+			watch: [decorative.input],
+		}),
+		validator(width, wholeNumberCheck(width, 1, null, 'Enter a whole number of pixels, or leave it blank.')),
+	];
 
 	const done = openDialog(editor.root, {
 		title: existing ? 'Edit image' : 'Add image',
@@ -102,6 +120,7 @@ export async function imageDialog(editor: Editor, opts: { suggest?: boolean } = 
 		// A picked image only needs describing
 		initialFocus: picked ? alt : null,
 		onSubmit: () => {
+			if (!validateAll(checks)) return false;
 			const w = Number(width.value) || undefined;
 			applyImage(
 				editor,
