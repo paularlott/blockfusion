@@ -52,6 +52,15 @@ export const helpPlugin: Plugin = {
 				void openDialog(ed.root, { title: 'Keyboard help', body, submitLabel: null, wide: true });
 			},
 		});
-		editor.addToolbarItem({ type: 'button', id: 'help', command: 'help' });
+		editor.addToolbarItem({
+			type: 'menu',
+			id: 'help',
+			label: 'Help',
+			icon: 'help',
+			items: (ed) => [
+				{ label: 'Keyboard help', icon: 'help', shortcut: commandKeys(ed, ed.commands.get('help')!) ?? undefined, run: () => ed.exec('help') },
+				...(ed.commands.has('check') ? [{ label: 'Contrast checker', icon: 'audit', run: () => ed.exec('check') }] : []),
+			],
+		});
 	},
 };

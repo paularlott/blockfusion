@@ -319,6 +319,31 @@
 
 /* --------------------------------------------------------------- layout */
 
+/* Full screen (the fullscreen option): the editor fills the window; the
+   toolbar stays at the top and the page scrolls in the stage below it */
+.bf-editor.bf-fullscreen {
+	position: fixed;
+	inset: 0;
+	z-index: 2147482000;
+	margin: 0;
+	border: 0;
+	border-radius: 0;
+	height: 100vh;
+	height: 100dvh;
+	max-width: none;
+}
+.bf-fullscreen > .bf-header {
+	position: relative;
+	top: auto;
+	border-radius: 0;
+}
+.bf-fullscreen .bf-main {
+	min-height: 0;
+}
+.bf-fullscreen .bf-stage {
+	border-radius: 0;
+}
+
 .bf-main {
 	position: relative;
 	display: flex;

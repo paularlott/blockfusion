@@ -22,6 +22,7 @@ import {
 	resizeColBy,
 	type InsertAt,
 } from '../commands/structure';
+import { commandKeys } from '../ui/toolbar';
 import type { Editor } from '../editor';
 import { findCol, findRow, spanAt } from '../model/doc';
 import type { HandleAction, Plugin } from '../types';
@@ -115,17 +116,37 @@ export const structurePlugin: Plugin = {
 				);
 			},
 		});
-		editor.addToolbarItem({ type: 'button', id: 'addRow', command: 'addRow' });
-		editor.addToolbarItem({ type: 'button', id: 'addRaw', command: 'addRaw' });
+		// Insert: a block, a row or HTML/JavaScript, after the current row
+		const keys = (ed: Editor, id: string) => {
+			const c = ed.commands.get(id);
+			return (c && commandKeys(ed, c)) ?? undefined;
+		};
+		editor.addToolbarItem({
+			type: 'menu',
+			id: 'insert',
+			label: 'Insert',
+			icon: 'plus',
+			text: 'Insert',
+			items: (ed) => {
+				const blocks = ed.commands.get('blocks');
+				const anchor = ed.root.querySelector<HTMLElement>('.bf-toolbar [data-id="insert"]');
+				return [
+					...(blocks && (!blocks.isEnabled || blocks.isEnabled(ed)) ? [{ label: 'Block…', icon: 'blocks', shortcut: keys(ed, 'blocks'), run: () => ed.exec('blocks', { anchor }) }] : []),
+					{ label: 'Row…', icon: 'addRow', shortcut: keys(ed, 'addRow'), run: () => ed.exec('addRow') },
+					{ label: 'HTML or JavaScript…', icon: 'code', shortcut: keys(ed, 'addRaw'), run: () => ed.exec('addRaw') },
+				];
+			},
+		});
 
+		// Preview: the width to show the page at, and the site's dark mode
 		let width = '';
 		editor.addToolbarItem({
 			type: 'menu',
-			id: 'width',
-			label: 'Preview width',
+			id: 'preview',
+			label: 'Preview',
 			icon: 'width',
-			items: (ed) =>
-				WIDTHS.map((w) => ({
+			items: (ed) => [
+				...WIDTHS.map((w) => ({
 					label: w.name,
 					checked: width === w.value,
 					run: () => {
@@ -136,6 +157,11 @@ export const structurePlugin: Plugin = {
 						ed.announce(`Preview width: ${w.name}`);
 					},
 				})),
+				// When the editor knows how the site switches (see the siteTheme option)
+				...(ed.siteTheme && ed.commands.has('colorMode')
+					? [{ label: '', separator: true }, { label: 'Dark mode', icon: 'moon', checked: ed.colorMode === 'dark', checkbox: true, run: () => ed.exec('colorMode') }]
+					: []),
+			],
 		});
 
 		const rowAct = (a: Omit<HandleAction, 'kind'>) => editor.addHandleAction({ ...a, kind: 'row' });

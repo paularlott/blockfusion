@@ -257,18 +257,14 @@ export const blocksPlugin = (opts: { blocks?: Block[]; blocksUrl?: string; defau
 		// Blocks are offered when the page has some set up (built-in, the blocks
 		// option, blocksUrl even while it loads) or adds them later
 		const hasBlocks = (ed: Editor) => ed.blocks.length > 0 || !!opts.blocksUrl;
-		const item = { type: 'button', id: 'blocks', command: 'blocks', popup: 'dialog', text: 'Blocks' } as const;
+		// Offered in the toolbar's Insert menu (and the empty page's add buttons)
 		let shown = hasBlocks(editor);
-		if (shown) editor.addToolbarItem(item);
 		const syncButton = () => {
 			const want = hasBlocks(editor);
 			if (want === shown) return;
 			shown = want;
-			if (want) editor.addToolbarItem(item, { before: 'addRow' });
-			else {
-				pop.close(false);
-				editor.removeToolbarItem('blocks');
-			}
+			if (!want) pop.close(false);
+			editor.canvas.updateAddBar();
 		};
 
 		// "/" on an empty line opens the menu (Notion / WordPress style). Plain

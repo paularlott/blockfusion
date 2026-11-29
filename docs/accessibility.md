@@ -39,7 +39,7 @@ Dragging is a convenience on top of the keyboard routes above, never the only wa
 - **Drag a row by its handle** to move it, or **a column by its handle** to move it within its row or into another row. Handles show a grab cursor. A press only becomes a drag after the pointer moves 4px, so a click still opens the menu. While dragging, a label ("Row 2", "Column 1 of row 2") follows the pointer, the item being moved is faded and outlined, and a thick line with round ends shows where it will land. The start is announced ("Moving row 2. Drop where the line shows, or press Escape to cancel."). **Escape** cancels. Dropping is one undo step and the result is announced ("Row moved, now row 2 of 4"). The caret stays where it was if it was in a column; otherwise focus goes to the moved item's handle.
 - **Drag the grip between two columns** to resize them. It snaps to the grid, shows the widths as it goes ("4 / 8"), and announces the result ("Columns now 4 and 8 of 12"). The grips are `aria-hidden` and out of the tab order: from the keyboard, use **Make wider** and **Make narrower** (Alt+Shift+← / →) on the column handle.
 - **Moving a column to another row from the keyboard:** **Move to row above** and **Move to row below** in the column menu (Alt+↑ / Alt+↓ on the column handle). It goes to the end of the row above or the start of the row below, with the same width rules as dragging: it keeps its width when there is room, and otherwise takes the free space and the widest columns there give way.
-- **The "+" buttons** centred just above and just below the active row (HTML rows included; faint until pointed at) open a small menu to add a row, a block or HTML/JavaScript above or below that row. They are named ("Add above row 2", "Add below row 2") but out of the tab order; from the keyboard, use **Insert row above** or **Insert row below** in the row menu, or Blocks and Add HTML on the toolbar, which add after the current row.
+- **The "+" buttons** centred just above and just below the active row (HTML rows included; faint until pointed at) open a small menu to add a row, a block or HTML/JavaScript above or below that row. They are named ("Add above row 2", "Add below row 2") but out of the tab order; from the keyboard, use **Insert row above** or **Insert row below** in the row menu, or the toolbar's Insert menu, which adds after the current row.
 - **What shows when.** The active row (the one you clicked or are typing in, or that has focus) shows its row handle, column handles, resize grips and "+" buttons. Hovering another row shows only its row handle, faintly and after a short pause, so you can still drag it. Touch screens always show the handles. Clicking outside the rows (the page margins, below the last row) or anywhere on the page outside the editor ends the current row, so the page shows without editing marks, as when it loads; `editor.deselect()` does the same from code.
 - **Add buttons.** An empty page shows Add row, Add block and Add HTML as ordinary buttons. Once there are rows, the "+" above and below the active row (and the row menu's Insert row above or below) add the next one.
 - **An empty page** has a typing area, labelled "Page text", before the add buttons in the tab order. Focusing it adds nothing; typing, pasting or dropping text into it makes a full-width row (one undo step), with the caret where it was. Clicking empty space on an empty page focuses it.
@@ -54,6 +54,10 @@ Handles, grips and the "+" are at least 24×24px, use system colours in forced-c
 - **Resize handles** sit on the corners on the side the image grows towards (both sides when centred), and never over the canvas's own controls (handles, insert buttons). They are for a mouse or finger only (24px targets, hidden from screen readers). Keyboard users have the same sizes in the bar's Size menu and the image dialog. A drag is one undo step and is announced ("Image width 40% of the column"); Escape during a drag cancels it.
 - **Every change** from the bar (align, size, replace, remove) is one undo step and is announced, and focus stays on the bar button used.
 - **Image dialog.** It previews the image address as it is typed, picked or uploaded, and says in a `role=status` line inside the dialog whether it loaded ("Preview: 800 × 600 pixels.") or not. The width has a unit, % of the column or pixels, with a labelled select.
+
+## Full screen
+
+With the `fullscreen` option, the Full screen button (`aria-pressed`, also Mod+; then F) makes the editor fill the window. Everything else on the page is made `inert` until it is turned off, so Tab and screen readers stay in the editor, and the page behind doesn't scroll. The toolbar stays at the top and the content scrolls below it.
 
 ## Colour palettes
 
@@ -97,7 +101,7 @@ Invalid fields are marked with `aria-invalid` and `aria-describedby`, pointing a
 
 ## Contrast checker
 
-The "Contrast checker" toolbar button lists problems, each with a "Go to" button:
+The Contrast checker (in the toolbar's Help menu) lists problems, each with a "Go to" button:
 
 - text below WCAG AA contrast (4.5:1, or 3:1 for large text), measured on the rendered canvas so theme CSS and row and column backgrounds count; text over a gradient is measured against its worst colour stop, and text over a background image is flagged to check by eye. When the site has a dark mode the editor can preview, contrast is checked in both modes, and "Go to" switches the preview to the mode the problem shows in;
 - images without alt text (or with placeholder alt text);

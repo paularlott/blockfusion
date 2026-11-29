@@ -5,6 +5,7 @@ import { checkerPlugin } from './checker';
 import { dictationPlugin } from './dictation';
 import { readAloudPlugin } from './read-aloud';
 import { formattingPlugin } from './formatting';
+import { fullscreenPlugin } from './fullscreen';
 import { helpPlugin } from './help';
 import { historyPlugin } from './history';
 import { insertPlugin } from './insert';
@@ -21,7 +22,7 @@ export function registerPlugin(plugin: Plugin): void {
 }
 
 export function builtinPlugins(opts: EditorOptions): Plugin[] {
-	return [historyPlugin, formattingPlugin, insertPlugin, dictationPlugin(opts), readAloudPlugin(opts), ...registered, blocksPlugin(opts), structurePlugin, siteThemePlugin, sourcePlugin, checkerPlugin, helpPlugin];
+	return [historyPlugin, formattingPlugin, insertPlugin, dictationPlugin(opts), readAloudPlugin(opts), ...registered, blocksPlugin(opts), structurePlugin, siteThemePlugin, sourcePlugin, checkerPlugin, helpPlugin, ...(opts.fullscreen ? [fullscreenPlugin] : [])];
 }
 
-export { blocksPlugin, checkerPlugin, dictationPlugin, readAloudPlugin, formattingPlugin, helpPlugin, historyPlugin, insertPlugin, siteThemePlugin, sourcePlugin, structurePlugin };
+export { blocksPlugin, checkerPlugin, fullscreenPlugin, dictationPlugin, readAloudPlugin, formattingPlugin, helpPlugin, historyPlugin, insertPlugin, siteThemePlugin, sourcePlugin, structurePlugin };

@@ -169,6 +169,6 @@ export const checkerPlugin: Plugin = {
 				ed.announce(issues.length ? `${issues.length} possible problems found` : 'No problems found');
 			},
 		});
-		editor.addToolbarItem({ type: 'button', id: 'check', command: 'check' });
+		// In the toolbar's Help menu
 	},
 };

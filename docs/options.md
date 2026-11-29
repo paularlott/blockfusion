@@ -33,6 +33,7 @@
 | `notify` | the editor's toasts | `(message, kind, { key }) => remove?`: show the editor's messages with the page's own notifications. Return a function that removes the message. |
 | `dictation` | `false` | `true`, or a speech provider, for the microphone button (see [Dictation](speech.md#dictation)). |
 | `readAloud` | `false` | `true`, or `{ voice, rate }`, for the Read aloud button (see [Read aloud](speech.md#read-aloud)). |
+| `fullscreen` | `false` | `true` adds a Full screen button (also Mod+; then F): the editor fills the browser window with its toolbar at the top, and the page behind is inert until it is pressed again. |
 | `assistant` | none | An AI [assistant provider](ai-assistant.md). Needs the assistant bundle. |
 | `assistantActions` | four defaults | The assistant's one-shot actions, `[{ id, label, prompt }]`; `[]` for none. |
 | `assistantChat` | `false` | Offer the assistant's chat, when the provider can chat. |
@@ -42,9 +43,9 @@ The toolbar sticks to the top of the window as the page scrolls, and an open sid
 The default toolbar ids are:
 
 ```
-undo redo | block font size | bold italic underline strike subscript superscript color clear |
-ul ol outdent indent quote | align | link image dictate readAloud | blocks addRow addRaw width colorMode |
-source check assistant help
+undo redo | block font size | bold italic underline textStyles color highlight clear |
+ul ol outdent indent quote | align | link image dictate readAloud | insert preview |
+source assistant help fullscreen
 ```
 
-`width` is Preview width (see how the page looks at each breakpoint). `dictate`, `readAloud` and `assistant` appear only when turned on; the assistant adds its button before `help`. `colorMode` only appears when the editor knows how the site switches light and dark, and `blocks` (with the canvas's Add block button) only when blocks are set up: the built-in ones, the `blocks` option or `blocksUrl` (shown straight away, while it loads), or blocks added with `addBlocks()`.
+Some are menus: `textStyles` (strikethrough, subscript, superscript, and Capitalise, Uppercase and Lowercase), `align`, `insert` (Block…, Row…, HTML or JavaScript…), `preview` (the width to show the page at, and Dark mode when the editor knows how the site switches) and `help` (Keyboard help and the Contrast checker). Their commands and shortcuts work as before; to have one as its own button again, add it with `editor.addToolbarItem({ type: 'button', id: 'strike', command: 'strike' })` (the command ids are `strike`, `subscript`, `superscript`, `capitalise`, `uppercase`, `lowercase`, `blocks`, `addRow`, `addRaw`, `colorMode`, `help` and `check`). `dictate`, `readAloud` and `assistant` appear only when turned on; the assistant adds its button before `help`. Block… is offered only when blocks are set up: the built-in ones, the `blocks` option or `blocksUrl` (offered straight away, while it loads), or blocks added with `addBlocks()`.

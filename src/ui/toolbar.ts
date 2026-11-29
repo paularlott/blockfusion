@@ -42,7 +42,7 @@ interface Entry {
 /** Below this width the toolbar keeps its main tools and puts the rest in "More". */
 const NARROW = 600;
 /** What stays on a narrow toolbar unless an item says otherwise. */
-const KEEP_NARROW = new Set(['undo', 'redo', 'block', 'bold', 'italic', 'ul', 'ol', 'link', 'image', 'blocks', 'addRow', 'assistant']);
+const KEEP_NARROW = new Set(['undo', 'redo', 'block', 'bold', 'italic', 'ul', 'ol', 'link', 'image', 'insert', 'assistant']);
 
 export class Toolbar {
 	readonly el: HTMLElement;
@@ -366,6 +366,7 @@ export class Toolbar {
 			});
 			if (item.icon) btn.insertAdjacentHTML('beforeend', icon(item.icon));
 			if (item.icon) btn.dataset.icon = item.icon;
+			if (item.text) btn.append(h('span', { className: 'bf-tbtn-text' }, item.text));
 			if (item.value && !item.valueHidden) btn.append(h('span', { className: 'bf-tbtn-value' }));
 			btn.insertAdjacentHTML('beforeend', icon('chevron').replace('class="bf-icon"', 'class="bf-icon bf-chevron"'));
 			btn.addEventListener('click', () => this.openItemMenu(item, btn));

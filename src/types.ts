@@ -266,6 +266,8 @@ export type ToolbarItem =
 			iconOf?: (editor: Editor) => string;
 			/** `value` is only in the button's name, not shown (an icon-only menu). */
 			valueHidden?: boolean;
+			/** Text shown beside the icon ("Insert"); the name is still `label`. */
+			text?: string;
 	  }
 	| {
 			/**
@@ -367,6 +369,8 @@ export interface EditorOptions {
 	 * Off by default; true turns it on, or give a voice name and rate.
 	 */
 	readAloud?: boolean | ReadAloudOptions;
+	/** A Full screen button: the editor fills the window, the page behind inert (default false). */
+	fullscreen?: boolean;
 	/**
 	 * An AI assistant: "Suggest a description" for images and an Assistant
 	 * menu for text. Off by default. See completionsAssistant (in the

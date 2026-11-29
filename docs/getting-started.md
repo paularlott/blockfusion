@@ -53,7 +53,7 @@ Normal form posts therefore just work. On any other element, its current HTML be
 - **Rich text.**
   - Paragraph, H1–H6 and preformatted.
   - Font family and size.
-  - Bold, italic, underline, strikethrough, subscript and superscript.
+  - Bold, italic and underline, and in a More text styles menu: strikethrough, subscript, superscript, and Capitalise, Uppercase and Lowercase.
   - Quote, indent and outdent, bulleted and numbered lists, and alignment from one Align menu (its icon shows the current alignment).
   - Links, images, text colour and highlight: split buttons (a click applies the colour last used, shown in the icon's bar; the arrow opens a palette of round swatches, with Remove, Custom… and recent custom colours).
   - Image tools. A selected image (click it, or select it with Shift+Arrow keys) gets a small toolbar beside it: Edit, Align (none, left, centre, right), Size (25%, 50%, 75%, 100% of the column, original or custom) and Replace and Remove. Drag a corner to resize it in proportion. Alignment is written with the framework's own classes, and sizes as a share of the column (`width: 40%; height: auto`), so images scale with the page, small ones included.

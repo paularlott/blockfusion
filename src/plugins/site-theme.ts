@@ -19,12 +19,7 @@ export const siteThemePlugin: Plugin = {
 				ed.announce(ed.colorMode === 'dark' ? 'Previewing the site in dark mode' : 'Previewing the site in light mode');
 			},
 		});
-		const item = { type: 'button', id: 'colorMode', command: 'colorMode', toggle: true } as const;
-		const sync = () => {
-			if (editor.siteTheme) editor.addToolbarItem(item, { after: 'width' });
-			else editor.removeToolbarItem('colorMode');
-		};
-		if (editor.siteTheme) editor.addToolbarItem(item, { after: 'width' });
-		return editor.on('sitethemechange', sync);
+		// Shown in the toolbar's Preview menu when the site has a dark mode
+		return editor.on('sitethemechange', () => editor.toolbar.update());
 	},
 };

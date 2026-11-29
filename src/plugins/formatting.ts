@@ -113,9 +113,48 @@ export const formattingPlugin: Plugin = {
 		simple('bold', 'Bold', 'bold', 'bold', 'Mod+B');
 		simple('italic', 'Italic', 'italic', 'italic', 'Mod+I');
 		simple('underline', 'Underline', 'underline', 'underline', 'Mod+U');
-		simple('strike', 'Strikethrough', 'strike', 'strikeThrough', 'Mod+Shift+X');
-		simple('subscript', 'Subscript', 'sub', 'subscript', 'Mod+,');
-		simple('superscript', 'Superscript', 'sup', 'superscript', 'Mod+.');
+		// Rarely used styles share one menu beside Bold, Italic and Underline;
+		// their commands and shortcuts stay
+		const LESS = [
+			{ id: 'strike', label: 'Strikethrough', icon: 'strike', native: 'strikeThrough', shortcut: 'Mod+Shift+X' },
+			{ id: 'subscript', label: 'Subscript', icon: 'sub', native: 'subscript', shortcut: 'Mod+,' },
+			{ id: 'superscript', label: 'Superscript', icon: 'sup', native: 'superscript', shortcut: 'Mod+.' },
+		] as const;
+		for (const a of LESS) {
+			editor.registerCommand({ id: a.id, label: a.label, icon: a.icon, shortcut: a.shortcut, text: true, isEnabled: hasText, run: (ed) => void exec(ed, a.label, a.native), isActive: (ed) => commandState(ed, a.native) });
+		}
+		// Letter case, as an inline text-transform (the text itself is unchanged)
+		const CASES = [
+			{ id: 'capitalise', label: 'Capitalise', value: 'capitalize', style: 'text-transform:capitalize' },
+			{ id: 'uppercase', label: 'Uppercase', value: 'uppercase', style: 'text-transform:uppercase' },
+			{ id: 'lowercase', label: 'Lowercase', value: 'lowercase', style: 'text-transform:lowercase' },
+		] as const;
+		for (const c of CASES) {
+			editor.registerCommand({
+				id: c.id,
+				label: c.label,
+				text: true,
+				isEnabled: hasText,
+				isActive: (ed) => currentStyle(ed, 'text-transform') === c.value,
+				// Again on text that has it: back to the text as typed
+				run: (ed) => {
+					const on = currentStyle(ed, 'text-transform') === c.value;
+					applyInlineStyle(ed, on ? 'Normal case' : c.label, 'text-transform', on ? null : c.value);
+				},
+			});
+		}
+		editor.addToolbarItem({
+			type: 'menu',
+			id: 'textStyles',
+			label: 'More text styles',
+			icon: 'textStyles',
+			isEnabled: hasText,
+			items: (ed) => [
+				...LESS.map<MenuItem>((a) => ({ label: a.label, icon: a.icon, checked: commandState(ed, a.native), checkbox: true, shortcut: describeShortcut(a.shortcut).text, run: () => ed.exec(a.id) })),
+				{ label: '', separator: true },
+				...CASES.map<MenuItem>((c) => ({ label: c.label, style: c.style, checked: currentStyle(ed, 'text-transform') === c.value, checkbox: true, run: () => ed.exec(c.id) })),
+			],
+		});
 
 		// Text colour and highlight: a click applies the colour last used (shown
 		// in the icon's bar); the arrow opens the palette
