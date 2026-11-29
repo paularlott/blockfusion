@@ -104,6 +104,8 @@ export class Canvas {
 			if (!e.relatedTarget) this.hideDropLine();
 		});
 		d.addEventListener('drop', (e) => ed.onCanvasDrop(e));
+		d.addEventListener('dragstart', () => ed.onCanvasDragStart());
+		d.addEventListener('dragend', () => ed.onCanvasDragEnd());
 		d.addEventListener('pointerdown', (e) => ed.onCanvasPointerDown(e));
 		this.applyTheme();
 		// Keep each column's "empty" mark current as its content changes, however it changes
@@ -254,6 +256,8 @@ export class Canvas {
 		const d = this.doc;
 		this.root.textContent = '';
 		const n = model.rows.length;
+		// An empty page has no row handles, so no gutter for them: centre what it shows
+		this.root.classList.toggle('bf-root-empty', !n);
 		model.rows.forEach((row, i) => this.root.appendChild(this.renderRow(row, i, n, conv)));
 		// An empty page shows how to start; once there is content, the toolbar adds
 		if (!n) {
@@ -447,12 +451,17 @@ export class Canvas {
 	/* --------------------------------------------------------- selection */
 
 	private onSelectionChange(): void {
-		const sel = this.doc.getSelection();
+		this.saveSelection();
+		this.editor.onCanvasSelection();
+	}
+
+	/** Remember the selection now (selectionchange comes later) when it's in a column. */
+	saveSelection(): void {
+		const sel = this.doc?.getSelection();
 		if (sel && sel.rangeCount) {
 			const range = sel.getRangeAt(0);
 			if (this.colOf(range.commonAncestorContainer)) this.savedRange = range.cloneRange();
 		}
-		this.editor.onCanvasSelection();
 	}
 
 	get range(): Range | null {

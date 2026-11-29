@@ -10,7 +10,7 @@ import type { Converter } from './converters/types';
 import { History } from './history/history';
 import { clone, columnsOf, emptyDoc, findCol, findRow, insertRows, reId, scaleDoc, scaleRows } from './model/doc';
 import { DEFAULT_COLUMNS, type Block, type Breakpoint, type Doc, type Row } from './model/types';
-import { cleanPaste, textToHtml, type PasteFilter } from './paste/clean';
+import { blockLineBreaks, cleanPasteResult, textToHtml, textToTable, type PasteFilter } from './paste/clean';
 import type {
 	AssistantProvider,
 	CodeEditorFactory,
@@ -1028,19 +1028,51 @@ export class Editor {
 	onCanvasPaste(e: ClipboardEvent): void {
 		const colId = this.canvas.colOf(e.target as Node);
 		if (!colId || !e.clipboardData) return;
-		const files = Array.from(e.clipboardData.files ?? []).filter((f) => f.type.startsWith('image/'));
 		e.preventDefault();
-		if (files.length) {
+		this.canvas.saveSelection();
+		this.insertTransfer(e.clipboardData, 'Paste');
+	}
+
+	/**
+	 * Insert pasted or dropped content at the caret, cleaned. Word and Excel
+	 * put a picture of the copied text on the clipboard too: insert the text,
+	 * and take the picture only when there's nothing else.
+	 */
+	insertTransfer(data: DataTransfer, label: string): void {
+		const files = Array.from(data.files ?? []).filter((f) => f.type.startsWith('image/'));
+		const html = data.getData('text/html');
+		const text = data.getData('text/plain');
+		// Without line breaks between blocks: insertHTML would gather them into an empty paragraph
+		const cleaned = html ? cleanPasteResult(html, this.pasteFilters, { lineBreaks: false }) : null;
+		if (files.length && !cleaned?.hasText) {
 			void this.insertImageFiles(files);
 			return;
 		}
-		const html = e.clipboardData.getData('text/html');
-		const text = e.clipboardData.getData('text/plain');
-		this.runText('Paste', (doc) => {
-			if (html) doc.execCommand('insertHTML', false, cleanPaste(html, this.pasteFilters));
+		this.runText(label, (doc, content) => {
+			if (cleaned && (cleaned.html || !text)) doc.execCommand('insertHTML', false, cleaned.html);
 			else if (!/\n/.test(text)) doc.execCommand('insertText', false, text);
-			else doc.execCommand('insertHTML', false, textToHtml(text));
+			else doc.execCommand('insertHTML', false, textToTable(text) ?? textToHtml(text));
+			// One block a line in the HTML, added once the browser has placed it
+			blockLineBreaks(content);
 		});
+		const n = cleaned?.droppedImages ?? 0;
+		if (n)
+			this.notify(
+				n === 1
+					? 'A picture was left out because it is a file on your computer. Insert it as an image instead.'
+					: `${n} pictures were left out because they are files on your computer. Insert them as images instead.`,
+			);
+	}
+
+	/** A drag that started in the canvas (moving text within the page) is left to the browser. */
+	private dragFromCanvas = false;
+
+	onCanvasDragStart(): void {
+		this.dragFromCanvas = true;
+	}
+
+	onCanvasDragEnd(): void {
+		this.dragFromCanvas = false;
 	}
 
 	onCanvasDragOver(e: DragEvent): void {
@@ -1074,8 +1106,12 @@ export class Editor {
 		}
 		const content = (e.target as HTMLElement).closest?.('[data-bf-content]') as HTMLElement | null;
 		content?.classList.remove('bf-drop-target');
-		const files = Array.from(e.dataTransfer?.files ?? []).filter((f) => f.type.startsWith('image/'));
-		if (!content || !files.length) return;
+		const data = e.dataTransfer;
+		const fromCanvas = this.dragFromCanvas;
+		this.dragFromCanvas = false;
+		if (!content || !data || fromCanvas) return;
+		const types = Array.from(data.types ?? []);
+		if (!types.includes('Files') && !types.includes('text/html') && !types.includes('text/plain')) return;
 		e.preventDefault();
 		// Put the caret where the image was dropped.
 		const d = this.canvas.doc as Document & { caretRangeFromPoint?: (x: number, y: number) => Range | null };
@@ -1093,8 +1129,10 @@ export class Editor {
 			const sel = d.getSelection()!;
 			sel.removeAllRanges();
 			sel.addRange(range);
+			this.canvas.saveSelection();
 		}
-		void this.insertImageFiles(files);
+		// Text or pictures from another window: cleaned like a paste
+		this.insertTransfer(data, 'Drop');
 	}
 
 	/** Upload image files (drop or paste) and insert them at the caret. */

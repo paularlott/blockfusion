@@ -14,6 +14,7 @@ export const CANVAS_CSS = `
 :root { --bf-c-accent: #0e7490; --bf-c-accent-ink: #ffffff; --bf-c-ring: #0e7490; --bf-c-muted: #475569; --bf-c-line: #7c8797; }
 /* The left gutter holds the row handles, clear of every column */
 .bf-root { position: relative; padding: 20px 0 8px 40px; min-height: 120px; }
+.bf-root.bf-root-empty { padding-left: 16px; padding-right: 16px; }
 [data-bf-row] { position: relative !important; outline: 1px dashed transparent; outline-offset: 2px; }
 [data-bf-row]:hover, [data-bf-row].bf-active, [data-bf-row]:focus-within { outline-color: var(--bf-c-line); }
 [data-bf-col] { position: relative !important; outline: 1px dashed transparent; outline-offset: -1px; }

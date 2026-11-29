@@ -46,7 +46,7 @@ Global helpers on `BlockFusion` include:
 - `registerConverter`, `getConverter` and `listConverters`;
 - `convertHTML(html, toId, fromId?)` and `detectConverter(html)`;
 - `loadHTML(html)`, which parses into the neutral model;
-- `cleanPaste(html)` and `textToHtml(text)`;
+- `cleanPaste(html)`, `cleanPasteResult(html)` (the cleaned HTML, `hasText`, and `droppedImages`: pictures left out because they were local files), `textToHtml(text)`, `textToTable(text)` (tab-separated rows as a table, or null) and `blockLineBreaks(element)` (a line break after each block, adding only those missing);
 - `createGridConverter` and `spanParser`;
 - `builtinConverters` and `parseWith(converter, html)`;
 - `DEFAULT_BLOCKS`, `placeholder(w, h, label)` (an SVG placeholder image for blocks), `CSSGRID_STYLESHEET`, `cssGridStylesheet(columns)`, `History`;

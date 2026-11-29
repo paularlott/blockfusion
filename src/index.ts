@@ -12,7 +12,7 @@ import { CSSGRID_STYLESHEET, cssGridStylesheet } from './converters/cssgrid';
 import { Editor } from './editor';
 import { History } from './history/history';
 import * as model from './model/doc';
-import { cleanPaste, textToHtml } from './paste/clean';
+import { blockLineBreaks, cleanPaste, cleanPasteResult, textToHtml, textToTable } from './paste/clean';
 import * as plugins from './plugins/index';
 import { registerPlugin } from './plugins/index';
 import { checkContent } from './plugins/checker';
@@ -50,9 +50,11 @@ export function use(plugin: Plugin): void {
 }
 
 export {
+	blockLineBreaks,
 	builtinConverters,
 	checkContent,
 	cleanPaste,
+	cleanPasteResult,
 	convertHTML,
 	createGridConverter,
 	CSSGRID_STYLESHEET,
@@ -71,6 +73,7 @@ export {
 	registerConverter,
 	spanParser,
 	textToHtml,
+	textToTable,
 	webSpeechDictation,
 };
 

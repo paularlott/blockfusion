@@ -53,7 +53,7 @@ Normal form posts therefore just work. On any other element, its current HTML be
   - Quote, indent and outdent, bulleted and numbered lists, alignment.
   - Links, images and text colour.
   - Clear formatting, and an HTML source view.
-  - Paste cleaning that strips Word and Google Docs markup.
+  - Automatic paste cleaning. Pastes from Word, Google Docs, Excel and web pages keep their headings, lists, links, emphasis, tables and images, and lose the styles, classes and Office markup. Word's lists become real nested lists. Pictures that are files on the copier's computer are left out, with a message. Rows copied from a spreadsheet as text become a table. When the clipboard holds both text and a picture of it (as Word and Excel put there), the text is pasted.
 - **Raw HTML/JavaScript** rows and columns.
   - **Add HTML** puts the code in a row and column, so it follows the page grid like any other row and can take more columns. Ticking **Custom row, without row and column markup** writes only the code.
   - The row menu switches between the two: **Make custom HTML row** on a row whose only column is code, **Wrap in row and column** on a custom row. When the row or column has its own class, id, style or attributes, they go into the custom row's code so the page doesn't change.
