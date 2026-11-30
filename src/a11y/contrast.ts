@@ -86,8 +86,41 @@ const WHITE: RGBA = [255, 255, 255, 1];
 const COLOUR_FN = /\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\([^()]*\)/gi;
 
 /**
- * Every opaque colour that can be behind `el`: its own background and each
- * ancestor's, composited down to the page (white when nothing is set). A
+ * The colour of an inset box-shadow that covers the whole box, as frameworks
+ * tint table cells (Bootstrap 5's stripes and hover: `inset 0 0 0 9999px`).
+ * Null when there is none.
+ */
+export function insetShadowCover(boxShadow: string, box: { width: number; height: number }): RGBA | null {
+	if (!boxShadow || boxShadow === 'none' || !/\binset\b/.test(boxShadow)) return null;
+	// One shadow at a time: commas inside colour functions don't split
+	let depth = 0;
+	let start = 0;
+	const parts: string[] = [];
+	for (let i = 0; i < boxShadow.length; i++) {
+		const c = boxShadow[i];
+		if (c === '(') depth++;
+		else if (c === ')') depth--;
+		else if (c === ',' && depth === 0) {
+			parts.push(boxShadow.slice(start, i));
+			start = i + 1;
+		}
+	}
+	parts.push(boxShadow.slice(start));
+	for (const part of parts) {
+		if (!/\binset\b/.test(part)) continue;
+		const colour = part.match(COLOUR_FN)?.[0];
+		const lengths = part.replace(COLOUR_FN, ' ').match(/-?[\d.]+px/g)?.map(parseFloat) ?? [];
+		const [x = 0, y = 0, blur = 0, spread = 0] = lengths;
+		if (!colour || x || y || blur || spread < Math.max(box.width, box.height) / 2) continue;
+		return toRGBA(colour);
+	}
+	return null;
+}
+
+/**
+ * Every opaque colour that can be behind `el`: its own background (and an
+ * inset shadow covering it) and each ancestor's, composited down to the page
+ * (white when nothing is set). A
  * gradient counts as each of its colour stops, so contrast can be measured
  * against the worst of them. Null when an image (url()) is in the way, as its
  * colours can't be known.
@@ -97,6 +130,12 @@ export function backgroundsBehind(el: Element): RGBA[] | null {
 	const layers: RGBA[][] = [];
 	for (let n: Element | null = el; n; n = n.parentElement) {
 		const cs = n.ownerDocument.defaultView!.getComputedStyle(n);
+		// An inset shadow over the whole box is painted over its background
+		const shade = cs.boxShadow && cs.boxShadow !== 'none' ? insetShadowCover(cs.boxShadow, n.getBoundingClientRect()) : null;
+		if (shade && shade[3] > 0) {
+			layers.push([shade]);
+			if (shade[3] >= 1) break;
+		}
 		const image = cs.backgroundImage;
 		let covered = false;
 		if (image && image !== 'none') {

@@ -34,7 +34,7 @@ src/
   history/      undo/redo with typing merge
   paste/        paste cleaning
   commands/     text and structure commands
-  plugins/      built-in plugins (formatting, insert, blocks, structure, source, checker, help, history,
+  plugins/      built-in plugins (formatting, insert, blocks, structure, source, checker, help, history, drafts,
                 dictation, read aloud, site theme) and the assistant's UI
   assistant/    assistant bundle: completionsAssistant, page tools, formatting marks, sanitising
   a11y/         contrast maths
@@ -59,6 +59,8 @@ run:
 - dragging rows, resizing columns, the "+" buttons and handle menus;
 - the image bar and image resizing, full screen, the `codeBlocks` and
   `htmlSource` options;
+- videos and embeds: inserting, pasting a link, selecting, removing and
+  editing;
 - axe (WCAG 2.2 A and AA) on the editor, the canvas, menus, a dialog and the
   colour palette, in light and dark, and keyboard routes;
 - a size budget for `dist/` (gzip) and the speed of a 200-row page.
@@ -87,4 +89,5 @@ read the real clipboard. Check a real paste from Word by hand.
 - **Foundation 5 `lg` spans.** Foundation 5 has no xlarge grid. An `lg` span is written as `xlarge-N`, which round-trips but isn't styled by Foundation 5 itself.
 - **Bootstrap and Foundation breakpoint names.** These map by name, not by pixel width; for example, Bootstrap 5's `md` is 768px while fusionCSS's `m` is 992px.
 - **Tailwind's default gap.** A row whose own class is exactly the default gap (`gap-6`) loses that class on a round trip, since the converter adds it anyway.
+- **Copied embeds.** Pasting removes iframes, so an embed copied and pasted elsewhere in the page is left out; move its row or column, or add it again.
 - **Comments inside rows.** A row containing HTML comments (other than raw markers) is kept as wrapped markup rather than editable columns, so the comments aren't lost.

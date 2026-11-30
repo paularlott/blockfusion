@@ -131,7 +131,7 @@ describe('htmlSource option', () => {
 });
 
 describe('Insert menu items from plugins', () => {
-	it('come after a divider, sorted, while their command is enabled', async () => {
+	it('come after a divider, sorted, greyed out while their command is disabled', async () => {
 		const ed = await make();
 		let enabled = true;
 		ed.registerCommand({ id: 'x-b', label: 'B', run: () => {} });
@@ -141,14 +141,40 @@ describe('Insert menu items from plugins', () => {
 		ed.addInsertItem({ id: 'gone', label: 'Missing', command: 'nope' });
 		const labels = () => {
 			(ed.root.querySelector('.bf-toolbar [data-id="insert"]') as HTMLElement).click();
-			const out = Array.from(ed.root.querySelectorAll('.bf-menu > *')).map((el) => (el.getAttribute('role') === 'separator' ? '--' : el.querySelector('.bf-menu-label')?.textContent));
+			const out = Array.from(ed.root.querySelectorAll('.bf-menu > *')).map((el) => (el.getAttribute('role') === 'separator' ? '--' : (el.querySelector('.bf-menu-label')?.textContent ?? '') + (el.getAttribute('aria-disabled') === 'true' ? ' (off)' : '')));
 			ed.root.querySelector('.bf-menu')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 			ed.root.querySelector('.bf-menu')?.remove();
 			return out;
 		};
-		expect(labels().slice(-3)).toEqual(['--', 'First…', 'Second…']);
+		const mine = () => labels().filter((l) => /^(First|Second|Missing)/.test(l ?? ''));
+		// After the divider that follows the built-in items, sorted by order
+		expect(labels()).toContain('--');
+		expect(mine()).toEqual(['First…', 'Second…']);
 		enabled = false;
-		expect(labels().slice(-2)).toEqual(['--', 'Second…']);
+		expect(mine()).toEqual(['First… (off)', 'Second…']);
+		ed.destroy();
+	});
+});
+
+describe('codeBlocks off and iframes', () => {
+	it('the source view refuses an iframe from a site that is not allowed, but takes an allowed video', async () => {
+		const ed = await make({ codeBlocks: false });
+		const submit = async (html: string) => {
+			ed.exec('source');
+			await tick();
+			const ta = ed.root.querySelector<HTMLTextAreaElement>('dialog textarea')!;
+			ta.value = html;
+			ed.root.querySelector<HTMLFormElement>('dialog form')!.requestSubmit();
+			await tick();
+			await tick();
+			const err = ed.root.querySelector<HTMLElement>('dialog .bf-error');
+			const refused = !!err && !err.hidden;
+			ed.root.querySelector('dialog')?.querySelector<HTMLButtonElement>('button[type="button"]')?.click();
+			await tick();
+			return refused;
+		};
+		expect(await submit('<div class="row"><div class="col-md-12"><iframe src="https://evil.example/x" title="x"></iframe></div></div>')).toBe(true);
+		expect(await submit('<div class="row"><div class="col-md-12"><div class="ratio ratio-16x9"><iframe src="https://www.youtube-nocookie.com/embed/abc123def45" title="A video"></iframe></div></div></div>')).toBe(false);
 		ed.destroy();
 	});
 });

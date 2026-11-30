@@ -7,6 +7,7 @@
  *   img-fluid                        an image that shrinks to fit its column
  *   img-left / img-right / img-center an image floated left or right (text
  *                                    wraps round it), or centred on its own line
+ *   table                            a table styled as the framework styles tables
  *
  * "Visible only in range X" is stored as hidden in every other range, so each
  * visibility state has exactly one neutral form and round trips are exact.
@@ -68,6 +69,9 @@ function coverOf(fr: Range[], r: Range): Range[] {
 /** The neutral class for an image that shrinks to fit its column. */
 export const NEUTRAL_FLUID_IMAGE = 'img-fluid';
 
+/** The neutral class for a table styled the framework's way (on `<table>` only). */
+export const NEUTRAL_TABLE = 'table';
+
 /** How an image sits in its column. */
 export type ImageAlign = 'none' | 'left' | 'right' | 'center';
 /** The neutral classes for an aligned image. */
@@ -109,7 +113,17 @@ export interface UtilityConfig {
 	image?: string[];
 	/** The framework's classes for an aligned image. Default: the neutral classes, with inline style. */
 	imageAlign?: ImageAlignConfig;
+	/**
+	 * The framework's classes for a table (neutral `table`), e.g. Bootstrap's
+	 * `table`. An empty list when the framework styles bare tables (written
+	 * without a class). Default: the neutral class.
+	 */
+	table?: string[];
 	visibility?: ClassVisibility | DisplayVisibility;
+	/** Styles offered for a link in the link dialog (framework classes), if the framework has buttons. */
+	linkStyles?: Array<{ name: string; value: string }>;
+	/** Table styles offered in the table dialog as on/off choices (framework classes, e.g. `table-striped`). */
+	tableStyles?: Array<{ name: string; value: string }>;
 }
 
 /**
@@ -212,6 +226,8 @@ export function makeClassMapper(cfg: UtilityConfig): ClassMapper {
 		style: align ? (align.style?.[k] ?? '') : DEFAULT_IMAGE_ALIGN_STYLE[k],
 	}));
 	const isImg = (el?: Element) => el?.tagName === 'IMG';
+	const isTable = (el?: Element) => el?.tagName === 'TABLE';
+	const table = cfg.table ?? [NEUTRAL_TABLE];
 	const vis = cfg.visibility;
 
 	return {
@@ -229,6 +245,10 @@ export function makeClassMapper(cfg: UtilityConfig): ClassMapper {
 					// What the framework has no class for, unless the image has its own
 					putOn(el as HTMLElement, a.style);
 				}
+			}
+			if (isTable(el)) {
+				const idx = rw.find([NEUTRAL_TABLE]);
+				if (idx) rw.replace(idx, table);
 			}
 			if (vis) {
 				const idx = rw.indexWhere((t) => RANGES.some((r) => NEUTRAL_HIDDEN[r] === t));
@@ -255,6 +275,11 @@ export function makeClassMapper(cfg: UtilityConfig): ClassMapper {
 					// The neutral form has no inline margin: take off the one written for this framework
 					takeOff(el as HTMLElement, a.style);
 				}
+			}
+			// Only when the framework has a class for it: a bare table stays bare
+			if (isTable(el) && table.length) {
+				const idx = rw.find(table);
+				if (idx) rw.replace(idx, [NEUTRAL_TABLE]);
 			}
 			if (vis?.kind === 'classes') {
 				const fr = frameworkRanges(vis);

@@ -177,7 +177,21 @@ html.bf-moving .bf-gap-add, html.bf-resizing .bf-gap-add { opacity: 0 !important
 @keyframes bf-blink { 50% { opacity: 0; } }
 /* Read aloud: the word being spoken */
 ::highlight(bf-reading) { background-color: #fde68a; color: #0f172a; }
+/* Find: every match, and the current one in another colour with a ring (not colour alone).
+   Both colours are 3:1 against white and black pages, with black text on them at 6.5:1 */
+::highlight(bf-find) { background-color: #d97706; color: #000000; }
+::highlight(bf-find-current) { background-color: #10a0b8; color: #000000; }
+.bf-find-ring { position: absolute !important; z-index: 2147483000; pointer-events: none; box-sizing: border-box; border: 2px solid #000000; border-radius: 3px; box-shadow: 0 0 0 2px #ffffff; scroll-margin-top: calc(var(--bf-cover-top, 0px) + 12px); scroll-margin-bottom: 12px; }
 img.bf-selected { outline: 3px solid var(--bf-c-ring); outline-offset: 2px; }
+/* A divider is a thin line: a click selects it, and it gets a ring (also on hover) so it can be seen and found */
+[data-bf-content] hr { cursor: pointer; }
+[data-bf-content] hr:hover { outline: 2px dotted var(--bf-c-line); outline-offset: 4px; }
+[data-bf-content] hr.bf-selected { outline: 3px solid var(--bf-c-ring); outline-offset: 4px; }
+/* An embed is one unit while editing: its player takes no clicks (it is inert too), a click selects it */
+[data-bf-embed] { cursor: default; background-color: #e2e8f0; }
+.bf-canvas-dark [data-bf-embed] { background-color: #1e293b; }
+[data-bf-embed] iframe, iframe[data-bf-embed] { pointer-events: none !important; }
+[data-bf-embed].bf-selected { outline: 3px solid var(--bf-c-ring); outline-offset: 2px; }
 /* "Go to" from the checker: a ring around the element, dark and light so it shows on any background. */
 .bf-flash { position: absolute !important; z-index: 2147483000; pointer-events: none; box-sizing: border-box; border: 3px solid #b45309; border-radius: 4px; box-shadow: 0 0 0 2px #fff, inset 0 0 0 2px #fff; animation: bf-flash 2.5s ease-out forwards; }
 .bf-drop-line { position: absolute !important; z-index: 2147483000; height: 6px; pointer-events: none; border-radius: 3px; background: #0e7490; box-shadow: 0 0 0 2px #fff; }
@@ -191,7 +205,120 @@ img.bf-selected { outline: 3px solid var(--bf-c-ring); outline-offset: 2px; }
 .bf-drop-line.bf-drop-line-v::before, .bf-drop-line.bf-drop-line-v::after { left: -5px; right: auto; }
 .bf-drop-line.bf-drop-line-v::before { top: -8px; }
 .bf-drop-line.bf-drop-line-v::after { top: auto; bottom: -8px; }
+/* Tables: each cell's edge shows while editing (the site may draw none), inside the cell so
+   the layout stays the site's; an empty cell keeps a line's height to click in. Never saved. */
+.bf-col-content td, .bf-col-content th, .bf-col-content caption { outline: 1px dashed var(--bf-c-line); outline-offset: -1px; }
+.bf-col-content td, .bf-col-content th { min-width: 2em; }
+.bf-col-content td:empty, .bf-col-content th:empty { height: 1.6em; }
 @keyframes bf-flash { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
+
+/* The high contrast skin (the editor's skin option, a class on the canvas root): black and white,
+   always two-tone (a line with a halo of the other colour) so it shows on any background, 2px lines,
+   handles at full strength and 3px focus rings 2px clear of the control. The halo is black and the
+   line white in a dark preview. Not in forced colours, which has its own rules below. */
+@media (forced-colors: none) {
+.bf-skin-contrast { --bf-c-accent: #000000; --bf-c-accent-ink: #ffffff; --bf-c-ring: #000000; --bf-c-muted: #000000; --bf-c-line: #000000; --bf-c-halo: #ffffff; }
+.bf-canvas-dark .bf-skin-contrast { --bf-c-accent: #ffffff; --bf-c-accent-ink: #000000; --bf-c-ring: #ffffff; --bf-c-muted: #ffffff; --bf-c-line: #ffffff; --bf-c-halo: #000000; }
+.bf-skin-contrast [data-bf-row]:hover, .bf-skin-contrast [data-bf-row].bf-active, .bf-skin-contrast [data-bf-row]:focus-within { outline: 2px solid var(--bf-c-line); outline-offset: 2px; box-shadow: 0 0 0 6px var(--bf-c-halo); }
+.bf-skin-contrast [data-bf-col]:hover, .bf-skin-contrast [data-bf-col].bf-active { outline: 2px solid var(--bf-c-line); outline-offset: -2px; box-shadow: inset 0 0 0 4px var(--bf-c-halo); }
+.bf-skin-contrast [data-bf-col]:hover > .bf-col-content, .bf-skin-contrast [data-bf-col] > .bf-col-content.bf-is-empty { outline: 2px dashed var(--bf-c-line); outline-offset: 1px; }
+.bf-skin-contrast [data-bf-col] > .bf-col-content:focus { outline-color: transparent; box-shadow: 0 0 0 2px var(--bf-c-halo), 0 0 0 5px var(--bf-c-ring), 0 0 0 7px var(--bf-c-halo); }
+.bf-skin-contrast .bf-handle, .bf-skin-contrast .bf-handle:hover { background: var(--bf-c-accent) !important; color: var(--bf-c-accent-ink) !important; box-shadow: 0 0 0 2px var(--bf-c-halo), 0 0 0 4px var(--bf-c-line) !important; }
+.bf-skin-contrast .bf-col-handle, .bf-skin-contrast .bf-gap-add { background: var(--bf-c-halo) !important; color: var(--bf-c-line) !important; box-shadow: 0 0 0 2px var(--bf-c-line), 0 0 0 4px var(--bf-c-halo) !important; }
+.bf-skin-contrast .bf-col-handle:hover, .bf-skin-contrast [data-bf-row].bf-active > .bf-gap-add:hover, .bf-skin-contrast .bf-gap-add:focus, .bf-skin-contrast .bf-gap-add[aria-expanded="true"] { background: var(--bf-c-accent) !important; color: var(--bf-c-accent-ink) !important; }
+.bf-skin-contrast [data-bf-row]:hover > .bf-row-handle, .bf-skin-contrast [data-bf-row].bf-active > .bf-gap-add { opacity: 1; }
+.bf-skin-contrast .bf-handle:focus-visible, .bf-skin-contrast .bf-gap-add:focus-visible, .bf-skin-contrast .bf-cbtn:focus-visible { outline: 3px solid var(--bf-c-ring) !important; outline-offset: 2px !important; box-shadow: 0 0 0 2px var(--bf-c-halo), 0 0 0 7px var(--bf-c-halo) !important; }
+.bf-skin-contrast .bf-raw-box { border: 2px solid var(--bf-c-line); background: var(--bf-c-halo); color: var(--bf-c-line); }
+.bf-skin-contrast .bf-raw-code { color: var(--bf-c-line); }
+.bf-skin-contrast .bf-cbtn { border: 2px solid var(--bf-c-line) !important; background: var(--bf-c-halo) !important; color: var(--bf-c-line) !important; }
+.bf-skin-contrast .bf-cbtn:hover { box-shadow: inset 0 0 0 1px var(--bf-c-line) !important; }
+.bf-skin-contrast .bf-cbtn[aria-pressed="true"] { background: var(--bf-c-accent) !important; color: var(--bf-c-accent-ink) !important; }
+.bf-skin-contrast .bf-addbar-end { border-top: 2px dashed var(--bf-c-line); }
+.bf-skin-contrast .bf-dragged { outline: 2px dashed var(--bf-c-ring) !important; box-shadow: 0 0 0 6px var(--bf-c-halo) !important; }
+.bf-skin-contrast .bf-drop-target { box-shadow: inset 0 0 0 3px var(--bf-c-ring), inset 0 0 0 5px var(--bf-c-halo) !important; }
+.bf-skin-contrast img.bf-selected { outline: 3px solid var(--bf-c-ring); outline-offset: 2px; box-shadow: 0 0 0 2px var(--bf-c-halo), 0 0 0 7px var(--bf-c-halo); }
+.bf-skin-contrast .bf-dictation { border-bottom-color: var(--bf-c-ring); }
+}
+
+/* The glass skin (a bf-skin-glass class on the canvas root): handles and "+" buttons are frosted
+   chips with a bright rim, an accent chip when pointed at, focused or open; the resize grip a glass
+   pill; softer, solid outlines with a glow on the active row; rounded placeholders. The chips sit
+   over any site content, so each is two-tone: a light chip with a dark icon and a faint dark outer
+   ring in a light preview (the chip shows on black, the ring on white), the reverse in a dark one.
+   The icon is 3:1 or more on the chip, and chip text 4.5:1, blended over white and over black; the
+   accent is 3:1 or more on white and on black, its ink 4.5:1. Solid chips with less transparency
+   or no blur; not in forced colours, which has its own rules below. */
+@media (forced-colors: none) {
+.bf-skin-glass {
+	--bf-c-accent: #2f6bd3; --bf-c-accent-ink: #ffffff; --bf-c-ring: #2f6bd3; --bf-c-muted: #334155;
+	--bf-g-chip: rgb(255 255 255 / 0.72); --bf-g-ink: #0b3a75; --bf-g-rim: rgb(255 255 255 / 0.95); --bf-g-ring: rgb(15 23 42 / 0.55);
+	--bf-g-glow: rgb(47 107 211 / 0.22); --bf-g-filter: blur(10px) saturate(1.8);
+	--bf-g-raw: rgb(248 250 252 / 0.75); --bf-g-raw-ink: #0f172a; --bf-g-raw-code: #334155;
+	--bf-g-pending: rgb(255 255 255 / 0.7);
+}
+.bf-canvas-dark .bf-skin-glass {
+	--bf-c-muted: #b4c0d0;
+	--bf-g-chip: rgb(15 23 42 / 0.66); --bf-g-ink: #e6f0ff; --bf-g-rim: rgb(255 255 255 / 0.35); --bf-g-ring: rgb(255 255 255 / 0.6);
+	--bf-g-raw: rgb(30 41 59 / 0.8); --bf-g-raw-ink: #f1f5f9; --bf-g-raw-code: #cbd5e1;
+	--bf-g-pending: rgb(15 23 42 / 0.8);
+}
+.bf-skin-glass [data-bf-row]:hover, .bf-skin-glass [data-bf-col]:hover, .bf-skin-glass [data-bf-col].bf-active, .bf-skin-glass [data-bf-col]:hover > .bf-col-content { outline-style: solid; }
+.bf-skin-glass [data-bf-row].bf-active, .bf-skin-glass [data-bf-row]:focus-within { outline: 2px solid var(--bf-c-ring); outline-offset: 3px; box-shadow: 0 0 0 8px var(--bf-g-glow); }
+.bf-skin-glass [data-bf-col] > .bf-col-content { border-radius: 10px; }
+.bf-skin-glass [data-bf-col] > .bf-col-content:focus { box-shadow: 0 0 0 2px var(--bf-c-ring), 0 0 0 6px var(--bf-g-glow); }
+.bf-skin-glass .bf-handle, .bf-skin-glass .bf-col-handle, .bf-skin-glass .bf-gap-add {
+	background: var(--bf-g-chip) !important; color: var(--bf-g-ink) !important;
+	box-shadow: inset 0 1px 0 var(--bf-g-rim), 0 0 0 1px var(--bf-g-ring), 0 4px 12px -4px rgb(15 23 42 / 0.45) !important;
+	-webkit-backdrop-filter: var(--bf-g-filter); backdrop-filter: var(--bf-g-filter);
+	transition: background-color 0.15s ease, color 0.15s ease;
+}
+.bf-skin-glass .bf-handle { border-radius: 10px !important; }
+.bf-skin-glass .bf-gap-add { border-radius: 50% !important; }
+.bf-skin-glass .bf-handle:hover, .bf-skin-glass .bf-handle:focus, .bf-skin-glass .bf-handle[aria-expanded="true"],
+.bf-skin-glass [data-bf-row].bf-active > .bf-gap-add:hover, .bf-skin-glass .bf-gap-add:focus, .bf-skin-glass .bf-gap-add[aria-expanded="true"] {
+	background: var(--bf-c-accent) !important; color: var(--bf-c-accent-ink) !important;
+	box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.4), 0 0 0 1px var(--bf-g-rim), 0 6px 14px -6px var(--bf-c-accent) !important;
+}
+.bf-skin-glass .bf-handle:focus-visible, .bf-skin-glass .bf-gap-add:focus-visible, .bf-skin-glass .bf-cbtn:focus-visible { outline: 3px solid var(--bf-c-ring) !important; outline-offset: 2px !important; }
+.bf-skin-glass .bf-col-grip::after {
+	left: 8px; width: 8px; border-radius: 999px; background: var(--bf-g-chip);
+	box-shadow: inset 0 1px 0 var(--bf-g-rim), 0 0 0 1px var(--bf-g-ring);
+	-webkit-backdrop-filter: var(--bf-g-filter); backdrop-filter: var(--bf-g-filter);
+}
+.bf-skin-glass .bf-col-grip:hover::after, html.bf-resizing .bf-skin-glass .bf-col-grip::after { left: 7px; width: 10px; background: var(--bf-c-accent); box-shadow: 0 0 0 1px var(--bf-g-rim); }
+.bf-skin-glass .bf-raw-box {
+	border: 1px solid var(--bf-g-ring); border-radius: 18px; background: var(--bf-g-raw); color: var(--bf-g-raw-ink);
+	box-shadow: inset 0 1px 0 var(--bf-g-rim), 0 10px 24px -12px rgb(15 23 42 / 0.35);
+	-webkit-backdrop-filter: var(--bf-g-filter); backdrop-filter: var(--bf-g-filter);
+}
+.bf-skin-glass .bf-raw-code { color: var(--bf-g-raw-code); }
+.bf-skin-glass .bf-cbtn {
+	border: 0 !important; border-radius: 999px !important; background: var(--bf-g-chip) !important; color: var(--bf-g-ink) !important;
+	box-shadow: inset 0 1px 0 var(--bf-g-rim), 0 0 0 1px var(--bf-g-ring) !important;
+	-webkit-backdrop-filter: var(--bf-g-filter); backdrop-filter: var(--bf-g-filter);
+}
+.bf-skin-glass .bf-cbtn:hover, .bf-skin-glass .bf-cbtn[aria-pressed="true"] { background: var(--bf-c-accent) !important; color: var(--bf-c-accent-ink) !important; }
+.bf-skin-glass .bf-raw-preview { border-radius: 12px; }
+.bf-skin-glass .bf-addbar-end { border-top-style: solid; }
+.bf-skin-glass .bf-pending-row > [data-bf-col] > .bf-col-content.bf-is-empty {
+	border-radius: 999px; background: var(--bf-g-pending); box-shadow: inset 0 1px 0 var(--bf-g-rim), 0 0 0 1px var(--bf-g-ring);
+	-webkit-backdrop-filter: var(--bf-g-filter); backdrop-filter: var(--bf-g-filter);
+}
+.bf-skin-glass .bf-pending-row > [data-bf-col] > .bf-col-content.bf-is-empty:focus { box-shadow: inset 0 1px 0 var(--bf-g-rim), 0 0 0 2px var(--bf-c-ring), 0 0 0 6px var(--bf-g-glow); }
+.bf-skin-glass img.bf-selected, .bf-skin-glass [data-bf-embed].bf-selected { outline: 3px solid var(--bf-c-ring); outline-offset: 3px; box-shadow: 0 0 0 10px var(--bf-g-glow); }
+.bf-skin-glass [data-bf-content] hr.bf-selected { outline: 3px solid var(--bf-c-ring); outline-offset: 5px; box-shadow: 0 0 0 12px var(--bf-g-glow); }
+.bf-skin-glass [data-bf-content] hr:hover { outline-style: solid; }
+.bf-skin-glass .bf-drop-target { box-shadow: inset 0 0 0 3px var(--bf-c-ring), inset 0 0 0 8px var(--bf-g-glow) !important; }
+}
+/* Less transparency, or no blur: the chips and placeholders are solid */
+@media (forced-colors: none) and (prefers-reduced-transparency: reduce) {
+	.bf-skin-glass { --bf-g-chip: #ffffff; --bf-g-raw: #f8fafc; --bf-g-pending: #ffffff; --bf-g-filter: none; }
+	.bf-canvas-dark .bf-skin-glass { --bf-g-chip: #0f172a; --bf-g-raw: #1e293b; --bf-g-pending: #0f172a; }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+	.bf-skin-glass { --bf-g-chip: #ffffff; --bf-g-raw: #f8fafc; --bf-g-pending: #ffffff; --bf-g-filter: none; }
+	.bf-canvas-dark .bf-skin-glass { --bf-g-chip: #0f172a; --bf-g-raw: #1e293b; --bf-g-pending: #0f172a; }
+}
 
 @media (forced-colors: active) {
 	/* !important: the base rules above use it against site CSS */
@@ -204,14 +331,19 @@ img.bf-selected { outline: 3px solid var(--bf-c-ring); outline-offset: 2px; }
 	.bf-cbtn[aria-pressed="true"] { background: Highlight !important; color: HighlightText !important; }
 	[data-bf-row]:hover, [data-bf-row].bf-active { outline-color: CanvasText; }
 	[data-bf-col] > .bf-col-content.bf-is-empty { outline-color: CanvasText; }
+	.bf-col-content td, .bf-col-content th, .bf-col-content caption { outline-color: CanvasText; }
 	.bf-raw-box { border-color: CanvasText; }
 	.bf-flash { forced-color-adjust: none; border-color: Highlight; box-shadow: none; }
 	.bf-drop-line, .bf-drop-line::before, .bf-drop-line::after { forced-color-adjust: none; background: Highlight; box-shadow: none; }
 	.bf-drag-chip { forced-color-adjust: none; background: Canvas; color: CanvasText; border: 2px solid Highlight; box-shadow: none; }
 	.bf-dragged { outline-color: Highlight !important; }
+	img.bf-selected, [data-bf-embed].bf-selected { outline-color: Highlight; }
 	.bf-col-grip::after { forced-color-adjust: none; background: Highlight; box-shadow: none; }
 	.bf-size-label { forced-color-adjust: none; background: Canvas; color: CanvasText; border: 1px solid CanvasText; box-shadow: none; }
 	::highlight(bf-reading) { background-color: Highlight; color: HighlightText; }
+	::highlight(bf-find) { background-color: Mark; color: MarkText; }
+	::highlight(bf-find-current) { background-color: Highlight; color: HighlightText; }
+	.bf-find-ring { forced-color-adjust: none; border-color: CanvasText; box-shadow: 0 0 0 2px Canvas; }
 }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; } .bf-flash, .bf-dictation { animation: none; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; } .bf-flash, .bf-dictation { animation: none; } .bf-skin-glass .bf-handle, .bf-skin-glass .bf-gap-add { transition: none; } }
 `;

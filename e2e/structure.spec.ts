@@ -97,3 +97,18 @@ test('a long column menu keeps its dividers between groups', async ({ page }) =>
 		'Delete column',
 	]);
 });
+
+test("a host page's fieldset and legend styles don't break the Add row dialog", async ({ page }) => {
+	await setup(page, {}, ROW('<p>Only</p>'));
+	await page.addStyleTag({ content: 'fieldset { display: flex; gap: 8px; } legend { float: left; }' });
+	await page.evaluate(() => (window as any).ed.exec('addRow', { at: 'end' }));
+	const dialog = page.locator('dialog[open]');
+	await expect(dialog).toBeVisible();
+	expect(await dialog.locator('.bf-fieldset').evaluate((el) => getComputedStyle(el).display)).toBe('block');
+	// The layouts are a grid of several columns, with the legend above them
+	const cols = await dialog.locator('.bf-layouts').evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length);
+	expect(cols).toBeGreaterThan(1);
+	const legend = (await dialog.locator('.bf-fieldset > legend').boundingBox())!;
+	const first = (await dialog.locator('.bf-layout').first().boundingBox())!;
+	expect(legend.y + legend.height).toBeLessThanOrEqual(first.y + 1);
+});

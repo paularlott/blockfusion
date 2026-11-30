@@ -36,6 +36,34 @@ The CSS grid converter needs a stylesheet:
   Everything else,
   including the `bf-btn` button classes, comes from the site's own CSS.
 
+## Link styles
+
+A link can look like a button. The link dialog has a **Style** choice: Link (plain), then the styles the active framework offers (see Utility classes below). Choosing one adds its classes to the `<a>`; choosing another, or Link (plain), takes off only the classes of the style that was there and leaves any others (a class you added in the HTML source, say). Editing a link shows its current style by matching its classes (the most specific match wins, so `button primary` shows as Primary, not Button). The list shows names, not previews: the editor's own dialog does not carry the site's stylesheets.
+
+To offer your own, set the `linkStyles` option; it replaces the framework's list, and `[]` hides the choice:
+
+```js
+BlockFusion.create(el, { linkStyles: [{ name: 'Call to action', value: 'cta cta-large' }] });
+```
+
+A converter supplies its list with `linkStyles` in `utilities` (see Registering a converter).
+
+## Table styles
+
+Table properties… (the table bar) offers the framework's own table classes as **Style** choices. They are on and off separately, as they combine (striped and bordered, say); turning one off takes off only its classes. Each converter supplies its list with `tableStyles` in `utilities`:
+
+- Bootstrap 3: `table-striped`, `table-bordered`, `table-hover`, `table-condensed`;
+- Bootstrap 5 and 6: `table-striped`, `table-bordered`, `table-borderless`, `table-hover`, `table-sm`;
+- Foundation 6: `hover`, `unstriped` (Foundation stripes tables by default), `stack` (cells stacked on small screens);
+- fusionCSS: `striped`, `bordered` (lines between rows), `rowhover`;
+- Foundation 5, Tailwind and CSS grid: none (they have no table classes), so the choice is hidden.
+
+The rest of the dialog (borders, background, width, padding, alignment) is written as inline styles in every framework. To offer your own classes, set the `tableStyles` option; it replaces the framework's list, and `[]` hides the choice:
+
+```js
+BlockFusion.create(el, { tableStyles: [{ name: 'Price list', value: 'prices' }] });
+```
+
 ## Grid size
 
 Every converter defaults to 12 columns. A site built with another count sets the `columns` option, and the converter is rebuilt for it (`converter.withColumns(24)`):
@@ -68,6 +96,14 @@ Converters also map the utility classes the original contentbuilder converter ha
   - Foundation: `button secondary` and `button primary`;
   - Tailwind: a set of utilities;
   - CSS grid: `bf-btn bf-btn-primary` and `bf-btn bf-btn-accent` (styled by the site's CSS).
+- **Link styles.** The link dialog's Style choice (a plain link, or one of the framework's button looks)
+  comes from the converter's `linkStyles`, in the framework's own classes:
+  - Bootstrap 3: `btn btn-primary`, `btn btn-default`;
+  - Bootstrap 5: `btn btn-primary`, `btn btn-secondary`, `btn btn-outline-primary`;
+  - Bootstrap 6: `btn btn-solid theme-primary`, `btn btn-solid theme-secondary`, `btn btn-outline theme-primary`;
+  - Foundation 6: `button`, `button secondary`, `button hollow` (Foundation 5 has no hollow button, so it offers `button success`);
+  - fusionCSS: `button`, `button primary`, `button accent`;
+  - Tailwind and CSS grid: none, so the choice is hidden until you set the `linkStyles` option.
 - **Fluid images.** The neutral form is `img-fluid`, an image that shrinks to fit its column
   (`max-width: 100%; height: auto`). New and edited images get it (see the `fluidImages` option):
   - Bootstrap 5 and 6: `img-fluid`;
@@ -100,12 +136,28 @@ Converters also map the utility classes the original contentbuilder converter ha
   image bar still shows it as aligned left, and choosing another alignment replaces it. A
   converter without alignment classes keeps the neutral classes and styles them inline (set
   `imageAlign` in a grid converter's `utilities`).
+- **Tables.** The neutral form is `table` on the `<table>` element (not on other elements), a
+  table styled the framework's way. New tables from Insert › Table… and pasted tables get it:
+  - Bootstrap 3, 5 and 6: `table`;
+  - fusionCSS, Foundation 5 and 6, Tailwind and CSS grid: no class, as their base CSS styles bare
+    tables (or, for Tailwind and CSS grid, leaves them to the site). A table loaded from these is
+    bare in the model, so converting it to Bootstrap doesn't add `table`; a `table` class written by
+    hand on a table there is dropped on save.
+
+  A grid converter sets these with `table` in its `utilities` (an empty list for none); without it,
+  the neutral class is written as it is.
 - **Image sizes** are not classes: a size from the image bar, the dialog or a drag is inline
   `width: N%; height: auto`, a share of the column (small images scale up to it), the same in every framework. The
   `width` and `height` attributes, when present, are the image's natural size: they give the
   browser its shape before it loads (no layout shift) and never fix its size, as they always
   come with `height: auto`. A width in pixels from the dialog is the `width` attribute, as
   before; an unchanged width keeps the height it has.
+
+- **Videos and embeds.** The neutral form is `bf-embed bf-embed-16x9` (or `-4x3`, `-1x1`,
+  `-9x16`) on a `<div>` around one iframe. Each converter writes its framework's responsive
+  wrapper (`ratio ratio-16x9`, `embed-responsive embed-responsive-16by9`, `responsive-embed
+  widescreen`, `flex-video widescreen`, `aspect-video`, ...), with an inline style for a shape it
+  has no class for, and reads them all back. See [Videos and embeds](embeds.md#the-markup).
 
 ## Guarantees (all tested)
 
@@ -136,6 +188,8 @@ BlockFusion.registerConverter(BlockFusion.createGridConverter({
 	},
 	utilities: {
 		buttons: [[['button', 'primary'], ['btn', 'btn-light']], [['button', 'accent'], ['btn', 'btn-brand']]],
+		linkStyles: [{ name: 'Brand button', value: 'btn btn-brand' }],   // the link dialog's Style choice
+		tableStyles: [{ name: 'Striped rows', value: 'table-zebra' }],  // Table properties' Style choices
 		visibility: { kind: 'classes', hidden: { xs: 'hide-xs', sm: 'hide-sm', md: 'hide-md', lg: 'hide-lg' } },
 	},
 }));

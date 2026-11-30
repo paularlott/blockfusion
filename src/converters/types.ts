@@ -1,5 +1,5 @@
 import type { Breakpoint, Col, Doc, Row } from '../model/types';
-import type { SiteTheme } from '../types';
+import type { NamedValue, SiteTheme } from '../types';
 
 export interface RenderOptions {
 	/**
@@ -54,6 +54,18 @@ export interface Converter {
 	 * spacing utilities). Undefined: the neutral classes styled inline.
 	 */
 	imageAlignStyle?: Partial<Record<'left' | 'right' | 'center', string>>;
+	/**
+	 * Styles for a link in this framework's own classes, offered in the link
+	 * dialog next to a plain link: `{ name: 'Primary button', value: 'btn btn-primary' }`.
+	 * Omit it when the framework has no button classes of its own.
+	 */
+	linkStyles?: NamedValue[];
+	/**
+	 * Table styles in this framework's own classes, offered in Table
+	 * properties as on/off choices that combine: `{ name: 'Striped rows',
+	 * value: 'table-striped' }`. Omit it when the framework has none.
+	 */
+	tableStyles?: NamedValue[];
 	/** Map neutral utility classes (visibility, buttons) to this framework's. */
 	toFramework(tokens: string[], el?: Element): string[];
 	/** Map this framework's utility classes to the neutral vocabulary. */

@@ -9,6 +9,8 @@ import { naturalSize, setImageSize, type ImageSize, type Natural } from './image
 import type { Converter } from '../converters/types';
 import { escapeHtml } from '../converters/html';
 import type { Editor } from '../editor';
+import type { NamedValue } from '../types';
+import { setLinkStyle } from './linkstyle';
 
 const MARKER = 'bf-marker-7f3a';
 const LINK_MARKER = 'https://bf-link-marker.invalid/';
@@ -126,6 +128,11 @@ export function trailingBreaks(root: HTMLElement): void {
 		if (next) continue;
 		let prev = br.previousSibling;
 		while (prev && prev.nodeType === 3 && !prev.textContent) prev = prev.previousSibling;
+		// An empty table cell needs no break to keep its place: it goes
+		if (!prev && /^(TD|TH)$/.test(block.tagName) && !block.querySelector('img')) {
+			br.remove();
+			continue;
+		}
 		// Keep it when it's all the block has, or when it ends a run of breaks (a blank line)
 		if (!prev || prev.nodeName === 'BR' || !(block.textContent ?? '').trim()) continue;
 		br.remove();
@@ -306,6 +313,11 @@ export interface LinkSpec {
 	text?: string;
 	newTab?: boolean;
 	title?: string;
+	/**
+	 * A link style to put on (null: plain). Left out, the link's classes stay as
+	 * they are. `styles` is the whole list, so the old style's classes come off.
+	 */
+	style?: { styles: NamedValue[]; value: NamedValue | null };
 }
 
 function setLinkAttrs(a: HTMLAnchorElement, spec: LinkSpec): void {
@@ -319,6 +331,7 @@ function setLinkAttrs(a: HTMLAnchorElement, spec: LinkSpec): void {
 	}
 	if (spec.title) a.title = spec.title;
 	else a.removeAttribute('title');
+	if (spec.style) setLinkStyle(a, spec.style.styles, spec.style.value);
 }
 
 export function applyLink(editor: Editor, spec: LinkSpec, existing: HTMLAnchorElement | null): boolean {
@@ -332,7 +345,11 @@ export function applyLink(editor: Editor, spec: LinkSpec, existing: HTMLAnchorEl
 		if (sel.isCollapsed) {
 			d.execCommand('insertHTML', false, `<a href="${LINK_MARKER}">${escapeHtml(spec.text || spec.href)}</a>`);
 		} else d.execCommand('createLink', false, LINK_MARKER);
-		for (const a of Array.from(content.querySelectorAll<HTMLAnchorElement>(`a[href="${LINK_MARKER}"]`))) setLinkAttrs(a, spec);
+		for (const a of Array.from(content.querySelectorAll<HTMLAnchorElement>(`a[href="${LINK_MARKER}"]`))) {
+			// Some browsers copy the text's computed style onto a link they insert
+			a.removeAttribute('style');
+			setLinkAttrs(a, spec);
+		}
 	});
 }
 

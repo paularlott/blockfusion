@@ -5,8 +5,8 @@
  * Hosts using this converter on their site include `dist/blockfusion-grid.css`
  * (12 columns) or the CSS from `cssGridStylesheet(n)` for another grid size.
  * The stylesheet is layout only (grid, spans, responsive hiding, `bf-img`
- * for images that fit their column and `bf-img-left`, `-right`, `-center` for
- * aligned images): everything else, including the `bf-btn`
+ * for images that fit their column, `bf-img-left`, `-right`, `-center` for
+ * aligned images and `bf-embed` for embedded videos): everything else, including the `bf-btn`
  * button classes, is styled by the site's own CSS.
  */
 import { createGridConverter, spanParser } from './grid';
@@ -38,6 +38,8 @@ export function cssGridStylesheet(columns = 12): string {
 		`.bf-img{max-width:100%;height:auto}`,
 		// Aligned images: floated with room for the text beside them, or centred
 		`.bf-img-left{float:left;margin:0 1rem 1rem 0}.bf-img-right{float:right;margin:0 0 1rem 1rem}.bf-img-center{display:block;margin-left:auto;margin-right:auto}`,
+		// Embedded videos and maps in a box of a fixed shape, 16:9 unless told (the neutral bf-embed classes)
+		`.bf-embed{position:relative;aspect-ratio:16/9}.bf-embed-4x3{aspect-ratio:4/3}.bf-embed-1x1{aspect-ratio:1/1}.bf-embed-9x16{aspect-ratio:9/16}.bf-embed>iframe{position:absolute;inset:0;width:100%;height:100%;border:0}`,
 		`@media (max-width:${WIDTHS[0][1] - 0.02}px){.bf-hidden-xs{display:none!important}}`,
 	];
 	WIDTHS.forEach(([name, min], i) => {
@@ -63,6 +65,8 @@ export const cssgrid = createGridConverter((columns) => ({
 		base12Implicit: true,
 	},
 	utilities: {
+		// Layout only: tables are left to the site
+		table: [],
 		imageAlign: { left: ['bf-img-left'], right: ['bf-img-right'], center: ['bf-img-center'] },
 		buttons: [
 			[['button', 'primary'], ['bf-btn', 'bf-btn-primary']],

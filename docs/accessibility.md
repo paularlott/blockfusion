@@ -55,9 +55,49 @@ Handles, grips and the "+" are at least 24×24px, use system colours in forced-c
 - **Every change** from the bar (align, size, replace, remove) is one undo step and is announced, and focus stays on the bar button used.
 - **Image dialog.** It previews the image address as it is typed, picked or uploaded, and says in a `role=status` line inside the dialog whether it loaded ("Preview: 800 × 600 pixels.") or not. The width has a unit, % of the column or pixels, with a labelled select.
 
+## Special characters and dividers
+
+- **Special character…** (Insert menu) opens a dialog with a search box and groups of characters (punctuation and quotes, symbols, currency, accented letters, then any from the `specialChars` option), the ones used lately first. Every character is a button named for what it is ("Em dash"; the non-breaking space says its name). Typing filters by name ("arrow", "e acute"), or by the character itself. **Down** goes from the search box to the characters, the arrow keys then move in two dimensions, Home and End go to the first and last, Enter or Space inserts, and Up from the first row goes back to the search box. Enter in the search box inserts the first match. Escape closes the dialog. The character goes in at the caret as one undo step, focus returns to the text, and the editor announces "Inserted em dash".
+- **Divider** (Insert menu) puts a horizontal rule at the caret, splitting the paragraph, and leaves the caret in the paragraph after it ("Divider inserted"). It is saved as a plain `<hr>`. A divider has no text to put a caret in, so click it to select it (it gets a ring, and "Divider selected" is announced), then press Delete or Backspace. Backspace at the start of the paragraph after a divider, or Delete at the end of the one before, removes it too. Each is one undo step.
+## Videos and embeds
+
+- **One unit.** An embed can't be typed into, and its player is `inert` while editing, so it takes no clicks, keys or focus. In the canvas it is named for screen readers (`role="img"`, "YouTube video: *title*"); none of that is saved.
+- **Selecting.** Click it, select it with Shift+Arrow keys, or press Backspace, Delete, ← or → with the caret right beside it: the first press selects it rather than deleting it, and the editor announces "YouTube video: *title*, selected. Press Alt+F10 for its tools."
+- **With it selected,** Backspace or Delete removes it (one undo step, announced), ← or ↑ goes to the text before it, → , ↓ or Enter to the text after it, and typing goes on after it.
+- **Embed bar.** Like the image bar: a `role=toolbar` named for what it is ("Video", "Map"), with Edit…, Ratio (a menu of `menuitemradio` shapes) and Remove. **Alt+F10** moves into it, **Escape** goes back to the embed.
+- **The dialog** requires a title (an iframe without one has no name for screen readers), says in a `role=status` line which site an address is from, and explains a refused address in an inline message.
+- **A pasted video link** that becomes a video is announced, with how to undo it.
+## Tables
+
+- **Cells.** Tab and Shift+Tab move between cells (selecting the cell's text, so typing replaces it); Tab in the last cell adds a row, and is announced ("Row added"). Escape leaves the text for the column's handle, so Tab never traps focus for good. Arrow keys are the browser's own.
+- **Entering a table** is announced once: "Table. Press Alt+F10 for table tools."
+- **Table bar.** A `role=toolbar` labelled "Table", with a roving tabindex like the image bar: Row, Column, Headers and Properties open menus (`aria-haspopup`, `aria-expanded`; Arrow Down opens them too). In Headers, Header row, Header column and Caption are `menuitemcheckbox` items, checked when on. Delete table, an icon button named "Delete table" with a tooltip, comes last after a separator and opens a confirmation (`alertdialog`, Cancel focused first). **Alt+F10** moves into it from a table (pressed again, on to the main toolbar); **Escape** goes back to the text with the caret where it was. Every action is one undo step and is announced ("Row added below", "Header column on", "Table deleted"), and focus stays on the bar button used. A new caption takes the caret, its placeholder text selected to type over.
+- **Semantics.** Header rows are `<thead>` with `<th scope="col">`, header columns `<th scope="row">`, and the caption a real `<caption>`, so screen readers can name and navigate the table.
+- **Refusals** (a table with merged cells, deleting the only row or column) show a message and change nothing.
+- **Insert table dialog.** Labelled number fields with inline errors, the header row ticked by default.
+- **Table properties and Cell properties dialogs.** Every group is a fieldset with a legend; one-of-several choices (borders, width, padding, alignment, Apply to) are native radio groups, one tab stop each with the arrow keys to choose; the framework styles are checkboxes. Colours are the palette as a `role=radiogroup` named by its legend: one tab stop (the checked colour), the arrow keys move and choose (Left and Right in order, Up and Down a column), Home and End go to the ends, and each swatch is named ("Dark blue") and shows a tick and a ring when checked; "No background" is a labelled choice under the swatches. A text box with the browser's colour picker takes any other colour, and typing a palette colour checks its swatch. The text contrast of the cells, with the colours chosen, is shown in words with a polite live region ("Text contrast 2.57:1: too low for AA (normal text needs 4.5:1)"), so it never depends on colour alone. Escape closes the dialog and returns to the bar button; applying is one undo step and is announced ("Cell properties saved for 3 cells").
+- **Check page and coloured cells.** The contrast rule measures each cell's text on the cell's own background, including a framework's stripes or hover tint drawn as an inset shadow (Bootstrap 5).
+
 ## Full screen
 
 With the `fullscreen` option, the Full screen button (`aria-pressed`, also Mod+; then F) makes the editor fill the window. Everything else on the page is made `inert` until it is turned off, so Tab and screen readers stay in the editor, and the page behind doesn't scroll. The toolbar stays at the top and the content scrolls below it.
+
+## Word count and outline
+
+The status bar under the page shows the word count and reading time as plain text. It is deliberately not a live region, so it doesn't interrupt as you type. Press Mod+; then W (Word count) to hear the words, reading time and characters, and the number of words selected if any are. Words are counted in text columns only, not code rows or `pre` blocks; a hyphenated word or a number such as 1,234 is one word, and each Chinese or Japanese character counts as one word. Reading time is at 200 words a minute, rounded up. On a narrow editor the character count is hidden from the bar but still announced.
+
+The Outline button (`aria-pressed`, also Mod+; then O) opens a side panel with a navigation landmark, "Page outline", listing the headings with their level. Each is a button that moves the caret to that heading and scrolls it into view. Up, Down, Home and End move through the list (Tab leaves it), and Escape closes the panel and returns to the text. A level that skips (an h4 straight after an h2) is underlined in the list and read as "skips a level"; the Contrast checker reports it too.
+## Find and replace
+
+**Mod+F** opens a find bar under the toolbar (`role=search`, "Find and replace"), with the selected text in it if there is any; pressed again, it goes back to the bar. The toolbar's Find and replace button (`aria-pressed`) opens and closes it. It searches the text of every text column in page order; HTML and JavaScript code rows and columns are not searched.
+
+- **Enter** and **Shift+Enter** in the Find field go to the next and previous match, round from the last to the first. The Previous match and Next match buttons do the same.
+- The count ("3 of 12", or "No matches") sits beside the field, which it describes (`aria-describedby`). It is announced once typing pauses, and after each move ("1 of 12, back to the first" when it goes round). Edits while the bar is open update it without announcing.
+- **Match case** and **Whole words** are `aria-pressed` buttons.
+- **Toggle replace** (`aria-expanded`), or **⌥⌘F** on macOS and **Ctrl+H** elsewhere, shows the Replace with field. **Enter** in it replaces the current match and moves to the next; **Mod+Enter**, or **Replace all**, replaces every match as one undo step and announces "Replaced 12".
+- **Escape** closes the bar and puts the caret on the current match selected (or back where it was when nothing matched).
+- Every match is marked with the CSS Custom Highlight API, so the content isn't changed to show them; the current one has another colour and a black and white ring around it, so it doesn't rely on colour alone. Both colours are 3:1 against white and black pages, with black text on them (6.5:1). Without the Highlight API (older browsers) only the current match is shown, with its ring and as the selection. In forced-colours mode the system colours are used.
+- Replacing changes only text, never markup or attributes. A match can cross inline formatting (`bo<strong>ld</strong>` matches "bold"); its replacement takes the formatting of the match's first letter, and formatting left empty goes. A match never runs from one block (paragraph, heading, list item, line break) into the next.
 
 ## Colour palettes
 
@@ -85,6 +125,8 @@ The add row dialog's layouts are radio buttons: arrow keys choose and Enter adds
 
 The HTML source dialog fills nearly the whole window. **Edit HTML…** in a text column's handle menu opens it for just that column; applying is one undo step, and focus goes back to the column's handle either way.
 
+**Restore your unsaved changes?** (with [draft recovery](drafts.md)) is a modal dialog described by its message. Focus starts on **Restore**, which can be undone; **Discard…** asks once more in an alert dialog that starts on Cancel; **Not now**, Escape and the close button keep the draft. A restore is one undo step and is announced ("Unsaved changes restored. Undo to go back."), and focus goes to the content. After Not now, a notice above the toolbar (a region named "Unsaved changes", first in tab order) keeps the Restore and Discard… buttons until the author uses one; it has no timer.
+
 The assistant chat is a non-modal popover centred under the toolbar. Its **Expand** button (then **Shrink**) makes it as large as the window allows, for keyboard and touch users; with a mouse, its corner can also be dragged. The size is remembered for the session. On a narrow screen it is full width.
 
 Invalid fields are marked with `aria-invalid` and `aria-describedby`, pointing at a message under the field that stays until the value is fixed; the first invalid field gets focus. There are no browser validation bubbles. The image dialog shows upload progress and errors inside the dialog, in a `role=status` line.
@@ -93,22 +135,39 @@ Invalid fields are marked with `aria-invalid` and `aria-describedby`, pointing a
 
 - **Focus and targets.** Focus is always visible. Every control is at least 24×24px; toolbar buttons are 32px.
 - **Themes.** Light and dark follow `prefers-color-scheme`. The host can override this with `theme` or a `data-theme` attribute on an ancestor.
-- **Contrast.** `test/contrast.test.ts` checks every colour token pairing numerically for AA, in both themes.
+- **Contrast.** `test/contrast.test.ts` checks every colour token pairing numerically for AA, in both themes, and `test/skins.test.ts` does the same for every [skin](options.md#skins).
+- **Skins.** Every skin meets AA in light and dark. Glass surfaces are at least 65% opaque (floating ones) or 80% (the toolbar, panels and status bar), and their text, borders and focus ring are checked against the most see-through surface, with its sheen or a frosted chip on it, blended over white and over black, the worst any page behind can make it. The pressed accent chip stands 3:1 from those surfaces. On the page, glass handles and "+" buttons keep their icon at 4.5:1 on the chip whatever is behind, show on white and on black pages (a light chip with a dark ring, or the reverse in a dark preview), and turn into a 3:1 accent chip when focused; they turn solid with `prefers-reduced-transparency`, without `backdrop-filter` support, and in forced colours. Compact keeps every target at least 24×24px and text at least 12px. High contrast (`skin: 'contrast'`) uses black and white surfaces, text at 7:1 or more, 2px borders, 3px focus rings 2px clear of the control, underlined links, and two-tone black and white handles and outlines on the canvas.
 - **Forced colours.** Pressed, focus and disabled states use system colours, in the toolbar and on the canvas handles.
 - **Focus not obscured.** Handles and columns brought into view stop below the sticky toolbar. On narrow screens the toolbar is not sticky.
 - **Text focus.** A column being typed in has a two-tone ring, so it shows on light and dark rows.
 - **Reduced motion.** Transitions are turned off.
 
-## Contrast checker
+## Check page
 
-The Contrast checker (in the toolbar's Help menu) lists problems, each with a "Go to" button:
+**Check page…** (in the toolbar's Help menu, or Mod+; then C) opens a side panel that lists what it finds in the page content, grouped by kind under a heading each, with a count. Each item says what is wrong, why it matters in a sentence, and where it is ("Image 2, row 3, column 1"). Its **Go to** button (named "Go to image 2" for screen readers) selects the element in the canvas, scrolls to it and outlines it briefly. Where the fix is obvious there is a button for it, and the list is checked again afterwards with focus on the item now in that place:
 
-- text below WCAG AA contrast (4.5:1, or 3:1 for large text), measured on the rendered canvas so theme CSS and row and column backgrounds count; text over a gradient is measured against its worst colour stop, and text over a background image is flagged to check by eye. When the site has a dark mode the editor can preview, contrast is checked in both modes, and "Go to" switches the preview to the mode the problem shows in;
-- images without alt text (or with placeholder alt text);
-- skipped or empty heading levels;
-- links without text.
+| Rule id | Level | What it finds | Quick fix |
+| --- | --- | --- | --- |
+| `contrast` | Problem | Text below WCAG AA contrast (4.5:1, or 3:1 for large text), measured on the rendered canvas so theme CSS and row and column backgrounds count. Text over a gradient is measured against its worst colour stop. When the site has a dark mode the editor can preview, contrast is checked in both modes, and Go to switches the preview to the mode the problem shows in. | |
+| `contrast-image` | Suggestion | Text over a background image, whose contrast can't be measured: check it by eye. | |
+| `img-alt-missing` | Problem | An image with no `alt` attribute. `alt=""` is allowed: it marks the image as decorative. | Add a description… (the image dialog) |
+| `img-alt-unhelpful` | Problem | Alt text that is a file name (`IMG_1234.jpg`, `DSC0042`, the image's own file name) or a placeholder word ("image", "picture", "photo"). | Change the description… |
+| `heading-empty` | Problem | A heading with no text. | |
+| `heading-start` | Problem | A content heading above the `headingStart` level (by default an h1, which belongs to the page's title outside the editor). | Make it heading 2 |
+| `heading-skipped` | Problem | A heading more than one level below the one before it (h2 then h4), or a first heading below the start level. Levels run on through the page, across columns. | Make it heading N |
+| `link-empty` | Problem | A link with no text, `aria-label`, image alt text or title. | Edit link… |
+| `link-vague` | Problem | Link text such as "click here", "here", "read more", "more" or "link". | Edit link… |
+| `link-same-text` | Problem | The same link text going to different addresses. | Edit link… |
+| `link-javascript` | Problem | A `javascript:` link. | Edit link… |
+| `table-no-header` | Problem | A table with no header cells (`th`). Tables marked `role="presentation"` are left alone; telling layout tables apart is out of scope. | Make the first row headers (`th scope="col"` in a `thead`) |
+| `embed-no-title` | Problem | An `iframe` or `embed` in a text column with no `title` (or `aria-label`). | |
+| `list-fake` | Suggestion | Typed bullets or numbers ("• item", "1) item") on two or more paragraphs in a row, or lines of one paragraph, instead of a real list. | |
+| `text-long` | Suggestion | A paragraph of more than 150 words (`LONG_PARAGRAPH_WORDS`). | |
+| `text-caps` | Suggestion | Five or more words in a row in capitals (`ALL_CAPS_WORDS`); acronyms on their own are fine. | |
 
-It is a quick check, not a full accessibility audit. The image dialog asks for alt text unless the image is marked decorative.
+Problems fail a check people rely on; suggestions are advice, shown with "Suggestion:" and counted apart. The panel opens with focus on **Check again**, and the result is announced ("4 problems found", "No problems found, 1 suggestion"). When the page changes, the panel says so until it is checked again. Escape or the close button closes the panel and returns focus to where it was. On a narrow editor the panel covers the canvas, so Go to closes it first; Mod+; then C (or Check page… again) brings it back, checked afresh.
+
+Code rows and columns aren't checked, and neither is anything outside the editor. It is a quick check, not a full accessibility audit: whether alt text is accurate, the reading order, colour used as the only cue and so on still need a person. The image dialog asks for alt text unless the image is marked decorative.
 
 ## Keyboard shortcuts
 
@@ -125,10 +184,18 @@ It is a quick check, not a full accessibility audit. The image dialog asks for a
 | Indent / outdent | Mod+] / Mod+[ |
 | Align left / centre / right / justify | Mod+Shift+L / E / R / J |
 | Link | Mod+K |
+| Find and replace / replace | Mod+F / ⌥⌘F on macOS, Ctrl+H elsewhere |
+| Next / previous match, in the find bar | Enter / Shift+Enter |
 | Image bar (an image selected) / back to the image | Alt+F10 / Escape |
+| Embed bar (a video or embed selected) / back to it | Alt+F10 / Escape |
+| Select the embed beside the caret / remove a selected one | Backspace, Delete, ← or → / Backspace or Delete |
+| Table bar (caret in a table) / back to the text | Alt+F10 / Escape |
+| Next / previous table cell (Tab in the last cell adds a row) | Tab / Shift+Tab |
 | Clear formatting | Mod+\ |
 | Block menu, add row, HTML source | Mod+; then B, R, H |
+| Check page | Mod+; then C |
 | Read aloud, dictate, assistant chat | Mod+; then S, D, A |
+| Word count (announce), outline panel | Mod+; then W, O |
 | Block menu (on an empty line; / then Escape types a slash; the `slashMenu` option turns it off) | / |
 
 **Mod** is ⌘ on macOS and Ctrl elsewhere. **Mod+; then a letter** is a two-step shortcut: press ⌘; (Ctrl+;), let go, then the letter. The editor shows which letters are on offer, and waits with no time limit; Escape, a click or leaving the window cancels. These replace ⌘⌥ combinations that browsers keep for themselves on macOS. Change the first key with the `chordKey` option (or turn them off with `false`); plugins give a command a letter with `chord`.

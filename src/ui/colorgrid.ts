@@ -46,7 +46,7 @@ function norm(c: string): string {
 }
 
 /** Relative luminance of a CSS colour, 0 (black) to 1 (white); 0.5 when unknown. */
-function luminance(c: string): number {
+export function swatchLuminance(c: string): number {
 	const m = /rgba?\((\d+)[,\s]+(\d+)[,\s]+(\d+)/.exec(norm(c));
 	if (!m) return 0.5;
 	const [r, g, b] = [m[1], m[2], m[3]].map((v) => {
@@ -72,7 +72,7 @@ export function openColorGrid(host: HTMLElement, opts: ColorGridOptions): () => 
 			'aria-label': c.name,
 			title: c.name,
 			tabindex: '-1',
-			className: 'bf-colorgrid-swatch' + (luminance(c.value) > 0.4 ? ' bf-colorgrid-light' : ''),
+			className: 'bf-colorgrid-swatch' + (swatchLuminance(c.value) > 0.4 ? ' bf-colorgrid-light' : ''),
 			style: `--bf-dot:${c.value}`,
 		});
 		if (on) b.insertAdjacentHTML('beforeend', icon('check'));

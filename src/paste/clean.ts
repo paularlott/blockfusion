@@ -3,6 +3,8 @@
  * inline styles, classes, wrapper spans and office markup. Keep the meaning
  * (headings, lists, links, emphasis, tables, images) and drop the rest.
  */
+import { normaliseTables } from '../commands/table';
+import { pastedTableStyle } from '../commands/tablestyle';
 import { escapeHtml, inertDocument } from '../converters/html';
 
 /** Elements kept as they are (their attributes are still filtered). */
@@ -135,13 +137,28 @@ function cleanNode(node: Node): void {
 	}
 }
 
+/** Elements whose table styling (colours, borders, alignment, as the table dialogs make it) is kept. */
+const TABLE_STYLED = new Set(['table', 'td', 'th']);
+
+/**
+ * Marks HTML the editor itself put on the clipboard (a copied table, see
+ * plugins/table.ts): its tables keep their styling and classes. Styles from
+ * other pages and programs still go, as a copied web page carries the
+ * colours of its own theme.
+ */
+export const TABLE_COPY_MARK = '<!--bf:table-copy-->';
+let keepTableStyles = false;
+
 function stripAttrs(el: Element): void {
 	const tag = el.tagName.toLowerCase();
 	const allowed = new Set([...(ATTRS['*'] ?? []), ...(ATTRS[tag] ?? [])]);
+	const kept = keepTableStyles && TABLE_STYLED.has(tag) ? pastedTableStyle(el as HTMLElement) : '';
+	if (keepTableStyles && tag === 'table') allowed.add('class');
 	for (const a of Array.from(el.attributes)) {
 		if (!allowed.has(a.name)) el.removeAttribute(a.name);
 		else if ((a.name === 'href' || a.name === 'src' || a.name === 'cite') && !isSafeUrl(a.value)) el.removeAttribute(a.name);
 	}
+	if (kept) el.setAttribute('style', kept);
 }
 
 /** Remove empty inline wrappers and paragraphs made of nothing. */
@@ -451,6 +468,15 @@ export interface PasteResult {
 /** Clean pasted HTML down to semantic markup, and say what was left out. */
 export function cleanPasteResult(html: string, filters: PasteFilter[] = [], opts: { lineBreaks?: boolean } = {}): PasteResult {
 	for (const f of filters) html = f(html);
+	keepTableStyles = html.includes(TABLE_COPY_MARK);
+	try {
+		return cleanHtml(html, opts);
+	} finally {
+		keepTableStyles = false;
+	}
+}
+
+function cleanHtml(html: string, opts: { lineBreaks?: boolean }): PasteResult {
 	const doc = inertDocument();
 	const box = doc.createElement('div');
 	// Only the body of a full document matters.
@@ -460,6 +486,8 @@ export function cleanPasteResult(html: string, filters: PasteFilter[] = [], opts
 	wordLists(box);
 	cleanNode(box);
 	plainCells(box);
+	// A first row of header cells becomes the thead, header cells get a scope
+	normaliseTables(box);
 	prune(box);
 	tidyWhitespace(box);
 	if (opts.lineBreaks !== false) blockLineBreaks(box);

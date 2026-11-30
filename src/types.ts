@@ -1,11 +1,12 @@
 /** Public types: options, plugins, commands, toolbar items and media. */
 import type { Converter } from './converters/types';
+import type { EmbedRatio } from './converters/embed';
 import type { Breakpoint, Block } from './model/types';
 import type { PasteFilter } from './paste/clean';
 import type { Editor } from './editor';
 import type { MenuItem } from './ui/menu';
 
-export type { Block, Converter, MenuItem, PasteFilter };
+export type { Block, Converter, EmbedRatio, MenuItem, PasteFilter };
 
 export interface ImageResult {
 	src: string;
@@ -29,6 +30,47 @@ export interface MediaProvider {
 	pickFileLabel?: string;
 	/** Enables drag-and-drop and paste of image files. */
 	upload?(file: File): Promise<{ src: string; alt?: string }>;
+}
+
+/**
+ * A site whose pages can be embedded: share addresses it accepts and the
+ * player address each becomes. YouTube and Vimeo are built in; see docs/embeds.md.
+ */
+export interface EmbedProvider {
+	/** Its name in messages, e.g. "YouTube". */
+	name: string;
+	/** What it shows, for default titles and messages: "video" (default), "map", "podcast". */
+	kind?: string;
+	/** Addresses it accepts, tested against the whole URL (https or http only). */
+	pattern: RegExp;
+	/**
+	 * The address to embed: a template using the pattern's groups ($1, $2), or
+	 * a function of the match and URL returning it (or null to refuse).
+	 */
+	embed: string | ((match: RegExpExecArray, url: URL) => string | { src: string; ratio?: EmbedRatio; title?: string } | null);
+	/** Its shape unless the author picks another. Default '16x9'. */
+	ratio?: EmbedRatio;
+	/**
+	 * The iframe's sandbox. Default "allow-scripts allow-same-origin
+	 * allow-popups allow-popups-to-escape-sandbox allow-presentation"; false for none.
+	 */
+	sandbox?: string | false;
+	/** The iframe's permissions (its allow attribute), e.g. "autoplay; encrypted-media". */
+	allow?: string;
+	/** Whether the player may go full screen. Default true. */
+	fullscreen?: boolean;
+	/** Default 'strict-origin-when-cross-origin' (some players refuse to play with no referrer). */
+	referrerPolicy?: string;
+}
+
+/** The `embeds` option. */
+export interface EmbedOptions {
+	/** More sites to allow, tried before the built-in ones. */
+	providers?: EmbedProvider[];
+	/** Include YouTube and Vimeo. Default true. */
+	builtin?: boolean;
+	/** A pasted video address alone on an empty line becomes an embed. Default true. */
+	paste?: boolean;
 }
 
 /** The id of a one-shot action (see AssistantAction). */
@@ -345,11 +387,63 @@ export type ColorMode = 'light' | 'dark';
  *   optional lightClassName for light mode.
  * - a function that applies a mode to the canvas document itself.
  */
+/** The editor's skins (see the skin option); a host may add its own by name. */
+export type Skin = 'default' | 'glass' | 'compact' | 'contrast' | (string & {});
+
 export type SiteTheme =
 	| 'media'
 	| { attribute: string; light?: string; dark?: string; on?: 'html' | 'body' }
 	| { className: string; lightClassName?: string; on?: 'html' | 'body' }
 	| ((doc: Document, mode: ColorMode) => void);
+
+/** What a draft holds (see DraftsOptions). */
+export interface DraftPayload {
+	v: 1;
+	/** editor.getHTML() when it was written. */
+	html: string;
+	/** The converter id it was written with. */
+	converter: string;
+	/** When it was written (ms since the epoch). */
+	savedAt: number;
+	/** Hex SHA-256 of the content the editor was created with, to tell whether the page was saved since. */
+	base: string;
+}
+
+/** editor.drafts: works (as a no-op) whether or not drafts are on. */
+export interface EditorDrafts {
+	/** Delete this editor's draft; call it once the host has confirmed a save. */
+	clear(): Promise<void>;
+	/** Write the draft now. */
+	flush(): Promise<void>;
+}
+
+/**
+ * Draft recovery (docs/drafts.md). Off unless the host gives `id` and either
+ * `getKey` (drafts encrypted in this browser with a key held by the host) or
+ * `store` (drafts kept by the host). There is no mode that keeps drafts in
+ * the browser without a key from the host.
+ */
+export interface DraftsOptions {
+	/** Opaque, stable id for this author, document and field, minted by the host. No names or other personal data. */
+	id: string;
+	/**
+	 * Local mode: 32 raw bytes (or a non-extractable 256-bit AES-GCM
+	 * CryptoKey) for this id, from the host's authenticated backend. null or
+	 * a rejection means no key: drafts are off for this page load. The
+	 * editor wipes the bytes once imported and keeps the key in memory only.
+	 */
+	getKey?: () => Promise<ArrayBuffer | Uint8Array | CryptoKey | null>;
+	/** Host storage mode: the editor does no encryption and writes nothing to the browser. */
+	store?: {
+		load(id: string): Promise<DraftPayload | null>;
+		save(id: string, draft: DraftPayload): Promise<void>;
+		remove(id: string): Promise<void>;
+	};
+	/** Seconds a draft is kept. Default 7 days (604800), at most 30 days. */
+	ttl?: number;
+	/** Milliseconds after the last change before a draft is written. Default 2000; while changes continue, one is written at least every 15 seconds. */
+	debounce?: number;
+}
 
 export interface EditorOptions {
 	/** Converter id for output and editing. Default 'fusioncss'. */
@@ -383,6 +477,8 @@ export interface EditorOptions {
 	readAloud?: boolean | ReadAloudOptions;
 	/** A Full screen button: the editor fills the window, the page behind inert (default false). */
 	fullscreen?: boolean;
+	/** A status bar under the page with the word count and reading time (default true). */
+	statusbar?: boolean;
 	/**
 	 * HTML and JavaScript code rows and columns (default true). false takes
 	 * away every way of adding or editing code in the editor; code already in
@@ -390,8 +486,19 @@ export interface EditorOptions {
 	 * what the server accepts: check saved content there.
 	 */
 	codeBlocks?: boolean;
+	/**
+	 * Videos and other embeds from allowed sites (Insert, Video or embed…).
+	 * Allowed whatever `codeBlocks` says. false turns them off.
+	 */
+	embeds?: EmbedOptions | false;
 	/** The HTML source view and a column's Edit HTML… (default true). */
 	htmlSource?: boolean;
+	/**
+	 * The heading level the content starts at, for Check page (default 2):
+	 * the page's title is usually an h1 outside the editor. Use 1 when the
+	 * content holds the page's main heading.
+	 */
+	headingStart?: number;
 	/**
 	 * An AI assistant: "Suggest a description" for images and an Assistant
 	 * menu for text. Off by default. See completionsAssistant (in the
@@ -429,7 +536,29 @@ export interface EditorOptions {
 	fonts?: NamedValue[];
 	fontSizes?: NamedValue[];
 	colors?: NamedValue[];
+	/**
+	 * Styles offered in the link dialog (a plain link is always offered):
+	 * `[{ name: 'Button', value: 'btn btn-primary' }]`, `value` being the classes
+	 * to add. Replaces the framework's own list; `[]` hides the choice.
+	 */
+	linkStyles?: NamedValue[];
+	/**
+	 * Table styles offered in Table properties as on/off choices:
+	 * `[{ name: 'Striped rows', value: 'table-striped' }]`, `value` being the
+	 * classes to add to the table. Replaces the framework's own list; `[]`
+	 * hides the choice.
+	 */
+	tableStyles?: NamedValue[];
+	/** Extra characters for the Special character… picker, `[{ name: 'Euro sign', value: '€' }]`, shown under their own heading. */
+	specialChars?: NamedValue[];
 	theme?: 'auto' | 'light' | 'dark';
+	/**
+	 * The look of the editor's own toolbar, menus and dialogs, in light and
+	 * dark alike: 'default', 'glass', 'compact' or 'contrast' (high contrast).
+	 * Another name selects a skin the host page styles itself
+	 * (.bf-editor[data-bf-skin="name"]). Default 'default'.
+	 */
+	skin?: Skin;
 	/**
 	 * The first key of two-step shortcuts (⌘; then B opens the block menu).
 	 * Default "Mod+;". False turns them off.
@@ -457,6 +586,12 @@ export interface EditorOptions {
 	 * column. Default true.
 	 */
 	fluidImages?: boolean;
+	/**
+	 * Draft recovery: unsaved changes are kept and offered back after a crash
+	 * or a closed tab. Off by default; see docs/drafts.md for what the host
+	 * must provide.
+	 */
+	drafts?: DraftsOptions | false;
 	/** Toolbar item ids in order ('|' for a separator). Defaults to all items. */
 	toolbar?: string[];
 	codeEditor?: CodeEditorFactory;

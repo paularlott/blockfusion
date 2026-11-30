@@ -6,10 +6,12 @@
 - [Frameworks and converters](frameworks.md): the frameworks, grid size, utility classes, site colour modes, and adding a framework
 - [Blocks](blocks.md): the block menu and your own blocks
 - [Media provider](media.md): connecting a file manager
+- [Videos and embeds](embeds.md): YouTube, Vimeo and your own allowed sites
 - [Plugins](plugins.md): adding commands, toolbar items and menus, and a code editor
 - [Dictation and read aloud](speech.md)
+- [Draft recovery](drafts.md): keeping unsaved changes, and what the host must provide
 - [AI assistant](ai-assistant.md): models in the browser or on your server
-- [Accessibility](accessibility.md): keyboard use, announcements, the Contrast checker and shortcuts
+- [Accessibility](accessibility.md): keyboard use, announcements, Check page and shortcuts
 - [Development](development.md): building, the demos, source layout and known limitations
 
 [ARCHITECTURE.md](../ARCHITECTURE.md) explains the design, and [AGENTS.md](../AGENTS.md) the conventions for working on the code.

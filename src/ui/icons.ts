@@ -20,7 +20,10 @@ const P: Record<string, string> = {
 	alignCenter: '<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>',
 	alignRight: '<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>',
 	alignJustify: '<path d="M4 6h16M4 10h16M4 14h16M4 18h16"/>',
+	divider: '<path d="M3 12h18"/><path d="M7 6h10M7 18h10" opacity=".55"/>',
+	omega: '<path d="M5 19h4v-2.5A7 7 0 1 1 15 16.5V19h4"/>',
 	link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+	video: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/>',
 	image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m3 18 5-5 4 4 3-3 6 6"/>',
 	// The bar shows the colour a click applies (--bf-swatch), edged so white shows
 	color: '<path d="m6 17 6-13 6 13M8.5 12h7"/><path class="bf-swatch-edge" d="M3.5 21h17" stroke-width="5"/><path class="bf-swatch-bar" d="M4 21h16" stroke-width="3"/>',
@@ -44,10 +47,17 @@ const P: Record<string, string> = {
 	moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/>',
 	width: '<rect x="3" y="5" width="18" height="12" rx="1"/><path d="M8 21h8M12 17v4"/>',
 	chevron: '<path d="m7 10 5 5 5-5"/>',
+	arrowUp: '<path d="M12 19V5M6 11l6-6 6 6"/>',
+	arrowDown: '<path d="M12 5v14M6 13l6 6 6-6"/>',
+	matchCase: '<path d="M3 18 7.5 6 12 18M4.7 14h5.6"/><circle cx="17" cy="15" r="3"/><path d="M20 12v6"/>',
+	wholeWord: '<path d="M3 15v4h18v-4"/><circle cx="8" cy="11" r="2.5"/><path d="M10.5 8.5V13.5M13.5 5v8.5"/><circle cx="16" cy="11" r="2.5"/>',
 	search: '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>',
 	help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5v.01"/>',
+	outline: '<path d="M4 5h16M5 5v14M5 12h3M5 19h3M11 12h9M11 19h9"/>',
 	audit: '<path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/>',
 	plus: '<path d="M12 5v14M5 12h14"/>',
+	trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>',
+	table: '<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9.5h18M3 15h18M9 4v16M15 4v16"/>',
 };
 
 export function icon(name: string): string {

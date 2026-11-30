@@ -6,6 +6,7 @@
  * back to where it came from.
  */
 import type { Editor } from '../editor';
+import { icon } from './icons';
 import { h, nextId } from './dom';
 
 export interface PopoverOptions {
@@ -35,7 +36,9 @@ export class CentredPopover {
 		private opts: PopoverOptions,
 	) {
 		const titleId = nextId('bf-pop');
-		const close = h('button', { type: 'button', className: 'bf-btn bf-btn-icon', 'aria-label': `Close ${opts.title.toLowerCase()}` }, '×');
+		// The same close button as dialogs and panels
+		const close = h('button', { type: 'button', className: 'bf-btn bf-btn-icon', 'aria-label': `Close ${opts.title.toLowerCase()}` });
+		close.innerHTML = icon('close');
 		close.addEventListener('click', () => this.close(true));
 		this.body = h('div', { className: 'bf-pop-body' });
 		this.el = h(

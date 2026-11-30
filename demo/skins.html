@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>BlockFusion skins</title>
+	<link rel="stylesheet" href="../dist/blockfusion.css">
+	<style>
+		/* Page chrome colours: text on the solid cards only (never on the
+		   gradient), all AA: fg 16:1+, muted 7:1+, controls and focus 3:1+ */
+		:root {
+			color-scheme: light;
+			--page-fg: #0f172a; --page-muted: #3f4b5c; --page-surface: #ffffff; --page-border: #cbd3dd; --page-control: #5f6a7b; --page-focus: #0a5a70;
+			--page-accent: #0a5a70; --page-on-accent: #ffffff;
+			--page-art: radial-gradient(circle at 12% 18%, #ff7a59 0, transparent 34%), radial-gradient(circle at 88% 12%, #ffd23f 0, transparent 30%),
+				radial-gradient(circle at 78% 82%, #3ec5ff 0, transparent 36%), radial-gradient(circle at 18% 88%, #b06cff 0, transparent 34%),
+				linear-gradient(135deg, #ffe3ec, #e3f4ff);
+		}
+		:root[data-theme="dark"] {
+			color-scheme: dark;
+			--page-fg: #e6edf3; --page-muted: #b7c3d0; --page-surface: #111923; --page-border: #33455a; --page-control: #8699ae; --page-focus: #5cc9de;
+			--page-accent: #5cc9de; --page-on-accent: #0b1118;
+			--page-art: radial-gradient(circle at 12% 18%, #c2410c 0, transparent 34%), radial-gradient(circle at 88% 12%, #a16207 0, transparent 30%),
+				radial-gradient(circle at 78% 82%, #0369a1 0, transparent 36%), radial-gradient(circle at 18% 88%, #6d28d9 0, transparent 34%),
+				linear-gradient(135deg, #1e1030, #071a2b);
+		}
+		* { box-sizing: border-box; }
+		body { margin: 0; min-height: 100vh; background: var(--page-art) fixed; background-color: var(--page-surface); color: var(--page-fg); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+		main { max-width: 1200px; margin: 0 auto; padding: 16px; }
+		.card { margin-bottom: 16px; padding: 14px 16px; border: 1px solid var(--page-border); border-radius: 12px; background: var(--page-surface); }
+		h1 { margin: 0 0 4px; font-size: 22px; }
+		.hint { margin: 0 0 12px; color: var(--page-muted); }
+		.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
+		#skins { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; padding: 0; border: 0; }
+		#skins > legend { float: left; margin-inline-end: 8px; padding: 0; font-weight: 600; }
+		.choice { position: relative; }
+		.choice input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+		.choice span { display: inline-flex; align-items: center; min-height: 36px; padding: 6px 12px; border: 1px solid var(--page-control); border-radius: 8px; background: var(--page-surface); color: var(--page-fg); font-weight: 600; }
+		.choice input:checked + span { border-color: var(--page-accent); background: var(--page-accent); color: var(--page-on-accent); }
+		.choice input:focus-visible + span { outline: 2px solid var(--page-focus); outline-offset: 2px; }
+		.demo-btn { min-height: 36px; padding: 6px 12px; border: 1px solid var(--page-control); border-radius: 8px; background: var(--page-surface); color: var(--page-fg); font: inherit; font-weight: 600; cursor: pointer; }
+		.demo-btn[aria-pressed="true"] { border-color: var(--page-accent); background: var(--page-accent); color: var(--page-on-accent); }
+		:focus-visible { outline: 2px solid var(--page-focus); outline-offset: 2px; }
+		a { color: var(--page-accent); }
+		@media (forced-colors: active) {
+			.choice input:checked + span, .demo-btn[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; }
+		}
+	</style>
+</head>
+<body>
+	<main>
+		<div class="card">
+			<h1>BlockFusion skins</h1>
+			<p class="hint">The skin changes the editor's own toolbar, menus and dialogs, in light and dark alike. Open a menu (Insert, or a row's handle) or a dialog (Link…), click the picture, or click into the table to see it. <a href="index.html">Back to the main demo</a>.</p>
+			<div class="controls">
+				<fieldset id="skins">
+					<legend>Skin</legend>
+					<label class="choice"><input type="radio" name="skin" value="default" checked><span>Default</span></label>
+					<label class="choice"><input type="radio" name="skin" value="glass"><span>Glass</span></label>
+					<label class="choice"><input type="radio" name="skin" value="compact"><span>Compact</span></label>
+					<label class="choice"><input type="radio" name="skin" value="contrast"><span>High contrast</span></label>
+				</fieldset>
+				<button type="button" class="demo-btn" id="theme" aria-pressed="false">Dark theme</button>
+			</div>
+		</div>
+
+		<textarea id="content" name="content" aria-label="Page content"><div class="row">
+	<div class="col-md-12">
+<h2>Spring menu, now serving</h2><p>Fresh, <strong>seasonal</strong> dishes from <em>local growers</em>. <a href="#book">Book a table</a> or read on for what's new this month.</p>
+	</div>
+</div>
+<div class="row">
+	<div class="col-md-6">
+<h3>Starters</h3><ul><li>Asparagus with brown butter</li><li>Pea and mint soup</li><li>Burrata, blood orange and basil</li></ul>
+	</div>
+	<div class="col-md-6">
+<p><img src="test-image.png" alt="The dining room at lunchtime" width="240"></p>
+	</div>
+</div>
+<div class="row">
+	<div class="col-md-12">
+<h3>Today's prices</h3><table class="table"><thead><tr><th scope="col">Dish</th><th scope="col">Price</th></tr></thead><tbody><tr><td>Pea and mint soup</td><td>£6</td></tr><tr><td>Burrata, blood orange and basil</td><td>£9</td></tr></tbody></table><hr>
+	</div>
+</div>
+<div class="row">
+	<div class="col-md-4">
+<h3>Open</h3><p>Tuesday to Saturday, noon until late.</p>
+	</div>
+	<div class="col-md-4">
+<h3>Find us</h3><p>12 Harbour Street, by the old pier.</p>
+	</div>
+	<div class="col-md-4">
+<blockquote><p>"The best lunch we've had all year."</p></blockquote>
+	</div>
+</div></textarea>
+	</main>
+
+	<script src="../dist/blockfusion.js"></script>
+	<script>
+		const SKINS = ['default', 'glass', 'compact', 'contrast'];
+		const stored = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+		const store = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+
+		// ?skin=glass&theme=dark pick a start (handy for screenshots); otherwise the last choice
+		const params = new URLSearchParams(location.search);
+		let skin = params.get('skin') || stored('bf-skins-skin') || 'default';
+		if (!SKINS.includes(skin)) skin = 'default';
+		const theme = params.get('theme') || stored('bf-skins-theme');
+		if (theme === 'dark' || theme === 'light') document.documentElement.setAttribute('data-theme', theme);
+
+		const editor = BlockFusion.create(document.getElementById('content'), {
+			converter: 'bootstrap5',
+			stylesheets: ['vendor/bootstrap5.min.css', 'canvas.css'],
+			bodyClass: 'container',
+			label: 'Page content',
+			skin,
+			fullscreen: true,
+		});
+		window.editor = editor;
+
+		for (const r of document.querySelectorAll('input[name="skin"]')) {
+			r.checked = r.value === skin;
+			r.addEventListener('change', () => {
+				editor.setSkin(r.value);
+				store('bf-skins-skin', r.value);
+			});
+		}
+
+		const themeBtn = document.getElementById('theme');
+		const dark = () => document.documentElement.getAttribute('data-theme') === 'dark' ||
+			(!document.documentElement.hasAttribute('data-theme') && matchMedia('(prefers-color-scheme: dark)').matches);
+		const sync = () => themeBtn.setAttribute('aria-pressed', String(dark()));
+		themeBtn.addEventListener('click', () => {
+			const next = dark() ? 'light' : 'dark';
+			document.documentElement.setAttribute('data-theme', next);
+			store('bf-skins-theme', next);
+			sync();
+		});
+		// Follow the system until the button is used
+		if (!document.documentElement.hasAttribute('data-theme') && matchMedia('(prefers-color-scheme: dark)').matches) {
+			document.documentElement.setAttribute('data-theme', 'dark');
+		}
+		sync();
+	</script>
+</body>
+</html>

@@ -18,8 +18,23 @@ export const bootstrap5 = createGridConverter({
 		parseSpan: spanParser(/^col-(?:(sm|md|lg|xl|xxl)-)?(\d+)$/, { '': 'base', sm: 'sm', md: 'md', lg: 'lg', xl: 'xl', xxl: 'xxl' }),
 		base12Implicit: true,
 	},
+	// A custom shape is the documented --bs-aspect-ratio
+	embed: { wrapper: ['ratio'], ratios: { '16x9': ['ratio-16x9'], '4x3': ['ratio-4x3'], '1x1': ['ratio-1x1'] }, style: { '9x16': '--bs-aspect-ratio: 177.78%' } },
 	utilities: {
+		table: ['table'],
 		imageAlign: { left: ['float-start', 'me-3', 'mb-3'], right: ['float-end', 'ms-3', 'mb-3'], center: ['d-block', 'mx-auto'] },
+		tableStyles: [
+			{ name: 'Striped rows', value: 'table-striped' },
+			{ name: 'Borders on all cells', value: 'table-bordered' },
+			{ name: 'No borders', value: 'table-borderless' },
+			{ name: 'Highlight the row under the pointer', value: 'table-hover' },
+			{ name: 'Compact rows', value: 'table-sm' },
+		],
+		linkStyles: [
+			{ name: 'Primary button', value: 'btn btn-primary' },
+			{ name: 'Secondary button', value: 'btn btn-secondary' },
+			{ name: 'Outline button', value: 'btn btn-outline-primary' },
+		],
 		buttons: [
 			[['button', 'primary'], ['btn', 'btn-secondary']],
 			[['button', 'accent'], ['btn', 'btn-primary']],

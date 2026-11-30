@@ -99,8 +99,9 @@ There are two separate style layers. Don't mix them.
   user must hear what happened.
 - Don't use colour as the only signal. Pair it with text (see the contrast status in the
   colour dialog).
-- The Contrast checker (`src/plugins/checker.ts`) measures the rendered canvas with
-  `src/a11y/contrast.ts`. It is a quick check, not an audit. Don't describe it as more than
+- Check page (`src/plugins/checker.ts`) measures contrast on the rendered canvas with
+  `src/a11y/contrast.ts`; its other rules are pure functions in `src/a11y/page-check.ts`
+  (unit-tested in jsdom). Rule ids are public API: don't rename them. It is a quick check, not an audit. Don't describe it as more than
   that in UI text.
 
 ## Converters

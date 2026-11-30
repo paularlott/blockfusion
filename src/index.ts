@@ -16,7 +16,9 @@ import { blockLineBreaks, cleanPaste, cleanPasteResult, textToHtml, textToTable 
 import * as plugins from './plugins/index';
 import { registerPlugin } from './plugins/index';
 import { checkContent } from './plugins/checker';
+import { checkHtml } from './a11y/page-check';
 import { webSpeechDictation } from './plugins/dictation';
+import { deleteRecord, purgeAll } from './plugins/drafts-store';
 import type { EditorOptions, Plugin } from './types';
 
 registerBuiltinConverters();
@@ -44,6 +46,17 @@ export function get(el: HTMLElement): Editor | undefined {
 	return instances.get(el);
 }
 
+/**
+ * Local drafts on this browser (docs/drafts.md). Neither needs a key, and
+ * neither creates the database when there is none.
+ * - clear(id): delete one draft (after the host has saved that document);
+ * - purge(): delete every draft, e.g. from the login or logout page.
+ */
+export const drafts = Object.freeze({
+	clear: (id: string): Promise<void> => deleteRecord(id),
+	purge: (): Promise<void> => purgeAll(),
+});
+
 /** Add a plugin to every editor created from now on (add-ons such as blockfusion-assistant call it). */
 export function use(plugin: Plugin): void {
 	registerPlugin(plugin);
@@ -53,6 +66,7 @@ export {
 	blockLineBreaks,
 	builtinConverters,
 	checkContent,
+	checkHtml,
 	cleanPaste,
 	cleanPasteResult,
 	convertHTML,
@@ -78,7 +92,10 @@ export {
 };
 
 export type * from './types';
+export type { Issue, IssueGroup, IssueLevel, RuleId } from './a11y/page-check';
+export type { CheckOptions } from './plugins/checker';
 export type { EditorAI } from './ai';
 export type { Attrs, Block, Breakpoint, Col, Doc, Row, Span } from './model/types';
+export type { WordCount } from './model/stats';
 export type { Converter, ParseContext, RenderOptions } from './converters/types';
 export type { GridConfig } from './converters/grid';

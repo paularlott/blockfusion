@@ -19,7 +19,7 @@
 - **True WYSIWYG.** The page is edited inside your site's own stylesheets, in an iframe, so what you see is how it looks.
 - **Your framework's markup.** Content is written as clean grid markup for fusionCSS, Bootstrap 3, 5 or 6, Foundation 5 or 6, Tailwind CSS or a plain CSS grid, and markup from any of them converts to the others.
 - **Rows, columns and blocks.** Lay a page out in rows of columns, move and resize them, and insert ready-made blocks.
-- **Built with accessibility in mind.** To WCAG 2.2 AA in light and dark, usable from the keyboard, with announcements for screen readers and a built-in contrast checker. It is checked with automated tests and axe; see [Accessibility](docs/accessibility.md).
+- **Built with accessibility in mind.** To WCAG 2.2 AA in light and dark, usable from the keyboard, with announcements for screen readers and a built-in page checker (contrast, alt text, headings, links, tables and readability). It is checked with automated tests and axe; see [Accessibility](docs/accessibility.md).
 - **No dependencies.** One script and one stylesheet, no CDN, MIT licensed.
 - **Optional extras.** Dictation and read aloud with the browser's speech APIs, and an AI assistant that rewrites text, describes images and changes the page on request, with models in the browser or on your server.
 
@@ -49,11 +49,16 @@ On a `<textarea>` the editor keeps the field up to date, so normal form posts ju
 ## What it does
 
 - **Layout:** add rows from a layout picker, then add, move, resize, duplicate and delete rows and columns, with spans per breakpoint and settings for backgrounds (colour, or an image with fit and position), class, id and attributes.
-- **Rich text:** headings, fonts and sizes, bold, italic and the rest, lists, quotes, alignment, links, images and colour, an HTML source view, and paste cleaning for Word and Google Docs.
+- **Rich text:** headings, fonts and sizes, bold, italic and the rest, lists, quotes, alignment, links (also as buttons), images, tables (with a table bar, Tab between cells, and table and cell properties: borders, colours, width, padding and alignment), videos and embeds from allowed sites, dividers, special characters and colour, an HTML source view, and paste cleaning for Word and Google Docs.
+- **Word count and outline:** a status bar with the word count and reading time, and an Outline panel listing the page's headings to jump between.
 - **Blocks:** a searchable block menu; blocks are data, so each one renders for whichever framework is active.
 - **Raw HTML and JavaScript** rows and columns, written out as they are and never run in the editor.
+- **Find and replace** across the page's text, with match case, whole words and Replace all.
+- **Check page:** accessibility and quality checks (contrast, alt text, headings, links, tables and more), each with Go to and, where it can, a quick fix.
 - **Undo and redo** for structure and text, as one step per change.
+- **Draft recovery:** unsaved changes are kept, encrypted with a key from your server (or on your server), and offered back after a crash or a failed save. See [Draft recovery](docs/drafts.md).
 - **Site colour modes:** when the site has a dark mode, the editor previews the page in it.
+- **Skins:** the default look, glass, compact or high contrast, each in light and dark (see [Options](docs/options.md#skins)).
 - **Extensible:** add frameworks, blocks, toolbar items, commands, menu items and a code editor, and connect your own file manager.
 
 ## AI assistant
@@ -72,6 +77,7 @@ See [AI assistant](docs/ai-assistant.md).
 - [Frameworks and converters](docs/frameworks.md)
 - [Blocks](docs/blocks.md), [Media provider](docs/media.md) and [Plugins](docs/plugins.md)
 - [Dictation and read aloud](docs/speech.md)
+- [Draft recovery](docs/drafts.md)
 - [AI assistant](docs/ai-assistant.md)
 - [Accessibility](docs/accessibility.md)
 - [Development](docs/development.md), including known limitations
@@ -82,6 +88,7 @@ See [AI assistant](docs/ai-assistant.md).
 Serve the repository (`npm run demo`, then open http://localhost:8080/demo/):
 
 - `demo/index.html`: the editor, with a framework switcher, light and dark, and the output;
+- `demo/skins.html`: the four skins, in light and dark, over a colourful page;
 - `demo/ai.html`: the assistant with models in the browser;
 - `demo/ai-server.html`: the assistant with a model on a server (a local Ollama).
 

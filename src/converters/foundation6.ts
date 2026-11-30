@@ -29,7 +29,11 @@ export const foundation6 = createGridConverter({
 		}),
 		base12Implicit: true,
 	},
+	// responsive-embed is 4:3; widescreen is 16:9
+	embed: { wrapper: ['responsive-embed'], ratios: { '16x9': ['widescreen'], '4x3': [] }, style: { '1x1': 'padding-bottom: 100%', '9x16': 'padding-bottom: 177.78%' } },
 	utilities: {
+		// Bare tables are styled by the base CSS
+		table: [],
 		imageAlign: {
 			left: ['float-left'],
 			right: ['float-right'],
@@ -38,6 +42,16 @@ export const foundation6 = createGridConverter({
 			style: { left: IMAGE_FLOAT_MARGIN.left, right: IMAGE_FLOAT_MARGIN.right },
 		},
 		buttons: foundationButtons,
+		tableStyles: [
+			{ name: 'Highlight the row under the pointer', value: 'hover' },
+			{ name: 'No stripes', value: 'unstriped' },
+			{ name: 'Stack cells on small screens', value: 'stack' },
+		],
+		linkStyles: [
+			{ name: 'Primary button', value: 'button' },
+			{ name: 'Secondary button', value: 'button secondary' },
+			{ name: 'Outline button', value: 'button hollow' },
+		],
 		visibility: {
 			kind: 'classes',
 			hidden: {

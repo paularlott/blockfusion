@@ -27,7 +27,14 @@ export const tailwind = createGridConverter((columns) => ({
 		parseSpan: spanParser(/^(?:(sm|md|lg|xl|2xl):)?col-span-(\d+)$/, { '': 'base', sm: 'sm', md: 'md', lg: 'lg', xl: 'xl', '2xl': 'xxl' }),
 		base12Implicit: false,
 	},
+	embed: {
+		wrapper: [],
+		ratios: { '16x9': ['aspect-video'], '4x3': ['aspect-[4/3]'], '1x1': ['aspect-square'], '9x16': ['aspect-[9/16]'] },
+		item: ['w-full', 'h-full'],
+	},
 	utilities: {
+		// No table component: tables are written bare
+		table: [],
 		imageAlign: { left: ['float-left', 'mr-4', 'mb-4'], right: ['float-right', 'ml-4', 'mb-4'], center: ['block', 'mx-auto'] },
 		buttons: [
 			[['button', 'primary'], TAILWIND_PRIMARY],

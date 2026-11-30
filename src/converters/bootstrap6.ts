@@ -25,8 +25,23 @@ export const bootstrap6 = createGridConverter({
 		parseSpan: spanParser(/^(?:(sm|md|lg|xl|2xl):)?col-(\d+)$/, { '': 'base', sm: 'sm', md: 'md', lg: 'lg', xl: 'xl', '2xl': 'xxl' }),
 		base12Implicit: true,
 	},
+	// The ratio-* classes set aspect-ratio on the wrapper; the iframe fills it
+	embed: { wrapper: ['ratio'], ratios: { '16x9': ['ratio-16x9'], '4x3': ['ratio-4x3'], '1x1': ['ratio-1x1'] }, style: { '9x16': 'aspect-ratio: 9 / 16' }, item: ['w-100', 'h-100'] },
 	utilities: {
+		table: ['table'],
 		imageAlign: { left: ['float-start', 'me-3', 'mb-3'], right: ['float-end', 'ms-3', 'mb-3'], center: ['d-block', 'mx-auto'] },
+		tableStyles: [
+			{ name: 'Striped rows', value: 'table-striped' },
+			{ name: 'Borders on all cells', value: 'table-bordered' },
+			{ name: 'No borders', value: 'table-borderless' },
+			{ name: 'Highlight the row under the pointer', value: 'table-hover' },
+			{ name: 'Compact rows', value: 'table-sm' },
+		],
+		linkStyles: [
+			{ name: 'Primary button', value: 'btn btn-solid theme-primary' },
+			{ name: 'Secondary button', value: 'btn btn-solid theme-secondary' },
+			{ name: 'Outline button', value: 'btn btn-outline theme-primary' },
+		],
 		buttons: [
 			[['button', 'primary'], ['btn', 'btn-solid', 'theme-secondary']],
 			[['button', 'accent'], ['btn', 'btn-solid', 'theme-primary']],

@@ -77,6 +77,19 @@ describe('colour tokens meet WCAG AA', () => {
 		expect(css).toMatch(/\.bf-tbtn\[aria-pressed="true"\]:hover,\s*\.bf-tbtn\[aria-pressed="true"\]\[aria-expanded="true"\]\s*\{\s*background: var\(--bf-primary-soft\)/);
 	});
 
+	it('the draft notice uses only tested pairings: fg on primary-soft, a primary edge (3:1), buttons on their own surface', () => {
+		const rule = css.slice(css.indexOf('.bf-draft-notice {'), css.indexOf('}', css.indexOf('.bf-draft-notice {')));
+		expect(rule).toMatch(/background: var\(--bf-primary-soft\)/);
+		expect(rule).toMatch(/color: var\(--bf-fg\)/);
+		expect(rule).toMatch(/border-inline-start: 4px solid var\(--bf-primary\)/);
+		for (const t of Object.values(themes)) {
+			expect(ratio(t.fg, t['primary-soft'])).toBeGreaterThanOrEqual(4.5);
+			expect(ratio(t.primary, t['primary-soft'])).toBeGreaterThanOrEqual(3);
+			expect(ratio(t.control, t['primary-soft'])).toBeGreaterThanOrEqual(3);
+			expect(ratio(t.danger, t.surface)).toBeGreaterThanOrEqual(4.5);
+		}
+	});
+
 	it('the system dark theme matches the forced dark theme', () => {
 		expect(themes['dark (system)']).toEqual(themes.dark);
 		expect(themes['light (host data-theme)']).toEqual(themes.light);
@@ -88,5 +101,19 @@ describe('colour tokens meet WCAG AA', () => {
 		expect(ratio('#0c4a5c', '#e3f3f7')).toBeGreaterThanOrEqual(4.5);
 		expect(ratio('#475569', '#f8fafc')).toBeGreaterThanOrEqual(4.5);
 		expect(ratio('#0e7490', '#ffffff')).toBeGreaterThanOrEqual(3);
+	});
+
+	it('find highlights: black text on them, and the marks against white and black pages', () => {
+		const canvasCss = readFileSync(resolve(process.cwd(), 'src/ui/canvas-css.ts'), 'utf8');
+		for (const name of ['bf-find', 'bf-find-current']) {
+			const m = canvasCss.match(new RegExp(`::highlight\\(${name}\\) \\{ background-color: (#[0-9a-f]{6}); color: (#[0-9a-f]{6})`));
+			expect(m, name).toBeTruthy();
+			const [, bg, fg] = m!;
+			expect(ratio(fg, bg)).toBeGreaterThanOrEqual(4.5);
+			expect(ratio(bg, '#ffffff')).toBeGreaterThanOrEqual(3);
+			expect(ratio(bg, '#000000')).toBeGreaterThanOrEqual(3);
+		}
+		// The current match's ring: black edge for light pages, white halo for dark ones
+		expect(ratio('#000000', '#ffffff')).toBeGreaterThanOrEqual(3);
 	});
 });

@@ -20,3 +20,5 @@ interface MediaProvider {
 - **No provider.** The editor asks for a URL and alt text in an accessible dialog. A dropped or pasted image without `upload` opens that dialog instead.
 
 Change the provider at any time with `editor.setMediaProvider(provider)`.
+
+Videos and other players don't need a provider: they come from sites on an allow-list. See [Videos and embeds](embeds.md).

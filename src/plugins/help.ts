@@ -2,7 +2,7 @@
 import type { Plugin } from '../types';
 import { openDialog } from '../ui/dialog';
 import { h } from '../ui/dom';
-import { commandKeys } from '../ui/toolbar';
+import { commandKeys, describeShortcut } from '../ui/toolbar';
 import { DICTATION_COMMANDS } from './dictation';
 
 export const helpPlugin: Plugin = {
@@ -24,6 +24,7 @@ export const helpPlugin: Plugin = {
 					['Resize a column', 'Alt+Shift+Left / Right on its handle'],
 					['Delete a row or column', 'Delete on its handle'],
 				];
+				if (ed.commands.has('find')) rows.push(['Next or previous match, in the find bar', 'Enter / Shift+Enter'], ['Replace all, in the Replace with field', describeShortcut('Mod+Enter').text]);
 				for (const cmd of ed.commands.values()) {
 					const keys = commandKeys(ed, cmd);
 					if (keys) rows.push([cmd.label, keys]);
@@ -59,7 +60,7 @@ export const helpPlugin: Plugin = {
 			icon: 'help',
 			items: (ed) => [
 				{ label: 'Keyboard help', icon: 'help', shortcut: commandKeys(ed, ed.commands.get('help')!) ?? undefined, run: () => ed.exec('help') },
-				...(ed.commands.has('check') ? [{ label: 'Contrast checker', icon: 'audit', run: () => ed.exec('check') }] : []),
+				...(ed.commands.has('check') ? [{ label: 'Check page…', icon: 'audit', shortcut: commandKeys(ed, ed.commands.get('check')!) ?? undefined, run: () => ed.exec('check') }] : []),
 			],
 		});
 	},

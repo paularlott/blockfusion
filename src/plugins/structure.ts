@@ -119,7 +119,7 @@ export const structurePlugin: Plugin = {
 				},
 			});
 		}
-		// Insert: a block, a row or HTML/JavaScript, after the current row
+		// Insert: a row, a block or HTML/JavaScript (the order of the "+" menus), after the current row
 		const keys = (ed: Editor, id: string) => {
 			const c = ed.commands.get(id);
 			return (c && commandKeys(ed, c)) ?? undefined;
@@ -134,17 +134,19 @@ export const structurePlugin: Plugin = {
 				const blocks = ed.commands.get('blocks');
 				const anchor = ed.root.querySelector<HTMLElement>('.bf-toolbar [data-id="insert"]');
 				const core = [
-					...(blocks && (!blocks.isEnabled || blocks.isEnabled(ed)) ? [{ label: 'Block…', icon: 'blocks', shortcut: keys(ed, 'blocks'), run: () => ed.exec('blocks', { anchor }) }] : []),
 					{ label: 'Row…', icon: 'addRow', shortcut: keys(ed, 'addRow'), run: () => ed.exec('addRow') },
+					...(blocks && (!blocks.isEnabled || blocks.isEnabled(ed)) ? [{ label: 'Block…', icon: 'blocks', shortcut: keys(ed, 'blocks'), run: () => ed.exec('blocks', { anchor }) }] : []),
 					...(ed.commands.has('addRaw') ? [{ label: 'HTML or JavaScript…', icon: 'code', shortcut: keys(ed, 'addRaw'), run: () => ed.exec('addRaw') }] : []),
 				];
 				// What plugins add (a table, a video, ...), after a divider
+				// Shown greyed out while they can't be used (most need the caret in a text column), so
+				// they can be found before clicking into the page
 				const added = ed.insertItems
-					.filter((i) => {
-						const c = ed.commands.get(i.command);
-						return !!c && (!c.isEnabled || c.isEnabled(ed));
-					})
-					.map((i) => ({ label: i.label, icon: i.icon, shortcut: keys(ed, i.command), run: () => ed.exec(i.command, i.arg) }));
+					.filter((i) => ed.commands.has(i.command))
+					.map((i) => {
+						const c = ed.commands.get(i.command)!;
+						return { label: i.label, icon: i.icon, shortcut: keys(ed, i.command), disabled: !!c.isEnabled && !c.isEnabled(ed), run: () => ed.exec(i.command, i.arg) };
+					});
 				return added.length ? [...core, { label: '', separator: true }, ...added] : core;
 			},
 		});
@@ -193,7 +195,6 @@ export const structurePlugin: Plugin = {
 			run: (ed, r) => moveRowBy(ed, r.rowId, 1),
 		});
 		rowAct({ id: '---row1', label: '', run: () => {} });
-		rowAct({ id: 'row-add-col', label: 'Add column', visible: isGrid, disabled: (ed, r) => (findRow(ed.doc, r.rowId)?.cols.length ?? ed.columns) >= ed.columns, run: (ed, r) => addColCmd(ed, r.rowId) });
 		rowAct({ id: 'row-above', label: 'Insert row above…', run: (ed, r) => addRowFlow(ed, { at: 'before', rowId: r.rowId }, 'Insert row above') });
 		rowAct({ id: 'row-below', label: 'Insert row below…', run: (ed, r) => addRowFlow(ed, { at: 'after', rowId: r.rowId }, 'Insert row below') });
 		// Copying a row with code in it adds code

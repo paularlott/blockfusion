@@ -3,15 +3,21 @@ import type { EditorOptions, Plugin } from '../types';
 import { blocksPlugin } from './blocks';
 import { checkerPlugin } from './checker';
 import { dictationPlugin } from './dictation';
+import { draftsPlugin } from './drafts';
+import { embedsPlugin } from './embeds';
 import { readAloudPlugin } from './read-aloud';
 import { formattingPlugin } from './formatting';
+import { findPlugin } from './find';
 import { fullscreenPlugin } from './fullscreen';
 import { helpPlugin } from './help';
 import { historyPlugin } from './history';
 import { insertPlugin } from './insert';
+import { outlinePlugin } from './outline';
+import { statusbarPlugin } from './statusbar';
 import { siteThemePlugin } from './site-theme';
 import { sourcePlugin } from './source';
 import { structurePlugin } from './structure';
+import { tablePlugin } from './table';
 
 /** Plugins added for every editor created afterwards (add-on bundles register here). */
 const registered: Plugin[] = [];
@@ -22,7 +28,46 @@ export function registerPlugin(plugin: Plugin): void {
 }
 
 export function builtinPlugins(opts: EditorOptions): Plugin[] {
-	return [historyPlugin, formattingPlugin, insertPlugin, dictationPlugin(opts), readAloudPlugin(opts), ...registered, blocksPlugin(opts), structurePlugin, siteThemePlugin, ...(opts.htmlSource !== false ? [sourcePlugin] : []), checkerPlugin, helpPlugin, ...(opts.fullscreen ? [fullscreenPlugin] : [])];
+	return [
+		historyPlugin,
+		formattingPlugin,
+		insertPlugin,
+		tablePlugin,
+		embedsPlugin(opts.embeds),
+		dictationPlugin(opts),
+		readAloudPlugin(opts),
+		...registered,
+		blocksPlugin(opts),
+		structurePlugin,
+		siteThemePlugin,
+		...(opts.htmlSource !== false ? [sourcePlugin] : []),
+		findPlugin,
+		outlinePlugin,
+		checkerPlugin,
+		helpPlugin,
+		...(opts.fullscreen ? [fullscreenPlugin] : []),
+		statusbarPlugin,
+		...(opts.drafts ? [draftsPlugin(opts)] : []),
+	];
 }
 
-export { blocksPlugin, checkerPlugin, fullscreenPlugin, dictationPlugin, readAloudPlugin, formattingPlugin, helpPlugin, historyPlugin, insertPlugin, siteThemePlugin, sourcePlugin, structurePlugin };
+export {
+	blocksPlugin,
+	checkerPlugin,
+	dictationPlugin,
+	draftsPlugin,
+	embedsPlugin,
+	findPlugin,
+	formattingPlugin,
+	fullscreenPlugin,
+	helpPlugin,
+	historyPlugin,
+	insertPlugin,
+	outlinePlugin,
+	readAloudPlugin,
+	siteThemePlugin,
+	sourcePlugin,
+	statusbarPlugin,
+	structurePlugin,
+	tablePlugin,
+};

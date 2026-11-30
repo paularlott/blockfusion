@@ -10,7 +10,12 @@
  *   on-solid on primary-solid(-hover), danger-solid               >= 4.5:1
  *   control borders and the focus ring on every surface           >= 3:1
  * Re-run the tests after any change; do not adjust tokens by eye.
+ *
+ * Skins (the skin option) are in skins.css: token sets and a few rules keyed
+ * off data-bf-skin, none of which apply to the default skin.
  */
+
+@import "./skins.css";
 
 /* --------------------------------------------------------------- tokens */
 
@@ -422,6 +427,90 @@
 }
 .bf-panel-body > .bf-hint {
 	margin-top: -4px;
+}
+
+/* ------------------------------------------------------- status bar */
+
+.bf-statusbar {
+	display: flex;
+	flex: none;
+	flex-wrap: wrap;
+	gap: 2px 14px;
+	padding: 5px 14px;
+	border-top: 1px solid var(--bf-border-strong);
+	border-radius: 0 0 9px 9px;
+	background: var(--bf-surface);
+	color: var(--bf-fg-muted);
+	font-size: 12px;
+	line-height: 1.5;
+	font-variant-numeric: tabular-nums;
+}
+.bf-statusbar > span + span::before {
+	content: "\00b7";
+	margin-inline-end: 14px;
+	margin-inline-start: -8px;
+}
+.bf-fullscreen > .bf-statusbar {
+	border-radius: 0;
+}
+@container (max-width: 480px) {
+	.bf-status-chars {
+		display: none;
+	}
+}
+
+/* ------------------------------------------------------- outline panel */
+
+.bf-outline {
+	margin: -12px -14px;
+}
+.bf-outline-list {
+	margin: 0;
+	padding: 6px 0;
+	list-style: none;
+}
+.bf-outline-item {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	width: 100%;
+	min-height: 28px;
+	margin: 0;
+	padding: 4px 14px;
+	padding-inline-start: calc(14px + var(--bf-level, 0) * 14px);
+	border: 0;
+	border-inline-start: 3px solid transparent;
+	background: transparent;
+	color: var(--bf-fg);
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+.bf-outline-item:hover {
+	background: var(--bf-surface-2);
+}
+.bf-outline-level {
+	flex: none;
+	min-width: 22px;
+	color: var(--bf-fg-muted);
+	font-size: 12px;
+	font-weight: 600;
+}
+.bf-outline-text {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.bf-outline-blank .bf-outline-text {
+	color: var(--bf-fg-muted);
+	font-style: italic;
+}
+/* A skipped level: dashed marker on the level label, indentation unchanged */
+.bf-outline-skipped .bf-outline-level {
+	text-decoration: underline dashed;
+	text-underline-offset: 3px;
+}
+.bf-outline-empty {
+	padding: 12px 14px;
 }
 
 @container (max-width: 760px) {
@@ -931,6 +1020,15 @@
 	padding: 12px 18px;
 	border-top: 1px solid var(--bf-border);
 }
+/* The panel and dialog headers and footer are header and footer elements: a
+   host page's rules for those (a sticky, dark site header) stay out */
+.bf-panel-header,
+.bf-dialog-header,
+.bf-dialog-footer {
+	position: static;
+	background: transparent;
+	color: inherit;
+}
 .bf-dialog-extra {
 	display: flex;
 	gap: 8px;
@@ -1096,14 +1194,21 @@ select.bf-input {
 	align-items: center;
 }
 .bf-fieldset {
+	/* Set in full: a host page's own fieldset or legend rules (display: flex, say) mustn't reach the dialogs */
+	display: block;
 	margin: 0;
 	padding: 0;
 	border: 0;
 	min-width: 0;
+	background: none;
 }
 .bf-fieldset > legend {
-	margin-bottom: 6px;
+	display: block;
+	float: none;
+	width: auto;
+	margin: 0 0 6px;
 	padding: 0;
+	border: 0;
 }
 /* Row and column settings: groups with a heading, and the folded "More" */
 .bf-settings-group {
@@ -1187,6 +1292,11 @@ select.bf-input {
 	grid-column: 1 / -1;
 	font-size: 13px;
 }
+.bf-layout:hover {
+	/* As the block cards */
+	border-color: var(--bf-primary);
+	background: var(--bf-surface-2);
+}
 .bf-layout:has(:checked) {
 	border-color: var(--bf-primary);
 	background: var(--bf-primary-soft);
@@ -1232,24 +1342,150 @@ select.bf-input {
 	border-radius: 4px;
 	background: var(--bf-surface-2);
 }
-.bf-issues {
+/* Check page (plugins/checker.ts), in the side panel */
+.bf-check-summary {
+	margin: 0;
+	font-weight: 600;
+	color: var(--bf-fg);
+}
+.bf-check-results {
+	display: grid;
+	gap: 16px;
+}
+.bf-check-title {
+	margin: 0 0 8px;
+	font-size: 14px;
+	font-weight: 650;
+	color: var(--bf-fg);
+}
+.bf-check-list {
 	display: grid;
 	gap: 8px;
 	margin: 0;
 	padding: 0;
 	list-style: none;
 }
-.bf-issues li {
+.bf-check-item {
+	display: grid;
+	gap: 4px;
+	padding: 8px 10px;
+	border: 1px solid var(--bf-border-strong);
+	border-radius: 8px;
+	background: var(--bf-surface);
+}
+.bf-check-item p {
+	margin: 0;
+}
+.bf-check-msg {
+	color: var(--bf-fg);
+	overflow-wrap: anywhere;
+}
+.bf-check-item .bf-row-buttons {
+	margin-top: 4px;
+}
+
+/* --------------------------------------------------------------- find bar */
+
+/* Find and replace, docked under the toolbar (plugins/find.ts). It is in the
+   sticky header, so it stays in sight while the page scrolls. */
+.bf-findbar {
 	display: flex;
+	align-items: flex-start;
+	gap: 4px;
+	padding: 6px;
+	border-top: 1px solid var(--bf-border);
+}
+.bf-find-rows {
+	/* One grid for both rows: the Find and Replace fields share a column, so they line up */
+	display: grid;
+	flex: 1 1 auto;
+	grid-template-columns: minmax(8rem, 26rem) 1fr;
 	align-items: center;
-	justify-content: space-between;
-	gap: 8px;
+	gap: 6px 8px;
+	min-width: 0;
+}
+.bf-find-row {
+	display: contents;
+}
+.bf-find-row[hidden] {
+	display: none;
+}
+.bf-find-field {
+	position: relative;
+	display: flex;
+	min-width: 0;
+}
+.bf-find-input.bf-input {
+	flex: 1 1 auto;
+	width: 100%;
+	max-width: none;
+	min-width: 0;
+	min-height: 32px;
+	padding-block: 4px;
+}
+/* Room inside the Find field for the count at its end */
+.bf-find-field:has(.bf-find-count) .bf-find-input.bf-input {
+	padding-inline-end: 6.5em;
+}
+/* A narrow editor: each field on its own line, its buttons under it */
+@container (max-width: 30rem) {
+	.bf-find-rows {
+		grid-template-columns: 1fr;
+	}
+}
+.bf-find-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 2px;
+}
+.bf-find-actions .bf-btn {
+	min-height: 32px;
+	padding-block: 4px;
+}
+.bf-find-actions .bf-btn + .bf-btn {
+	margin-inline-start: 4px;
+}
+.bf-find-count {
+	position: absolute;
+	inset-inline-end: 8px;
+	top: 50%;
+	transform: translateY(-50%);
+	pointer-events: none;
+	font-size: 0.875em;
+	color: var(--bf-fg-muted);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+.bf-find-none .bf-find-count {
+	color: var(--bf-danger);
+	font-weight: 600;
+}
+.bf-find-none .bf-find-input:not(:focus) {
+	border-color: var(--bf-danger);
+}
+.bf-find-toggle .bf-icon {
+	transform: rotate(-90deg);
+}
+[dir="rtl"] .bf-find-toggle .bf-icon {
+	transform: rotate(90deg);
+}
+.bf-find-toggle[aria-expanded="true"] .bf-icon {
+	transform: none;
+}
+.bf-btn[aria-disabled="true"],
+.bf-btn[aria-disabled="true"]:hover {
+	border-color: var(--bf-border-strong);
+	background: var(--bf-surface-3);
+	color: var(--bf-fg-subtle);
+	cursor: default;
 }
 
 /* --------------------------------------------------------------- image tools */
 
-/* The selected image's toolbar, floating beside it (ui/imagebar.ts) */
-.bf-imagebar {
+/* The selected image's toolbar, floating beside it (ui/imagebar.ts), and the selected embed's (ui/embedbar.ts) */
+.bf-imagebar,
+.bf-embedbar {
 	position: fixed;
 	z-index: 900;
 	display: flex;
@@ -1276,6 +1512,140 @@ select.bf-input {
 .bf-imagebar.bf-imagebar-dragging {
 	pointer-events: none;
 	opacity: 0.4;
+}
+/* The table bar, above the table the caret is in (ui/tablebar.ts) */
+.bf-tablebar {
+	position: fixed;
+	z-index: 900;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 2px;
+	max-width: calc(100vw - 16px);
+	padding: 4px;
+	border: 1px solid var(--bf-border-strong);
+	border-radius: 8px;
+	background: var(--bf-surface);
+	color: var(--bf-fg);
+	box-shadow: var(--bf-shadow);
+}
+.bf-tablebar-btn {
+	padding-inline: 8px;
+}
+.bf-tablebar-icon {
+	padding-inline: 6px;
+}
+.bf-tablebar-sep {
+	align-self: stretch;
+	width: 1px;
+	margin: 4px 4px;
+	background: var(--bf-border);
+}
+.bf-tablebar-danger {
+	color: var(--bf-danger);
+}
+.bf-tablebar-danger:hover {
+	background: var(--bf-danger-soft);
+}
+/* Insert table: columns and rows side by side */
+.bf-table-size {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+	gap: 14px;
+	align-items: start;
+}
+/* Table and Cell properties (ui/dialogs/tablestyle.ts): two columns when
+   there is room, one under the other when not */
+.bf-table-props {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 16px 32px;
+}
+.bf-table-col {
+	flex: 1 1 18rem;
+	min-width: 0;
+	display: grid;
+	align-content: start;
+	gap: 16px;
+}
+.bf-table-group,
+.bf-table-lines {
+	display: grid;
+	gap: 12px;
+}
+.bf-table-lines[hidden],
+.bf-field[hidden] {
+	display: none;
+}
+/* A row of radio buttons with their labels (24px targets) */
+.bf-choices {
+	display: flex;
+	flex-wrap: wrap;
+	/* 8px between lines: the 20px radios stay 24px clear of each other (WCAG 2.5.8) */
+	gap: 8px 16px;
+}
+.bf-choice {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 24px;
+	color: var(--bf-fg);
+	cursor: pointer;
+}
+/* The palette as a radio group inside a dialog (ui/colorchoice.ts) */
+.bf-colorchoice {
+	display: grid;
+	gap: 8px;
+}
+.bf-colorchoice-grid {
+	display: grid;
+	justify-items: start;
+	gap: 10px;
+	padding: 6px;
+}
+.bf-colorchoice-swatches {
+	display: grid;
+	grid-template-columns: repeat(5, 32px);
+	gap: 12px;
+}
+/* Checked: a ring in the text colour (and the tick); focus sits outside it */
+.bf-colorchoice-grid .bf-colorgrid-swatch[aria-checked="true"] {
+	box-shadow: 0 0 0 2px var(--bf-surface), 0 0 0 4px var(--bf-fg);
+}
+.bf-colorchoice-grid .bf-colorgrid-swatch:focus-visible {
+	outline-offset: 6px;
+}
+.bf-colorchoice-grid .bf-colorgrid-swatch:hover {
+	transform: none;
+}
+/* No colour: a labelled choice under the swatches */
+.bf-colorchoice-none {
+	all: unset;
+	box-sizing: border-box;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 32px;
+	padding: 4px 10px 4px 6px;
+	border-radius: 6px;
+	color: var(--bf-fg);
+	font: inherit;
+	font-size: 14px;
+	cursor: pointer;
+}
+.bf-colorchoice-none svg {
+	width: 18px;
+	height: 18px;
+}
+.bf-colorchoice-none:hover {
+	background: var(--bf-surface-3);
+}
+.bf-colorchoice-none[aria-checked="true"] {
+	box-shadow: inset 0 0 0 2px var(--bf-fg);
+}
+.bf-colorchoice-none:focus-visible {
+	outline: 2px solid var(--bf-focus);
+	outline-offset: 2px;
 }
 /* Corner handles: 24px targets (WCAG 2.5.8) around a 12px square, two-tone so
    they show on any picture */
@@ -1339,11 +1709,22 @@ select.bf-input {
 }
 
 @media (forced-colors: active) {
+	.bf-colorchoice-grid .bf-colorgrid-swatch[aria-checked="true"] {
+		box-shadow: 0 0 0 2px Canvas, 0 0 0 4px CanvasText;
+	}
+	.bf-colorchoice-none[aria-checked="true"] {
+		outline: 2px solid CanvasText;
+	}
+	.bf-colorchoice-none:focus-visible {
+		outline: 2px solid Highlight;
+		outline-offset: 4px;
+	}
 	select.bf-input {
 		appearance: auto;
 		background-image: none;
 		padding-inline-end: 10px;
 	}
+	.bf-char,
 	.bf-tbtn,
 	.bf-btn,
 	.bf-menu-item,
@@ -1351,7 +1732,8 @@ select.bf-input {
 	.bf-layout {
 		border: 1px solid ButtonText;
 	}
-	.bf-btn:disabled {
+	.bf-btn:disabled,
+	.bf-btn[aria-disabled="true"] {
 		border-color: GrayText;
 		color: GrayText;
 	}
@@ -1379,7 +1761,9 @@ select.bf-input {
 		forced-color-adjust: none;
 		background: CanvasText;
 	}
-	.bf-imagebar {
+	.bf-imagebar,
+	.bf-embedbar,
+	.bf-tablebar {
 		border-color: CanvasText;
 	}
 	.bf-imghandle::before {
@@ -1432,6 +1816,39 @@ select.bf-input {
 	border-color: var(--bf-danger);
 }
 
+/*
+ * Draft recovery: "Unsaved changes ... are kept", above the toolbar, until the
+ * author restores or discards them (no timer). fg on primary-soft, a primary
+ * edge (3:1), and the usual buttons on their own surface.
+ */
+.bf-draft-notice {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 12px;
+	padding: 8px 12px;
+	border-bottom: 1px solid var(--bf-border-strong);
+	border-inline-start: 4px solid var(--bf-primary);
+	border-radius: 10px 10px 0 0;
+	background: var(--bf-primary-soft);
+	color: var(--bf-fg);
+}
+.bf-draft-notice + .bf-header {
+	border-radius: 0;
+}
+.bf-draft-notice-text {
+	flex: 1 1 18em;
+	margin: 0;
+}
+.bf-draft-notice-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+.bf-draft-notice .bf-btn {
+	min-height: 32px;
+}
+
 /* Toasts (editor.notify): bottom right of the window, newest at the bottom; they go by themselves */
 .bf-toasts {
 	position: fixed;
@@ -1482,4 +1899,49 @@ select.bf-input {
 	font-size: 15px;
 	font-weight: 650;
 	color: var(--bf-fg);
+}
+
+/* Special character picker: tiles in a wrapping grid, in groups */
+.bf-chars {
+	display: grid;
+	gap: 12px;
+	max-height: min(52vh, 420px);
+	overflow: auto;
+}
+.bf-chars-title {
+	margin: 0 0 6px;
+	color: var(--bf-fg-muted);
+	font-size: 13px;
+	font-weight: 600;
+}
+.bf-chars-grid {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+.bf-char {
+	all: unset;
+	box-sizing: border-box;
+	display: grid;
+	place-items: center;
+	width: 40px;
+	height: 40px;
+	border: 1px solid var(--bf-control);
+	border-radius: 6px;
+	background: var(--bf-surface-2);
+	color: var(--bf-fg);
+	font: 20px/1 system-ui, sans-serif;
+	cursor: pointer;
+}
+.bf-char-blank {
+	width: auto;
+	padding: 0 10px;
+	font-size: 14px;
+}
+.bf-char:hover {
+	background: var(--bf-surface-3);
+}
+.bf-char:focus-visible {
+	outline: 2px solid var(--bf-focus);
+	outline-offset: 2px;
 }

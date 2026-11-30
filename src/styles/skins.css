@@ -1,0 +1,722 @@
+/*
+ * BlockFusion skins: the look of the editor's own chrome (toolbar, menus,
+ * popovers, dialogs, panels, bars), chosen with the skin option or
+ * editor.setSkin() and set as data-bf-skin on .bf-editor. A skin works in
+ * light and dark alike, as the theme is separate.
+ *
+ *   default   the stylesheet as it is: nothing here applies to it
+ *   glass     frosted, translucent surfaces with a specular rim, rounded chips
+ *   compact   denser (targets stay at least 24 by 24px, text at least 12px)
+ *   contrast  high contrast: black and white, 2px borders, 3px focus rings
+ *
+ * A skin is mostly a token set: it overrides --bf-* colours, so anything
+ * styled with the tokens follows it. The few structural rules below key off
+ * [data-bf-skin] and the shared component classes (bf-tbtn, bf-btn,
+ * bf-input, bf-menu, ...), so new UI built from those classes picks them up.
+ *
+ * Token blocks mirror the theme blocks in blockfusion.css (light; host
+ * light; system dark; host or forced dark), each with [data-bf-skin] added,
+ * so every skin block outranks the theme block it mirrors whatever the order
+ * of the two files. Light and dark blocks of a skin set the same tokens.
+ *
+ * test/skins.test.ts checks every pairing numerically in every skin and
+ * theme; for glass, against the surface blended over white and over black.
+ */
+
+/* =============================================================== glass */
+
+/*
+ * Glass: frosted, translucent surfaces with a bright specular rim, a soft
+ * sheen and large soft shadows; rounded shapes (pill and circular buttons,
+ * 20 to 28px corners); the active state a solid accent chip.
+ *
+ * Glass adds tokens of its own:
+ *   --bf-glass-float    floating surfaces: menus, popovers, dialogs and the
+ *                       contextual bars (image, embed, table), 65% opaque
+ *   --bf-glass-surface  docked chrome: the toolbar (with the find bar), side
+ *                       panels, status bar and draft notice, 80% opaque
+ *   --bf-glass-frame    the editor's frame around the page, 80% opaque
+ *   --bf-glass-chip     a frosted chip on those: a hovered or open toolbar
+ *                       button, a button, a block card
+ *   --bf-glass-sheen    the top of the sheen gradient on a surface
+ *   --bf-glass-rim      the specular rim (top and start edges, decorative)
+ *   --bf-glass-ring     a faint outer ring that edges a chip (decorative)
+ *   --bf-glass-edge     the soft border of a surface (decorative)
+ *   --bf-chip-shadow    a chip's rim, ring and drop shadow
+ * and uses three that any skin can set and any UI can use:
+ *   --bf-float-bg       background of a floating surface
+ *   --bf-dock-bg        background of docked chrome
+ *   --bf-float-filter   their backdrop-filter
+ * (UI of its own reads them as var(--bf-float-bg, var(--bf-surface)) and
+ * var(--bf-float-filter, none)). They fall back to solid surfaces below.
+ *
+ * Floating surfaces are open briefly and show the page through them. Docked
+ * chrome is on screen all the time, holds most of the text and has the page
+ * scrolling under it, so it stays more opaque.
+ *
+ * Text, control and focus colours pass on the most translucent surface
+ * (65%) blended over pure white and over pure black, and on that surface
+ * with its sheen or a chip on top: whatever is behind, it can't be worse.
+ * So in dark the sheen is clear and a chip is a near-solid raised tile (a
+ * white frost would lift the background under light text). The accent chip
+ * (primary-solid) stands out 3:1 from every surface, and its icon 4.5:1.
+ */
+.bf-editor[data-bf-skin="glass"],
+[data-theme="light"] .bf-editor[data-bf-theme="auto"][data-bf-skin="glass"] {
+	--bf-glass-float: rgb(255 255 255 / 0.65);
+	--bf-glass-surface: rgb(255 255 255 / 0.8);
+	--bf-glass-frame: rgb(248 250 252 / 0.8);
+	--bf-glass-chip: rgb(255 255 255 / 0.75);
+	--bf-glass-sheen: rgb(255 255 255 / 0.45);
+	--bf-glass-rim: rgb(255 255 255 / 0.95);
+	--bf-glass-ring: rgb(15 23 42 / 0.1);
+	--bf-glass-edge: rgb(255 255 255 / 0.7);
+	--bf-border: rgb(15 23 42 / 0.12);
+	--bf-border-strong: rgb(15 23 42 / 0.2);
+	--bf-fg-muted: #2e3846;
+	--bf-fg-subtle: #303a48;
+	--bf-control: #4a5466;
+	--bf-primary: #05367d;
+	--bf-primary-solid: #0645a0;
+	--bf-primary-solid-hover: #053a88;
+	--bf-primary-soft: #dde8fb;
+	--bf-danger: #730f0f;
+	--bf-danger-solid: #b91c1c;
+	--bf-on-solid: #ffffff;
+	--bf-focus: #05367d;
+	--bf-shadow: inset 0 1px 0 rgb(255 255 255 / 0.95), inset 1px 0 0 rgb(255 255 255 / 0.5), 0 30px 60px -18px rgb(15 23 42 / 0.35), 0 6px 18px -6px rgb(15 23 42 / 0.12);
+	--bf-chip-shadow: inset 0 1px 0 rgb(255 255 255 / 0.95), 0 0 0 1px rgb(15 23 42 / 0.1), 0 4px 10px -4px rgb(15 23 42 / 0.25);
+}
+
+@media (prefers-color-scheme: dark) {
+	.bf-editor[data-bf-theme="auto"][data-bf-skin="glass"] {
+		--bf-glass-float: rgb(6 10 16 / 0.65);
+		--bf-glass-surface: rgb(17 25 35 / 0.8);
+		--bf-glass-frame: rgb(11 17 24 / 0.8);
+		--bf-glass-chip: rgb(44 52 64 / 0.85);
+		--bf-glass-sheen: rgb(255 255 255 / 0);
+		--bf-glass-rim: rgb(255 255 255 / 0.3);
+		--bf-glass-ring: rgb(0 0 0 / 0.5);
+		--bf-glass-edge: rgb(255 255 255 / 0.18);
+		--bf-border: rgb(255 255 255 / 0.14);
+		--bf-border-strong: rgb(255 255 255 / 0.22);
+		--bf-fg-muted: #d6dde5;
+		--bf-fg-subtle: #d4dce4;
+		--bf-control: #adbccc;
+		--bf-primary: #bfe0ff;
+		--bf-primary-solid: #8cc3ff;
+		--bf-primary-solid-hover: #a9d2ff;
+		--bf-primary-soft: #0b2244;
+		--bf-danger: #ffd4d4;
+		--bf-danger-solid: #ff9b9b;
+		--bf-on-solid: #04121f;
+		--bf-focus: #bfe0ff;
+		--bf-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), inset 1px 0 0 rgb(255 255 255 / 0.1), 0 30px 60px -18px rgb(0 0 0 / 0.8), 0 6px 18px -6px rgb(0 0 0 / 0.4);
+		--bf-chip-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 0 0 1px rgb(0 0 0 / 0.5), 0 4px 10px -4px rgb(0 0 0 / 0.6);
+	}
+}
+
+[data-theme="dark"] .bf-editor[data-bf-theme="auto"][data-bf-skin="glass"],
+.bf-editor[data-bf-theme="dark"][data-bf-skin="glass"] {
+	--bf-glass-float: rgb(6 10 16 / 0.65);
+	--bf-glass-surface: rgb(17 25 35 / 0.8);
+	--bf-glass-frame: rgb(11 17 24 / 0.8);
+	--bf-glass-chip: rgb(44 52 64 / 0.85);
+	--bf-glass-sheen: rgb(255 255 255 / 0);
+	--bf-glass-rim: rgb(255 255 255 / 0.3);
+	--bf-glass-ring: rgb(0 0 0 / 0.5);
+	--bf-glass-edge: rgb(255 255 255 / 0.18);
+	--bf-border: rgb(255 255 255 / 0.14);
+	--bf-border-strong: rgb(255 255 255 / 0.22);
+	--bf-fg-muted: #d6dde5;
+	--bf-fg-subtle: #d4dce4;
+	--bf-control: #adbccc;
+	--bf-primary: #bfe0ff;
+	--bf-primary-solid: #8cc3ff;
+	--bf-primary-solid-hover: #a9d2ff;
+	--bf-primary-soft: #0b2244;
+	--bf-danger: #ffd4d4;
+	--bf-danger-solid: #ff9b9b;
+	--bf-on-solid: #04121f;
+	--bf-focus: #bfe0ff;
+	--bf-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), inset 1px 0 0 rgb(255 255 255 / 0.1), 0 30px 60px -18px rgb(0 0 0 / 0.8), 0 6px 18px -6px rgb(0 0 0 / 0.4);
+	--bf-chip-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 0 0 1px rgb(0 0 0 / 0.5), 0 4px 10px -4px rgb(0 0 0 / 0.6);
+}
+
+/* The theme-independent part: which surfaces are glass, and the blur */
+.bf-editor[data-bf-skin="glass"] {
+	--bf-float-bg: var(--bf-glass-float);
+	--bf-dock-bg: var(--bf-glass-surface);
+	--bf-float-filter: blur(32px) saturate(1.8);
+	border-color: var(--bf-glass-edge);
+	border-radius: 24px;
+	background: var(--bf-glass-frame);
+	box-shadow: var(--bf-shadow);
+}
+/* The toolbar: a rounded bar floating inside the frame (flush with the top
+   of the window while it sticks, so the page's cover offset is unchanged) */
+.bf-editor[data-bf-skin="glass"] .bf-header {
+	margin: 8px 8px 0;
+	border: 1px solid var(--bf-glass-edge);
+	border-radius: 22px;
+	box-shadow: var(--bf-chip-shadow);
+}
+.bf-editor[data-bf-skin="glass"] .bf-toolbar {
+	gap: 6px;
+	padding: 6px 8px;
+}
+.bf-editor[data-bf-skin="glass"] .bf-tsep {
+	background: var(--bf-border-strong);
+}
+.bf-editor[data-bf-skin="glass"] .bf-stage {
+	border-radius: 0 0 24px 24px;
+}
+.bf-editor[data-bf-skin="glass"] .bf-statusbar {
+	border-top-color: var(--bf-border);
+	border-radius: 0 0 23px 23px;
+}
+.bf-editor[data-bf-skin="glass"] .bf-draft-notice {
+	border-radius: 23px 23px 0 0;
+}
+.bf-editor[data-bf-skin="glass"] .bf-panel {
+	border-inline-start-color: var(--bf-border);
+	border-radius: 0 0 24px 0;
+	box-shadow: inset 1px 0 0 var(--bf-glass-rim);
+}
+.bf-editor[data-bf-skin="glass"].bf-fullscreen,
+.bf-editor[data-bf-skin="glass"].bf-fullscreen :is(.bf-stage, .bf-statusbar, .bf-panel) {
+	border-radius: 0;
+}
+
+/* Surfaces: frost, sheen, rim and shadow */
+.bf-editor[data-bf-skin="glass"] :is(.bf-header, .bf-panel, .bf-statusbar, .bf-draft-notice) {
+	background: linear-gradient(180deg, var(--bf-glass-sheen), transparent 48px), var(--bf-dock-bg);
+	-webkit-backdrop-filter: var(--bf-float-filter);
+	backdrop-filter: var(--bf-float-filter);
+}
+.bf-editor[data-bf-skin="glass"] :is(.bf-menu, .bf-pop, .bf-dialog, .bf-imagebar, .bf-embedbar, .bf-tablebar, .bf-chord-hint) {
+	border-color: var(--bf-glass-edge);
+	background: linear-gradient(180deg, var(--bf-glass-sheen), transparent 64px), var(--bf-float-bg);
+	-webkit-backdrop-filter: var(--bf-float-filter);
+	backdrop-filter: var(--bf-float-filter);
+	box-shadow: var(--bf-shadow);
+}
+.bf-editor[data-bf-skin="glass"] .bf-menu {
+	gap: 2px;
+	padding: 6px;
+	border-radius: 20px;
+}
+.bf-editor[data-bf-skin="glass"] .bf-menu-item {
+	border-radius: 12px;
+}
+.bf-editor[data-bf-skin="glass"] .bf-menu-sep {
+	margin: 4px 8px;
+}
+.bf-editor[data-bf-skin="glass"] :is(.bf-imagebar, .bf-embedbar, .bf-tablebar) {
+	gap: 4px;
+	padding: 6px;
+	border-radius: 22px;
+}
+.bf-editor[data-bf-skin="glass"] .bf-chord-hint {
+	border-radius: 20px;
+}
+.bf-editor[data-bf-skin="glass"] .bf-pop {
+	border-radius: 26px;
+	padding: 16px;
+}
+.bf-editor[data-bf-skin="glass"] .bf-dialog {
+	border-radius: 28px;
+}
+.bf-editor[data-bf-skin="glass"] :is(.bf-dialog-header, .bf-dialog-footer) {
+	border-color: var(--bf-border);
+}
+.bf-editor[data-bf-skin="glass"] .bf-dialog-header {
+	padding: 14px 14px 14px 22px;
+}
+.bf-editor[data-bf-skin="glass"] .bf-dialog-body {
+	padding: 18px 22px;
+}
+.bf-editor[data-bf-skin="glass"] .bf-dialog-footer {
+	padding: 14px 22px;
+}
+.bf-editor[data-bf-skin="glass"] .bf-dialog::backdrop {
+	background: rgb(15 23 42 / 0.3);
+	-webkit-backdrop-filter: blur(6px);
+	backdrop-filter: blur(6px);
+}
+.bf-editor[data-bf-skin="glass"] .bf-tip {
+	border-radius: 10px;
+}
+.bf-editor[data-bf-skin="glass"] .bf-canvas {
+	border-color: var(--bf-glass-edge);
+	border-radius: 16px;
+}
+
+/* Toolbar buttons: round chips. Hover or open is a frosted chip, pressed a
+   solid accent chip with the icon in the colour on it */
+.bf-editor[data-bf-skin="glass"] :is(.bf-tbtn, .bf-btn, .bf-menu-item, .bf-colorgrid-action, .bf-block, .bf-layout) {
+	transition: background-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease;
+}
+.bf-editor[data-bf-skin="glass"] .bf-tbtn {
+	border-radius: 999px;
+}
+.bf-editor[data-bf-skin="glass"] .bf-tsplit > .bf-tbtn:first-child {
+	border-radius: 999px 0 0 999px;
+}
+.bf-editor[data-bf-skin="glass"] .bf-tsplit > .bf-tbtn-split-more {
+	border-radius: 0 999px 999px 0;
+}
+.bf-editor[data-bf-skin="glass"] :is(.bf-tbtn:hover, .bf-tbtn[aria-expanded="true"]) {
+	background: var(--bf-glass-chip);
+	box-shadow: var(--bf-chip-shadow);
+}
+.bf-editor[data-bf-skin="glass"] .bf-tbtn[aria-pressed="true"],
+.bf-editor[data-bf-skin="glass"] .bf-tbtn[aria-pressed="true"]:hover,
+.bf-editor[data-bf-skin="glass"] .bf-tbtn[aria-pressed="true"][aria-expanded="true"] {
+	border-color: transparent;
+	background: var(--bf-primary-solid);
+	color: var(--bf-on-solid);
+	box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35), 0 6px 14px -6px var(--bf-primary-solid);
+}
+.bf-editor[data-bf-skin="glass"] .bf-tbtn[aria-pressed="true"]:hover {
+	background: var(--bf-primary-solid-hover);
+}
+.bf-editor[data-bf-skin="glass"] .bf-tbtn[aria-pressed="true"] .bf-chevron {
+	color: inherit;
+}
+.bf-editor[data-bf-skin="glass"] .bf-tbtn[data-id="dictate"][aria-pressed="true"] {
+	background: var(--bf-danger-solid);
+	color: var(--bf-on-solid);
+	box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35), 0 6px 14px -6px var(--bf-danger-solid);
+}
+.bf-editor[data-bf-skin="glass"] .bf-tbtn[aria-disabled="true"] {
+	background: transparent;
+	box-shadow: none;
+}
+
+/* Buttons, fields and cards: pills and rounded corners on frosted chips */
+.bf-editor[data-bf-skin="glass"] .bf-btn {
+	border-color: transparent;
+	border-radius: 999px;
+	background: var(--bf-glass-chip);
+	box-shadow: var(--bf-chip-shadow);
+}
+.bf-editor[data-bf-skin="glass"] .bf-btn:hover {
+	background: var(--bf-primary-soft);
+}
+.bf-editor[data-bf-skin="glass"] .bf-btn-danger:hover {
+	background: var(--bf-danger-soft);
+}
+.bf-editor[data-bf-skin="glass"] .bf-btn-primary {
+	background: var(--bf-primary-solid);
+	box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35), 0 6px 14px -6px var(--bf-primary-solid);
+}
+.bf-editor[data-bf-skin="glass"] .bf-btn-primary:hover {
+	background: var(--bf-primary-solid-hover);
+}
+.bf-editor[data-bf-skin="glass"] .bf-btn-danger-solid {
+	background: var(--bf-danger-solid);
+	box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35), 0 6px 14px -6px var(--bf-danger-solid);
+}
+.bf-editor[data-bf-skin="glass"] .bf-btn-danger-solid:hover {
+	background: color-mix(in srgb, var(--bf-danger-solid) 82%, #000);
+}
+.bf-editor[data-bf-skin="glass"] .bf-btn-icon {
+	background: transparent;
+	box-shadow: none;
+}
+.bf-editor[data-bf-skin="glass"] .bf-btn-icon:hover {
+	background: var(--bf-glass-chip);
+	box-shadow: var(--bf-chip-shadow);
+}
+.bf-editor[data-bf-skin="glass"] :is(.bf-btn:disabled, .bf-btn:disabled:hover) {
+	background: var(--bf-surface-3);
+	box-shadow: none;
+}
+.bf-editor[data-bf-skin="glass"] :is(.bf-input, .bf-color) {
+	border-radius: 12px;
+	box-shadow: inset 0 1px 2px rgb(15 23 42 / 0.08);
+}
+.bf-editor[data-bf-skin="glass"] .bf-block {
+	/* As the Add row layouts: a light outlined card on the glass, not a solid chip */
+	border-color: var(--bf-control);
+	border-radius: 14px;
+	background: transparent;
+	box-shadow: none;
+}
+.bf-editor[data-bf-skin="glass"] .bf-block-schema {
+	/* The layout bars straight on the card, as in the Add row layouts */
+	padding-inline: 0;
+	background: transparent;
+}
+.bf-editor[data-bf-skin="glass"] .bf-block:hover,
+.bf-editor[data-bf-skin="glass"] .bf-layout:not(:has(:checked)):hover {
+	border-color: var(--bf-primary);
+	background: var(--bf-primary-soft);
+	box-shadow: inset 0 0 0 1px var(--bf-primary);
+}
+.bf-editor[data-bf-skin="glass"] :is(.bf-layout, .bf-img-preview-img, .bf-color-sample) {
+	border-radius: 14px;
+}
+.bf-editor[data-bf-skin="glass"] :is(.bf-colorgrid-action, .bf-more-settings > summary) {
+	border-radius: 999px;
+}
+.bf-editor[data-bf-skin="glass"] .bf-colorgrid-swatch {
+	box-shadow: 0 0 0 1px var(--bf-control), inset 0 1px 0 rgb(255 255 255 / 0.5), 0 3px 8px -4px rgb(15 23 42 / 0.4);
+}
+.bf-editor[data-bf-skin="glass"] .bf-colorgrid-action:hover {
+	background: var(--bf-glass-chip);
+	box-shadow: var(--bf-chip-shadow);
+}
+
+/* Solid surfaces where see-through ones would be a problem: the user asks
+   for less transparency, the browser can't blur (unblurred content behind
+   text is hard to read), or forced colours (which keep the alpha). The
+   frame, the surfaces and the chips take the theme's own solid colours. */
+@media (prefers-reduced-transparency: reduce) {
+	.bf-editor[data-bf-skin="glass"] {
+		--bf-float-bg: var(--bf-surface);
+		--bf-dock-bg: var(--bf-surface);
+		--bf-glass-frame: var(--bf-bg);
+		--bf-glass-chip: var(--bf-surface-2);
+		--bf-glass-sheen: transparent;
+		--bf-float-filter: none;
+	}
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+	.bf-editor[data-bf-skin="glass"] {
+		--bf-float-bg: var(--bf-surface);
+		--bf-dock-bg: var(--bf-surface);
+		--bf-glass-frame: var(--bf-bg);
+		--bf-glass-chip: var(--bf-surface-2);
+		--bf-glass-sheen: transparent;
+		--bf-float-filter: none;
+	}
+}
+@media (forced-colors: active) {
+	.bf-editor[data-bf-skin="glass"] {
+		--bf-float-bg: var(--bf-surface);
+		--bf-dock-bg: var(--bf-surface);
+		--bf-glass-frame: var(--bf-bg);
+		--bf-glass-chip: var(--bf-surface-2);
+		--bf-glass-sheen: transparent;
+		--bf-float-filter: none;
+		box-shadow: none;
+	}
+	.bf-editor[data-bf-skin="glass"] :is(.bf-header, .bf-menu, .bf-pop, .bf-dialog, .bf-imagebar, .bf-embedbar, .bf-tablebar, .bf-chord-hint, .bf-tbtn, .bf-btn, .bf-block) {
+		box-shadow: none;
+	}
+	.bf-editor[data-bf-skin="glass"] .bf-tbtn[aria-pressed="true"],
+	.bf-editor[data-bf-skin="glass"] .bf-tbtn[aria-pressed="true"]:hover,
+	.bf-editor[data-bf-skin="glass"] .bf-tbtn[aria-pressed="true"][aria-expanded="true"] {
+		forced-color-adjust: none;
+		border-color: Highlight;
+		background: Highlight;
+		color: HighlightText;
+	}
+}
+
+/* ============================================================= compact */
+
+/* Denser: the colours are the theme's own. Toolbar buttons 28px, menu
+   items 28px, the split arrow 24px (WCAG 2.5.8's minimum); 13px text,
+   12px at the smallest. */
+.bf-editor[data-bf-skin="compact"] {
+	font-size: 13px;
+}
+.bf-editor[data-bf-skin="compact"] .bf-toolbar {
+	gap: 2px;
+	padding: 3px;
+}
+.bf-editor[data-bf-skin="compact"] .bf-tgroup {
+	gap: 1px;
+}
+.bf-editor[data-bf-skin="compact"] .bf-tsep {
+	margin: 3px 1px;
+}
+.bf-editor[data-bf-skin="compact"] .bf-tbtn {
+	gap: 4px;
+	min-width: 28px;
+	min-height: 28px;
+	padding: 2px 4px;
+	border-radius: 5px;
+}
+.bf-editor[data-bf-skin="compact"] .bf-tsplit > .bf-tbtn-split-more {
+	min-width: 24px;
+	padding-inline: 1px;
+}
+.bf-editor[data-bf-skin="compact"] .bf-tbtn-menu {
+	padding-inline: 6px 2px;
+}
+.bf-editor[data-bf-skin="compact"] :is(.bf-tbtn, .bf-imagebar-btn, .bf-tablebar-btn) .bf-icon {
+	width: 18px;
+	height: 18px;
+}
+.bf-editor[data-bf-skin="compact"] .bf-chevron {
+	width: 14px;
+	height: 14px;
+}
+.bf-editor[data-bf-skin="compact"] .bf-stage {
+	padding: 8px;
+}
+.bf-editor[data-bf-skin="compact"] .bf-menu {
+	min-width: 180px;
+	padding: 3px;
+}
+.bf-editor[data-bf-skin="compact"] .bf-menu-item {
+	gap: 6px;
+	min-height: 28px;
+	padding: 2px 8px 2px 4px;
+}
+.bf-editor[data-bf-skin="compact"] .bf-menu-sep {
+	margin: 3px 2px;
+}
+.bf-editor[data-bf-skin="compact"] .bf-menu-icon,
+.bf-editor[data-bf-skin="compact"] .bf-menu-icon svg {
+	width: 16px;
+	height: 16px;
+}
+.bf-editor[data-bf-skin="compact"] :is(.bf-imagebar, .bf-embedbar, .bf-tablebar) {
+	padding: 2px;
+}
+.bf-editor[data-bf-skin="compact"] .bf-pop {
+	gap: 6px;
+	padding: 8px;
+}
+.bf-editor[data-bf-skin="compact"] .bf-btn {
+	min-height: 28px;
+	padding: 3px 10px;
+}
+.bf-editor[data-bf-skin="compact"] .bf-btn-icon {
+	padding: 2px;
+}
+.bf-editor[data-bf-skin="compact"] .bf-input {
+	min-height: 30px;
+	padding: 4px 8px;
+}
+.bf-editor[data-bf-skin="compact"] select.bf-input {
+	padding-inline-end: 30px;
+}
+.bf-editor[data-bf-skin="compact"] .bf-color {
+	min-height: 30px;
+}
+.bf-editor[data-bf-skin="compact"] .bf-code {
+	font-size: 12px;
+}
+.bf-editor[data-bf-skin="compact"] :is(.bf-hint, .bf-block-desc, .bf-chord-hint) {
+	font-size: 12px;
+}
+.bf-editor[data-bf-skin="compact"] :is(.bf-dialog-title, .bf-panel-title) {
+	font-size: 15px;
+}
+.bf-editor[data-bf-skin="compact"] .bf-dialog-header {
+	padding: 8px 8px 8px 14px;
+}
+.bf-editor[data-bf-skin="compact"] .bf-dialog-body {
+	gap: 10px;
+	padding: 12px 14px;
+}
+.bf-editor[data-bf-skin="compact"] .bf-dialog-footer {
+	gap: 6px;
+	padding: 8px 14px;
+}
+.bf-editor[data-bf-skin="compact"] .bf-panel-header {
+	padding: 4px 4px 4px 12px;
+}
+.bf-editor[data-bf-skin="compact"] .bf-panel-body {
+	gap: 8px;
+	padding: 8px 12px;
+}
+.bf-editor[data-bf-skin="compact"] :is(.bf-field, .bf-block) {
+	gap: 2px;
+}
+.bf-editor[data-bf-skin="compact"] .bf-block {
+	padding: 6px;
+}
+.bf-editor[data-bf-skin="compact"] .bf-colorgrid {
+	padding: 8px;
+}
+.bf-editor[data-bf-skin="compact"] .bf-colorgrid-grid {
+	grid-template-columns: repeat(5, 28px);
+	gap: 8px 6px;
+}
+.bf-editor[data-bf-skin="compact"] .bf-colorgrid-swatch {
+	width: 28px;
+	height: 28px;
+}
+.bf-editor[data-bf-skin="compact"] .bf-colorgrid-action {
+	min-height: 28px;
+	font-size: 13px;
+}
+
+/* ============================================================ contrast */
+
+/* High contrast: black and white surfaces, no pale greys, a strong blue for
+   the accent and the focus ring (which differs from the black or white
+   borders); every text pairing is at least 7:1 (AAA). */
+.bf-editor[data-bf-skin="contrast"],
+[data-theme="light"] .bf-editor[data-bf-theme="auto"][data-bf-skin="contrast"] {
+	--bf-bg: #ffffff;
+	--bf-surface: #ffffff;
+	--bf-surface-2: #ffffff;
+	--bf-surface-3: #ffffff;
+	--bf-overlay: rgb(0 0 0 / 0.7);
+	--bf-fg: #000000;
+	--bf-fg-muted: #000000;
+	--bf-fg-subtle: #4d4d4d;
+	--bf-border: #000000;
+	--bf-border-strong: #000000;
+	--bf-control: #000000;
+	--bf-primary: #0039a6;
+	--bf-primary-solid: #0039a6;
+	--bf-primary-solid-hover: #002a7a;
+	--bf-primary-soft: #e3ecff;
+	--bf-danger: #990000;
+	--bf-danger-solid: #990000;
+	--bf-danger-soft: #ffe8e8;
+	--bf-on-solid: #ffffff;
+	--bf-focus: #0039a6;
+	--bf-shadow: none;
+}
+
+@media (prefers-color-scheme: dark) {
+	.bf-editor[data-bf-theme="auto"][data-bf-skin="contrast"] {
+		--bf-bg: #000000;
+		--bf-surface: #000000;
+		--bf-surface-2: #000000;
+		--bf-surface-3: #000000;
+		--bf-overlay: rgb(0 0 0 / 0.8);
+		--bf-fg: #ffffff;
+		--bf-fg-muted: #ffffff;
+		--bf-fg-subtle: #b3b3b3;
+		--bf-border: #ffffff;
+		--bf-border-strong: #ffffff;
+		--bf-control: #ffffff;
+		--bf-primary: #8ab4ff;
+		--bf-primary-solid: #8ab4ff;
+		--bf-primary-solid-hover: #b3ceff;
+		--bf-primary-soft: #0a1f44;
+		--bf-danger: #ff8f8f;
+		--bf-danger-solid: #ff8f8f;
+		--bf-danger-soft: #3d0000;
+		--bf-on-solid: #000000;
+		--bf-focus: #8ab4ff;
+		--bf-shadow: none;
+	}
+}
+
+[data-theme="dark"] .bf-editor[data-bf-theme="auto"][data-bf-skin="contrast"],
+.bf-editor[data-bf-theme="dark"][data-bf-skin="contrast"] {
+	--bf-bg: #000000;
+	--bf-surface: #000000;
+	--bf-surface-2: #000000;
+	--bf-surface-3: #000000;
+	--bf-overlay: rgb(0 0 0 / 0.8);
+	--bf-fg: #ffffff;
+	--bf-fg-muted: #ffffff;
+	--bf-fg-subtle: #b3b3b3;
+	--bf-border: #ffffff;
+	--bf-border-strong: #ffffff;
+	--bf-control: #ffffff;
+	--bf-primary: #8ab4ff;
+	--bf-primary-solid: #8ab4ff;
+	--bf-primary-solid-hover: #b3ceff;
+	--bf-primary-soft: #0a1f44;
+	--bf-danger: #ff8f8f;
+	--bf-danger-solid: #ff8f8f;
+	--bf-danger-soft: #3d0000;
+	--bf-on-solid: #000000;
+	--bf-focus: #8ab4ff;
+	--bf-shadow: none;
+}
+
+/* 2px borders on every edge and divider */
+.bf-editor[data-bf-skin="contrast"],
+.bf-editor[data-bf-skin="contrast"] :is(.bf-menu, .bf-pop, .bf-dialog, .bf-imagebar, .bf-embedbar, .bf-tablebar, .bf-chord-hint, .bf-canvas, .bf-btn, .bf-input, .bf-color, .bf-block, .bf-layout, .bf-swatch, .bf-img-preview-img, .bf-color-sample, .bf-chord-hint kbd, .bf-keys kbd) {
+	border-width: 2px;
+}
+.bf-editor[data-bf-skin="contrast"] .bf-header {
+	border-bottom-width: 2px;
+}
+.bf-editor[data-bf-skin="contrast"] .bf-panel {
+	border-inline-start-width: 2px;
+}
+.bf-editor[data-bf-skin="contrast"] :is(.bf-panel-header, .bf-dialog-header) {
+	border-bottom-width: 2px;
+}
+.bf-editor[data-bf-skin="contrast"] :is(.bf-dialog-footer, .bf-colorgrid-recent, .bf-colorgrid-actions) {
+	border-top-width: 2px;
+}
+.bf-editor[data-bf-skin="contrast"] .bf-tsep {
+	width: 2px;
+}
+.bf-editor[data-bf-skin="contrast"] .bf-menu-sep {
+	height: 2px;
+}
+/* Toolbar buttons: a 2px edge when pressed, open or pointed at (the
+   surfaces are all one colour, so a tint can't show it) */
+.bf-editor[data-bf-skin="contrast"] .bf-tbtn {
+	border-width: 2px;
+}
+.bf-editor[data-bf-skin="contrast"] :is(.bf-tbtn:hover, .bf-tbtn[aria-expanded="true"], .bf-colorgrid-action:hover, .bf-more-settings > summary:hover) {
+	border-color: var(--bf-fg);
+	box-shadow: inset 0 0 0 1px var(--bf-fg);
+}
+.bf-editor[data-bf-skin="contrast"] .bf-colorgrid-action {
+	border: 2px solid transparent;
+}
+.bf-editor[data-bf-skin="contrast"] .bf-tbtn[aria-pressed="true"] {
+	border-color: var(--bf-primary);
+	box-shadow: inset 0 0 0 1px var(--bf-primary);
+}
+.bf-editor[data-bf-skin="contrast"] .bf-tbtn[aria-disabled="true"] {
+	opacity: 1;
+	border-color: transparent;
+	box-shadow: none;
+}
+.bf-editor[data-bf-skin="contrast"] .bf-btn:hover:not(:disabled) {
+	box-shadow: inset 0 0 0 1px currentColor;
+}
+.bf-editor[data-bf-skin="contrast"] .bf-menu-item:hover {
+	box-shadow: inset 0 0 0 2px var(--bf-fg);
+}
+.bf-editor[data-bf-skin="contrast"] .bf-block:hover,
+.bf-editor[data-bf-skin="contrast"] .bf-layout:hover,
+.bf-editor[data-bf-skin="contrast"] .bf-layout:has(:checked) {
+	box-shadow: inset 0 0 0 2px var(--bf-primary);
+}
+.bf-editor[data-bf-skin="contrast"] .bf-colorgrid-swatch {
+	box-shadow: 0 0 0 2px var(--bf-control);
+}
+/* 3px focus rings, 2px clear of the control; a menu has room for them */
+.bf-editor[data-bf-skin="contrast"] :focus-visible,
+.bf-editor[data-bf-skin="contrast"] .bf-menu-item:focus-visible,
+.bf-editor[data-bf-skin="contrast"] .bf-colorgrid-swatch:focus-visible,
+.bf-editor[data-bf-skin="contrast"] .bf-more-settings > summary:focus-visible {
+	outline: 3px solid var(--bf-focus);
+	outline-offset: 2px;
+}
+.bf-editor[data-bf-skin="contrast"] .bf-menu {
+	padding: 6px;
+	gap: 2px;
+}
+.bf-editor[data-bf-skin="contrast"] .bf-blockpop-grid {
+	margin: -7px;
+	padding: 7px;
+}
+/* Links in the chrome are underlined, never told apart by colour alone */
+.bf-editor[data-bf-skin="contrast"] a {
+	color: var(--bf-primary);
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+.bf-editor[data-bf-skin="contrast"] .bf-tip {
+	border: 2px solid var(--bf-surface);
+	outline: 1px solid var(--bf-fg);
+}
+@media (forced-colors: active) {
+	.bf-editor[data-bf-skin="contrast"] :focus-visible,
+	.bf-editor[data-bf-skin="contrast"] .bf-menu-item:focus-visible {
+		outline-color: Highlight;
+	}
+}

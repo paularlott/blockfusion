@@ -15,8 +15,8 @@ test('full screen fills the window over the sticky header, and goes back', async
 	// The editor's toolbar is on top, not the page's sticky header
 	const top = await page.evaluate(() => document.elementFromPoint(20, 10)?.closest('.bf-editor') !== null);
 	expect(top).toBe(true);
-	await expect(page.locator('header')).toHaveAttribute('inert', '');
+	await expect(page.locator('header:not(.bf-panel-header)')).toHaveAttribute('inert', '');
 	await btn.click();
 	await expect(page.locator('.bf-editor')).not.toHaveClass(/bf-fullscreen/);
-	await expect(page.locator('header')).not.toHaveAttribute('inert', '');
+	await expect(page.locator('header:not(.bf-panel-header)')).not.toHaveAttribute('inert', '');
 });

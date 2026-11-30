@@ -31,7 +31,11 @@ export const foundation5 = createGridConverter({
 		}),
 		base12Implicit: true,
 	},
+	// flex-video is 4:3 (room for controls above); widescreen is 16:9
+	embed: { wrapper: ['flex-video'], ratios: { '16x9': ['widescreen'], '4x3': [] }, style: { '1x1': 'padding-bottom: 100%', '9x16': 'padding-bottom: 177.78%' } },
 	utilities: {
+		// Bare tables are styled by the base CSS
+		table: [],
 		imageAlign: {
 			left: ['left'],
 			right: ['right'],
@@ -40,6 +44,12 @@ export const foundation5 = createGridConverter({
 			style: { ...IMAGE_FLOAT_MARGIN },
 		},
 		buttons: foundationButtons,
+		// Foundation 5 has no hollow button
+		linkStyles: [
+			{ name: 'Primary button', value: 'button' },
+			{ name: 'Secondary button', value: 'button secondary' },
+			{ name: 'Success button', value: 'button success' },
+		],
 		visibility: {
 			kind: 'classes',
 			hidden: {

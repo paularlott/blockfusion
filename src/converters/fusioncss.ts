@@ -20,7 +20,11 @@ export const fusioncss = createGridConverter({
 		parseSpan: spanParser(/^span-([tsmlx])(\d+)$/, { t: 'base', s: 'sm', m: 'md', l: 'lg', x: 'xl' }),
 		base12Implicit: true,
 	},
+	// fusionCSS's responsive embed (16:9 unless told); other shapes as an inline padding
+	embed: { wrapper: ['embed-responsive'], ratios: { '16x9': ['responsive-16by9'], '4x3': ['responsive-4by3'] }, style: { '1x1': 'padding-bottom: 100%', '9x16': 'padding-bottom: 177.78%' } },
 	utilities: {
+		// Bare tables are styled by the base CSS
+		table: [],
 		imageAlign: {
 			left: ['pull-left'],
 			right: ['pull-right'],
@@ -29,6 +33,16 @@ export const fusioncss = createGridConverter({
 			style: { left: IMAGE_FLOAT_MARGIN.left, right: IMAGE_FLOAT_MARGIN.right, center: 'display: block' },
 		},
 		// Buttons already use the neutral names (button primary / accent).
+		tableStyles: [
+			{ name: 'Striped rows', value: 'striped' },
+			{ name: 'Lines between rows', value: 'bordered' },
+			{ name: 'Highlight the row under the pointer', value: 'rowhover' },
+		],
+		linkStyles: [
+			{ name: 'Button', value: 'button' },
+			{ name: 'Primary button', value: 'button primary' },
+			{ name: 'Accent button', value: 'button accent' },
+		],
 		visibility: {
 			kind: 'classes',
 			hidden: { xs: 'hidden-t', sm: 'hidden-s', md: 'hidden-m', lg: 'hidden-l', xl: 'hidden-x' },

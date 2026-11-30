@@ -6,6 +6,7 @@
 import { cleanAttrs, columnsOf, scaleSpan, uid } from '../model/doc';
 import { BREAKPOINTS, DEFAULT_COLUMNS, type Breakpoint, type Col, type Doc, type Row, type Span } from '../model/types';
 import { makeClassMapper, type UtilityConfig } from './classmap';
+import { mapEmbedHtml, type EmbedConfig } from './embed';
 import {
 	attrString,
 	mapFragmentClasses,
@@ -56,6 +57,8 @@ export interface GridConfig {
 		base12Implicit: boolean;
 	};
 	utilities?: UtilityConfig;
+	/** The framework's responsive embed wrapper (see embed.ts). Default: the neutral bf-embed classes. */
+	embed?: EmbedConfig;
 }
 
 const RAW_PLACEHOLDER = /^bf:raw:(\d+)$/;
@@ -113,8 +116,11 @@ export function createGridConverter(config: GridConfig | ((columns: number) => G
 	const colAccept = [...colTokens, ...(cfg.col.altTokens ?? [])];
 	const defaults = cfg.row.defaults ?? [];
 
-	const mapHtml = (html: string, dir: 'out' | 'in') =>
-		mapFragmentClasses(html, dir === 'out' ? mapper.toFramework : mapper.toNeutral);
+	// Embeds first on the way in and last on the way out, so the utility mapping only sees neutral wrappers
+	const mapHtml = (html: string, dir: 'out' | 'in') => {
+		const mapped = mapFragmentClasses(dir === 'in' ? mapEmbedHtml(html, cfg.embed, 'in') : html, dir === 'out' ? mapper.toFramework : mapper.toNeutral);
+		return dir === 'out' ? mapEmbedHtml(mapped, cfg.embed, 'out') : mapped;
+	};
 
 	function spanClasses(span: Span): string[] {
 		const out: string[] = [];
@@ -305,6 +311,8 @@ export function createGridConverter(config: GridConfig | ((columns: number) => G
 		withColumns: (n: number) => createGridConverter(config, n),
 		stylesheet: cfg.stylesheet,
 		siteTheme: cfg.siteTheme,
+		linkStyles: cfg.utilities?.linkStyles,
+		tableStyles: cfg.utilities?.tableStyles,
 		imageAlignStyle: cfg.utilities?.imageAlign ? (cfg.utilities.imageAlign.style ?? {}) : undefined,
 		detect,
 		parse,

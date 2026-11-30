@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>BlockFusion draft tests</title>
+	<link rel="stylesheet" href="../dist/blockfusion.css">
+</head>
+<body>
+	<main>
+		<h1>Draft test page</h1>
+		<!-- As a host must: autocomplete="off" on the form, in the markup, so the browser
+		     doesn't put unsaved text back into the textarea on reload or Back -->
+		<form id="form" autocomplete="off"><label for="content">Content</label><textarea id="content" name="content"><div class="row"><div class="col-md-12"><p>Loaded text</p></div></div></textarea></form>
+	</main>
+	<script src="../dist/blockfusion.js"></script>
+	<script>
+		window.draftEvents = [];
+		const getKey = async () => {
+			const r = await fetch('draft-key', { method: 'POST', cache: 'no-store', credentials: 'same-origin' });
+			return r.ok ? new Uint8Array(await r.arrayBuffer()) : null;
+		};
+		window.ed = BlockFusion.create(document.getElementById('content'), {
+			converter: 'bootstrap5',
+			stylesheets: ['../demo/vendor/bootstrap5.min.css'],
+			defaultBlocks: false,
+			drafts: { id: 'e2e-doc-reload', getKey, debounce: 200 },
+		});
+		for (const n of ['draftsave', 'draftrestore', 'draftdiscard', 'drafterror']) window.ed.on(n, () => window.draftEvents.push(n));
+	</script>
+</body>
+</html>

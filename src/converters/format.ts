@@ -1,6 +1,7 @@
 /**
  * Readable HTML: each block element on its own line, nested blocks indented,
- * and the reverse for loading it again.
+ * and the reverse for loading it again. A table row is one line, its cells
+ * side by side.
  *
  * Only whitespace between block elements is touched, and only in a container
  * that holds nothing but blocks (and comments). Whitespace there never
@@ -85,11 +86,14 @@ function outer(n: Node): string {
 	return (n as Element).outerHTML;
 }
 
+/** Written on one line however its children are laid out: a table row, its cells side by side. */
+const ONE_LINE = new Set(['tr']);
+
 function lines(el: Element, depth: number, indent: string): string {
 	const pad = indent.repeat(depth);
 	return Array.from(el.childNodes)
 		.map((n) => {
-			if (n.nodeType === 1 && blockContainer(n as Element)) {
+			if (n.nodeType === 1 && !ONE_LINE.has((n as Element).localName) && blockContainer(n as Element)) {
 				const child = n as Element;
 				const shell = child.cloneNode(false) as Element;
 				const html = shell.outerHTML;

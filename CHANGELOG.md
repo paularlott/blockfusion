@@ -5,3 +5,68 @@ All notable changes to BlockFusion are recorded here. The format follows
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+### Added
+
+- Table and cell styling. The table bar has **Table properties…** (the framework's table styles as
+  on/off choices, such as Bootstrap's `table-striped` and `table-hover`, supplied by the converters'
+  new `tableStyles` utility and replaced by the `tableStyles` option; borders: none, all cells,
+  outside only or horizontal lines, with a palette colour and a width of 1 to 4px; background
+  colour, width, cell padding, and text and vertical alignment) and **Cell properties…**
+  (background and text colour, alignment and borders, for the cell, the cells a selection reaches
+  into, or their whole rows or columns). Both show the text contrast with an AA pass or fail, the
+  palette is a keyboard radio group, and each apply is one undo step and announced. Styling is saved
+  as tidy inline styles (on the cells, where frameworks let it show) and read back when the dialogs
+  open again. New rows and columns copy their neighbour's style, styled cells copied within the
+  editor keep their styling when pasted, and Check page measures text on coloured cells, including
+  Bootstrap 5's striped and hover tints.
+- Find and replace: a bar under the toolbar (Mod+F, or the `find` toolbar button) that searches the text of the whole page, with match case, whole words, a count ("3 of 12"), next and previous (Enter, Shift+Enter) and Replace or Replace all (one undo step). Code rows and columns are not searched. Matches are marked with the CSS Custom Highlight API, so the content is never changed to show them.
+- Tables. Insert › Table… adds one at the caret (columns, rows, header row, header column,
+  caption). While the caret is in a table, a table bar (Alt+F10: Row, Column, Headers and Properties
+  menus, and Delete table, which asks first) inserts and deletes rows and
+  columns, turns the header row, header column and caption on and off, and deletes the table, each
+  one undo step and announced. Tab and Shift+Tab move between cells, and Tab in the last cell adds
+  a row. Saved tables are plain `thead`/`tbody`, `th scope` and `caption`, one row per line, with
+  the framework's table class (Bootstrap's `table`) from the converters' new `table` utility.
+  Tables with merged cells are kept, but rows and columns aren't added or removed in them.
+- Videos and embeds: Insert › Video or embed… adds a YouTube (through youtube-nocookie.com) or
+  Vimeo player from a share link, with start times, playlists and unlisted Vimeo videos, a
+  required title and a 16:9, 4:3, 1:1 or 9:16 shape. Only allowed sites are accepted; the
+  `embeds` option adds more (a map, a podcast player) or turns them off. A video link pasted
+  alone on an empty line becomes the video, and undo gives the link back. Each framework gets
+  its own responsive wrapper (`ratio`, `embed-responsive`, `responsive-embed`, `flex-video`,
+  `aspect-video`, `bf-embed` in the grid stylesheet), and existing embeds in any of them load
+  back. In the canvas an embed is one unit with an inert player, selected with a click or the
+  keyboard, removed with Backspace or Delete, and edited from a bar like the image bar.
+- Insert > **Special character…**: a searchable, keyboard-navigable grid of common characters (punctuation and quotes, symbols, currency, accented letters), recently used first. The `specialChars` option adds your own.
+- Insert > **Divider**: a plain `<hr>` that splits the paragraph at the caret. Click it to select it; Delete, or Backspace from the paragraph after it, removes it.
+- A **Style** choice in the link dialog: a plain link or one of the framework's button styles (Bootstrap 3, 5 and 6, Foundation 5 and 6, fusionCSS). Changing it swaps only those classes. A converter supplies its list with `linkStyles` in `utilities`, and the `linkStyles` option replaces it (`[]` hides the choice).
+- Check page (Help menu, or Mod+; then C), in a side panel, replaces the Contrast checker. Besides text contrast it finds images with no alt text or a file name for it, empty, skipped and too-high headings, links with no text, vague text ("click here"), the same text for different addresses or a `javascript:` address, tables without header cells, frames without a title, and, as suggestions, typed bullets, paragraphs over 150 words and long runs of capitals. Issues are grouped with a plain explanation each, Go to, and quick fixes (describe an image, edit a link, change a heading's level, make a table's first row headers).
+- `editor.checkPage()` returns those issues as data with stable rule ids, and `BlockFusion.checkHtml(html)` runs the rules on HTML without an editor.
+- The `headingStart` option (default 2): the heading level the content starts at.
+- A status bar under the page with the word count and reading time, and the number of words selected. It is not a live region; the Word count command (Mod+; then W) announces the figures. Turn it off with the `statusbar` option. `editor.wordCount()` returns `{ words, characters, readingMinutes }`.
+- An Outline button (Mod+; then O) that opens a panel of the page's headings, indented by level and with skipped levels marked; choosing one moves the caret to it.
+- Skins for the editor's own chrome, independent of the light/dark theme: `default`, `glass` (frosted glass with a specular rim, sheen and soft shadows, round chip buttons with a solid accent chip when pressed, and frosted handles and "+" buttons on the page; menus, popovers, dialogs and contextual bars 65% opaque, the toolbar, panels and status bar 80%; solid for reduced transparency, without blur support and in forced colours), `compact` (denser, targets still at least 24×24px) and `contrast` (high contrast, also on the canvas handles and outlines). Chosen with the `skin` option or `editor.setSkin()`, which emits `skinchange`. Every skin is checked for AA in light and dark. A showcase is in `demo/skins.html`.
+- Draft recovery (the `drafts` option): unsaved changes are kept as a draft and offered back the next time the document opens, as one undo step. Drafts are AES-256-GCM ciphertext in IndexedDB with a key the host's server supplies (`getKey`) and the editor keeps only in memory, or go to the host's own `store`; with neither, drafts are off. `editor.drafts.clear()` and `flush()`, `BlockFusion.drafts.clear(id)` and `purge()`, and the `draftsave`, `draftrestore`, `draftdiscard` and `drafterror` events. See docs/drafts.md for what the host must provide.
+- When a draft can't be saved (an expired session, the server down), the editor says so once, in the host's words if its `store.save` rejects with a `userMessage`, and clears the message once drafts are saved again.
+- `editor.addInsertItem()` for plugins' own items in the toolbar's Insert menu.
+- `editor.addContextBar(enter)` for plugins' own contextual bars reached with Alt+F10.
+
+### Changed
+
+- Glass: the Add a block cards are light outlined cards, like the Add row layouts, instead of solid chips.
+- The Insert menu lists Row… before Block…, as the "+" menus on rows do.
+- The Add row layouts get the same hover as the block cards, and the Add a block popup the same close button as the dialogs and panels.
+- The row menu no longer has Add column: the column menu's Add column before and Add column after do it, in the place you choose.
+- The `check` command opens the Check page panel instead of a dialog. `checkContent(editor)` is now another name for `editor.checkPage()`: its issues carry `rule`, `level` and `target`, and `message` no longer ends with the row and column (see `where`).
+- Pasted tables get a `thead` when their first row is all header cells, a `scope` on header
+  cells, and the framework's table class; empty column groups go.
+- Empty table cells are saved as `<td></td>`, without the line break the browser keeps in them.
+
+- With `codeBlocks: false`, the HTML source view and a column's Edit HTML also refuse a new iframe from a site that isn't allowed for embeds.
+
+### Fixed
+
+- A host page's own `fieldset` or `legend` styles (such as `display: flex`) no longer break the editor's dialogs; the Add row layouts lost their grid on the skins demo.
+- In the table and cell properties dialogs, a wrapped line of choices (Borders: Horizontal lines only) sat too close to the line above for the 24px target spacing (WCAG 2.5.8); lines of choices are now 8px apart.
+- A host page's styles for `header` and `footer` elements (such as a dark, sticky site header) no longer restyle the dialog and side panel headers, which could hide the dialog title.

@@ -1,4 +1,5 @@
 /** Add, edit or remove a link. */
+import { matchLinkStyle } from '../../commands/linkstyle';
 import { applyLink, linkAtSelection, removeLink } from '../../commands/text';
 import type { Editor } from '../../editor';
 import type { DialogButton } from '../dialog';
@@ -49,6 +50,17 @@ export async function linkDialog(editor: Editor): Promise<void> {
 	if (existing || !selected) body.push(field('Link text', text));
 	body.push(field('Title (optional)', title), newTab.wrap);
 
+	// How it looks: a plain link, or a button style the framework (or the host) offers
+	const styles = editor.linkStyles();
+	const style = h('select', { className: 'bf-input' });
+	if (styles.length) {
+		style.append(h('option', { value: '' }, 'Link (plain)'));
+		styles.forEach((s, i) => style.append(h('option', { value: String(i) }, s.name)));
+		const now = existing ? matchLinkStyle(existing.classList, styles) : null;
+		style.value = now ? String(styles.indexOf(now)) : '';
+		body.push(field('Style', style));
+	}
+
 	const hrefCheck = validator(
 		href,
 		() => {
@@ -72,7 +84,7 @@ export async function linkDialog(editor: Editor): Promise<void> {
 		onSubmit: () => {
 			if (!validateAll([hrefCheck])) return false;
 			const url = href.value.trim();
-			applyLink(editor, { href: url, text: text.value.trim() || undefined, newTab: newTab.input.checked, title: title.value.trim() || undefined }, existing);
+			applyLink(editor, { href: url, text: text.value.trim() || undefined, newTab: newTab.input.checked, title: title.value.trim() || undefined, style: styles.length ? { styles, value: style.value === '' ? null : styles[Number(style.value)] } : undefined }, existing);
 			editor.announce(existing ? 'Link updated' : 'Link added');
 		},
 	});

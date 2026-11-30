@@ -85,7 +85,7 @@ Without a provider the editor asks for a URL and alt text in an accessible dialo
 interface Plugin { id: string; install(editor: Editor): void | (() => void) }
 ```
 
-Plugins can add toolbar items, commands, panels, row and column menu items, block sources, image dialog fields and paste filters. The built-in features (formatting, blocks, structure, source, the Contrast checker, dictation, read aloud, …) are plugins, and so is the assistant. Converters are registered with `registerConverter`; the media provider is an option (`media`, `setMediaProvider`); a code editor for raw HTML (e.g. Ace) is the `codeEditor` option. A host shows the editor's messages with its own notifications through the `notify` option.
+Plugins can add toolbar items, commands, panels, row and column menu items, block sources, image dialog fields and paste filters. The built-in features (formatting, blocks, structure, source, Check page, dictation, read aloud, …) are plugins, and so is the assistant. Converters are registered with `registerConverter`; the media provider is an option (`media`, `setMediaProvider`); a code editor for raw HTML (e.g. Ace) is the `codeEditor` option. A host shows the editor's messages with its own notifications through the `notify` option.
 
 ## Undo and redo
 
@@ -98,7 +98,7 @@ Plugins can add toolbar items, commands, panels, row and column menu items, bloc
 - **Keyboard and screen readers.** Each row and column has a focusable handle with a menu, so moving, resizing, duplicating, deleting and changing settings never needs the mouse. Results are announced. Dragging rows, columns and column boundaries (`src/ui/drag.ts`, pointer events in the canvas) is a mouse and touch extra over the same commands.
 - **Dialogs.** Link, image, block picker and raw HTML use labelled dialogs that trap focus and return it to where it came from.
 - **Theme and contrast.** Light and dark follow `prefers-color-scheme`, and the host can force either with `data-theme`. Colour tokens meet AA contrast. The editor respects reduced motion and works in forced-colours mode.
-- **Contrast checker.** A built-in checker measures text contrast on the rendered canvas (over a gradient, against its worst colour stop), in both of the site's colour modes when it has two, and also warns about images without alt text, skipped headings and empty links. It's a quick check, not an audit.
+- **Check page.** A side panel lists problems in the content: text contrast measured on the rendered canvas (over a gradient, against its worst colour stop), in both of the site's colour modes when it has two, plus rules over the content DOM (`src/a11y/page-check.ts`) for alt text, headings, links, tables, embeds, typed lists, long paragraphs and capitals. Each has Go to and, where obvious, a quick fix; `editor.checkPage()` returns the same issues as data. It's a quick check, not an audit.
 
 ## API sketch
 

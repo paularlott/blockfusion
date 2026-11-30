@@ -7,8 +7,11 @@ test('bundle stays within its size budget', async ({}, info) => {
 	test.skip(info.project.name !== 'chrome', 'Once is enough');
 	const gz = (f: string) => gzipSync(readFileSync(f)).length;
 	// Compressed size, as a server sends it. Raise these deliberately.
-	expect(gz('dist/blockfusion.js')).toBeLessThan(80 * 1024);
-	expect(gz('dist/blockfusion.css')).toBeLessThan(8 * 1024);
+	// 112: find and replace, tables, embeds, page checker, outline and status bar, special
+	// characters and link styles, skins and drafts (75KB before them); 120: table and cell styling.
+	// CSS 9: the glass skin's chips, rims and sheen (8.2KB with them)
+	expect(gz('dist/blockfusion.js')).toBeLessThan(120 * 1024);
+	expect(gz('dist/blockfusion.css')).toBeLessThan(9 * 1024);
 	expect(gz('dist/blockfusion-assistant.js')).toBeLessThan(24 * 1024);
 });
 

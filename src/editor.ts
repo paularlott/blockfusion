@@ -10,6 +10,7 @@ import type { Converter } from './converters/types';
 import { History } from './history/history';
 import { clone, codeIn, columnsOf, createRow, emptyDoc, findCol, findRow, insertRows, reId, scaleDoc, scaleRows } from './model/doc';
 import { DEFAULT_COLUMNS, type Block, type Breakpoint, type Doc, type Row } from './model/types';
+import { docWordCount, type WordCount } from './model/stats';
 import { SCRIPTY } from './converters/html';
 import { blockLineBreaks, cleanPasteResult, textToHtml, textToTable, type PasteFilter } from './paste/clean';
 import type {
@@ -17,6 +18,7 @@ import type {
 	CodeEditorFactory,
 	ColorMode,
 	Command,
+	EditorDrafts,
 	EditorOptions,
 	HandleAction,
 	InsertItem,
@@ -26,19 +28,24 @@ import type {
 	Panel,
 	Plugin,
 	SiteTheme,
+	Skin,
 	ToolbarItem,
 } from './types';
+import { dividerClick, dividerKey, dividerSelectionChanged } from './commands/divider';
 import { fluidImage, insertImage, normaliseContent, semanticInline, trailingBreaks } from './commands/text';
-import { Canvas, PENDING_COL, isEmptyContent, textOffsetOf } from './ui/canvas';
+import { Canvas, PENDING_COL, isEmptyContent, stripUiAttrs, textOffsetOf } from './ui/canvas';
 import { CanvasDrag } from './ui/drag';
 import { deepActiveElement } from './ui/dialog';
 import { h, isMac } from './ui/dom';
 import { icon } from './ui/icons';
 import { ImageBar } from './ui/imagebar';
+import { markNewTables, styleNewTables } from './commands/table';
 import { Announcer } from './ui/live';
 import { closeMenus, openMenu } from './ui/menu';
 import { Toolbar, describeShortcut } from './ui/toolbar';
 import { builtinPlugins } from './plugins/index';
+import { checkPage, type CheckOptions } from './plugins/checker';
+import type { Issue } from './a11y/page-check';
 import { textareaCodeEditor } from './ui/code-editor';
 import { editorAI, queuedProvider, type EditorAI } from './ai';
 import type { InsertAt } from './commands/structure';
@@ -107,6 +114,7 @@ interface ResolvedOptions extends EditorOptions {
 	fontSizes: NamedValue[];
 	colors: NamedValue[];
 	theme: 'auto' | 'light' | 'dark';
+	skin: Skin;
 	breakpoint: Exclude<Breakpoint, 'base'>;
 	height: string;
 	minHeight: string;
@@ -168,11 +176,15 @@ export class Editor {
 	selectedImage: HTMLImageElement | null = null;
 	/** Tools for the selected image: the floating image bar and resize handles. */
 	readonly imageBar: ImageBar;
+	/** Other contextual bars (the table bar) that Alt+F10 moves into. */
+	private contextBars: Array<() => boolean> = [];
 	isReady = false;
 	/** How the site switches light/dark, or null when the preview isn't available. */
 	siteTheme: SiteTheme | null = null;
 	/** The colour mode the canvas shows the site in. */
 	colorMode: ColorMode = 'light';
+	/** Draft recovery (the drafts option): clear() after a confirmed save. A no-op when drafts are off. */
+	drafts: EditorDrafts = Object.freeze({ clear: () => Promise.resolve(), flush: () => Promise.resolve() });
 
 	private target: HTMLElement;
 	private textarea: HTMLTextAreaElement | null = null;
@@ -198,6 +210,7 @@ export class Editor {
 			fontSizes: opts.fontSizes ?? DEFAULT_SIZES,
 			colors: opts.colors ?? DEFAULT_COLORS,
 			theme: opts.theme ?? 'auto',
+			skin: skinName(opts.skin),
 			breakpoint: opts.breakpoint ?? 'md',
 			height: opts.height ?? 'auto',
 			minHeight: opts.minHeight ?? '320px',
@@ -206,6 +219,7 @@ export class Editor {
 			fluidImages: opts.fluidImages !== false,
 			codeBlocks: opts.codeBlocks !== false,
 			htmlSource: opts.htmlSource !== false,
+			statusbar: opts.statusbar !== false,
 		};
 		this.converter = this.resolveConverter(this.options.converter);
 		this.media = opts.media ?? null;
@@ -228,6 +242,7 @@ export class Editor {
 			role: 'region',
 			'aria-label': this.options.label,
 			'data-bf-theme': this.options.theme,
+			'data-bf-skin': this.options.skin,
 		});
 		const header = h('div', { className: 'bf-header' });
 		const main = h('div', { className: 'bf-main' });
@@ -311,6 +326,7 @@ export class Editor {
 			dir: opts.dir ?? 'ltr',
 			title: `${this.options.label} content`,
 		});
+		this.canvas.setSkin(this.options.skin);
 		if (this.options.height === 'auto') this.canvas.iframe.style.minHeight = this.options.minHeight;
 		else this.canvas.iframe.style.height = this.options.height;
 
@@ -357,6 +373,11 @@ export class Editor {
 	setHTML(html: string, opts: { label?: string } = {}): void {
 		const next = html.trim() ? loadHTML(html, this.converter) : emptyDoc();
 		this.replaceDoc(this.fitDoc(next), opts.label ?? 'Replace content');
+	}
+
+	/** Words, characters and reading time (200 words a minute) of the text in rich columns. */
+	wordCount(): WordCount {
+		return docWordCount(this.doc);
 	}
 
 	getDoc(): Doc {
@@ -462,6 +483,19 @@ export class Editor {
 	setTheme(theme: 'auto' | 'light' | 'dark'): void {
 		this.options.theme = theme;
 		this.root.setAttribute('data-bf-theme', theme);
+	}
+
+	/**
+	 * Change the skin (the look of the toolbar, menus and dialogs) without
+	 * recreating the editor. Works with either theme.
+	 */
+	setSkin(skin: Skin): void {
+		const name = skinName(skin);
+		if (name === this.options.skin) return;
+		this.options.skin = name;
+		this.root.setAttribute('data-bf-skin', name);
+		this.canvas.setSkin(name);
+		this.emit('skinchange', { skin: name });
 	}
 
 	setMediaProvider(media: MediaProvider | null): void {
@@ -651,9 +685,29 @@ export class Editor {
 		if (this.isReady) this.toolbar.build(this.options.toolbar);
 	}
 
+	/**
+	 * Add a contextual bar that Alt+F10 moves into from the canvas: `enter`
+	 * focuses it and returns true, or returns false (not showing, or focus is
+	 * already there) to let the main toolbar take the key. Returns a remover.
+	 */
+	addContextBar(enter: () => boolean): () => void {
+		this.contextBars.push(enter);
+		return () => (this.contextBars = this.contextBars.filter((b) => b !== enter));
+	}
+
 	/** Add an item to the toolbar's Insert menu (replacing one with the same id). */
 	addInsertItem(item: InsertItem): void {
 		this.insertItems = [...this.insertItems.filter((i) => i.id !== item.id), item].sort((a, b) => (a.order ?? 100) - (b.order ?? 100));
+	}
+
+	/** The styles the link dialog offers: the `linkStyles` option, else the framework's own. */
+	linkStyles(): NamedValue[] {
+		return this.options.linkStyles ?? this.converter.linkStyles ?? [];
+	}
+
+	/** The table styles Table properties offers: the `tableStyles` option, else the framework's own. */
+	tableStyles(): NamedValue[] {
+		return this.options.tableStyles ?? this.converter.tableStyles ?? [];
 	}
 
 	addHandleAction(action: HandleAction): void {
@@ -692,7 +746,7 @@ export class Editor {
 		const el = h(
 			'section',
 			{ className: 'bf-panel-section', 'aria-labelledby': titleId, hidden: true, 'data-panel': panel.id },
-			h('header', { className: 'bf-panel-header' }, h('h2', { id: titleId, className: 'bf-panel-title' }, panel.title), closeBtn),
+			h('div', { className: 'bf-panel-header' }, h('h2', { id: titleId, className: 'bf-panel-title' }, panel.title), closeBtn),
 			h('div', { className: 'bf-panel-body' }),
 		);
 		el.addEventListener('keydown', (e) => {
@@ -817,6 +871,14 @@ export class Editor {
 		return true;
 	}
 
+	/**
+	 * Check page's findings as data: problems and suggestions in the content,
+	 * with contrast in the colour mode shown (see docs/accessibility.md).
+	 */
+	checkPage(opts?: CheckOptions): Issue[] {
+		return checkPage(this, opts);
+	}
+
 	/** Read a column's content from the canvas into the model (neutral classes). */
 	readCol(colId: string): string | null {
 		const el = this.canvas.content(colId);
@@ -824,6 +886,7 @@ export class Editor {
 		const copy = el.cloneNode(true) as HTMLElement;
 		// Dictation's interim words are not content
 		for (const m of Array.from(copy.querySelectorAll('.bf-dictation'))) m.remove();
+		stripUiAttrs(copy);
 		for (const img of Array.from(copy.querySelectorAll('.bf-selected'))) {
 			img.classList.remove('bf-selected');
 			if (!img.getAttribute('class')) img.removeAttribute('class');
@@ -1012,6 +1075,7 @@ export class Editor {
 			return;
 		}
 		if (this.handleShortcut(e)) return;
+		if (dividerKey(this, e)) return;
 		const target = e.target as HTMLElement;
 		if (e.key === 'Escape' && target.hasAttribute?.('data-bf-content')) {
 			// Escape leaves the text for the column's handle (keyboard structure editing).
@@ -1102,7 +1166,7 @@ export class Editor {
 		if (mod && !e.altKey && e.code === 'KeyZ') hit = e.shiftKey ? () => this.redo() : () => this.undo();
 		else if (!isMac && e.ctrlKey && !e.shiftKey && !e.altKey && e.code === 'KeyY') hit = () => this.redo();
 		// Into the image bar when an image is selected, then on to the toolbar
-		else if (e.altKey && e.key === 'F10') hit = () => this.imageBar.enter() || this.toolbar.focus();
+		else if (e.altKey && e.key === 'F10') hit = () => this.imageBar.enter() || this.contextBars.some((enter) => enter()) || this.toolbar.focus();
 		else if (!chrome) {
 			for (const cmd of this.commands.values()) {
 				if (cmd.shortcut && matchShortcut(cmd.shortcut, e)) {
@@ -1134,6 +1198,7 @@ export class Editor {
 			this.onCanvasFocus(this.canvas.content(colId)!);
 		}
 		this.imageBar.onSelection();
+		dividerSelectionChanged(this);
 		this.toolbar.update();
 		this.emit('selectionchange', { rowId: this.activeRow, colId: this.activeCol });
 	}
@@ -1142,6 +1207,7 @@ export class Editor {
 		const t = e.target as HTMLElement;
 		// Select an image clicked (the image dialog and bar act on it), or none
 		this.imageBar.onClick(t);
+		dividerClick(this, t);
 		if (t.closest('a') && this.canvas.colOf(t)) e.preventDefault();
 	}
 
@@ -1244,9 +1310,11 @@ export class Editor {
 		// Nothing usable (an empty clipboard): leave the text as it is
 		if (!cleaned?.html && !text) return;
 		this.runText(label, (doc, content) => {
-			if (cleaned && (cleaned.html || !text)) doc.execCommand('insertHTML', false, cleaned.html);
+			// Pasted tables are marked, to get the framework's table classes once placed
+			if (cleaned && (cleaned.html || !text)) doc.execCommand('insertHTML', false, markNewTables(cleaned.html));
 			else if (!/\n/.test(text)) doc.execCommand('insertText', false, text);
-			else doc.execCommand('insertHTML', false, textToTable(text) ?? textToHtml(text));
+			else doc.execCommand('insertHTML', false, markNewTables(textToTable(text) ?? textToHtml(text)));
+			styleNewTables(content, this.converter);
 			// One block a line in the HTML, added once the browser has placed it
 			blockLineBreaks(content);
 		});
@@ -1446,6 +1514,12 @@ export class Editor {
 	editRaw(rowId: string, colId?: string): void {
 		if (this.commands.has('editRaw')) this.exec('editRaw', { rowId, colId });
 	}
+}
+
+/** A skin name as an attribute value and class name: lower case letters, digits and dashes. */
+function skinName(skin: Skin | undefined): Skin {
+	const name = String(skin ?? 'default').trim().toLowerCase();
+	return /^[a-z][a-z0-9-]*$/.test(name) ? name : 'default';
 }
 
 /** The page's toast stack, bottom right of the window, shared by every editor. */

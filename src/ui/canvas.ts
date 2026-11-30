@@ -50,6 +50,7 @@ export class Canvas {
 	private emptyObs?: MutationObserver;
 	private siteTheme: SiteTheme | null = null;
 	private colorMode: ColorMode = 'light';
+	private skin = 'default';
 	private gridStyle!: HTMLStyleElement;
 
 	constructor(
@@ -118,6 +119,7 @@ export class Canvas {
 		d.addEventListener('compositionend', (e) => ed.onCanvasCompositionEnd(e));
 		ed.drag.attach(d);
 		this.applyTheme();
+		this.applySkin();
 		// Keep each column's "empty" mark current as its content changes, however it changes
 		if (typeof MutationObserver !== 'undefined') {
 			this.emptyObs = new MutationObserver((list) => {
@@ -177,6 +179,21 @@ export class Canvas {
 		this.config.bodyClass = cls;
 		if (this.doc) this.doc.body.className = cls;
 		this.applyTheme();
+	}
+
+	/**
+	 * The editor's skin, as a bf-skin-<name> class on the canvas root, for the
+	 * handles and outlines (only the high contrast skin restyles them).
+	 */
+	setSkin(skin: string): void {
+		this.skin = skin;
+		this.applySkin();
+	}
+
+	private applySkin(): void {
+		if (!this.root) return;
+		for (const c of Array.from(this.root.classList)) if (c.startsWith('bf-skin-')) this.root.classList.remove(c);
+		if (this.skin !== 'default') this.root.classList.add(`bf-skin-${this.skin}`);
 	}
 
 	/* ------------------------------------------------------- colour mode */
@@ -817,6 +834,18 @@ export class Canvas {
 		this.resizeObs?.disconnect();
 		this.emptyObs?.disconnect();
 		this.iframe.remove();
+	}
+}
+
+/**
+ * Attributes the editor puts on content elements in the canvas (an embed's
+ * contenteditable and inert) are named in data-bf-ui, and taken off when the
+ * content is read back.
+ */
+export function stripUiAttrs(root: Element): void {
+	for (const el of Array.from(root.querySelectorAll('[data-bf-ui]'))) {
+		for (const a of el.getAttribute('data-bf-ui')!.split(' ')) if (a) el.removeAttribute(a);
+		el.removeAttribute('data-bf-ui');
 	}
 }
 

@@ -11,14 +11,21 @@ const BP: Record<string, string> = { base: 'xs', sm: 'sm', md: 'md', lg: 'lg' };
 export const bootstrap3 = createGridConverter({
 	id: 'bootstrap3',
 	name: 'Bootstrap 3',
-	signature: /class="[^"]*\b(col-xs-|col-(sm|md|lg)-(offset|push|pull)-|btn-default|hidden-(xs|sm|md|lg)|visible-(xs|sm|md|lg))/,
+	signature: /class="[^"]*\b(col-xs-|col-(sm|md|lg)-(offset|push|pull)-|btn-default|hidden-(xs|sm|md|lg)|visible-(xs|sm|md|lg)|embed-responsive-(item|16by9|4by3))/,
 	row: { tokens: ['row'] },
 	col: {
 		spanClass: (bp, n) => `col-${BP[bp]}-${n}`,
 		parseSpan: spanParser(/^col-(xs|sm|md|lg)-(\d+)$/, { xs: 'base', sm: 'sm', md: 'md', lg: 'lg' }),
 		base12Implicit: true,
 	},
+	embed: {
+		wrapper: ['embed-responsive'],
+		ratios: { '16x9': ['embed-responsive-16by9'], '4x3': ['embed-responsive-4by3'] },
+		style: { '1x1': 'padding-bottom: 100%', '9x16': 'padding-bottom: 177.78%' },
+		item: ['embed-responsive-item'],
+	},
 	utilities: {
+		table: ['table'],
 		imageAlign: {
 			left: ['pull-left'],
 			right: ['pull-right'],
@@ -26,6 +33,16 @@ export const bootstrap3 = createGridConverter({
 			// No spacing utilities: the margin beside a float is inline
 			style: { left: IMAGE_FLOAT_MARGIN.left, right: IMAGE_FLOAT_MARGIN.right },
 		},
+		tableStyles: [
+			{ name: 'Striped rows', value: 'table-striped' },
+			{ name: 'Borders on all cells', value: 'table-bordered' },
+			{ name: 'Highlight the row under the pointer', value: 'table-hover' },
+			{ name: 'Compact rows', value: 'table-condensed' },
+		],
+		linkStyles: [
+			{ name: 'Primary button', value: 'btn btn-primary' },
+			{ name: 'Default button', value: 'btn btn-default' },
+		],
 		buttons: [
 			[['button', 'primary'], ['btn', 'btn-default']],
 			[['button', 'accent'], ['btn', 'btn-primary']],

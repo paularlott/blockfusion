@@ -60,26 +60,9 @@ export class Toolbar {
 		this.el.addEventListener('focusin', (e) => {
 			const i = this.entries.findIndex((x) => x.el === e.target);
 			if (i >= 0) this.setActive(i);
-			const btn = e.target as HTMLElement;
-			if (btn.matches?.(':focus-visible') && !this.hovered) this.showTip(btn);
 		});
-		this.el.addEventListener('focusout', (e) => {
-			if (this.tipFor === e.target && !this.hovered) this.hideTips();
-		});
-		this.el.addEventListener('pointerover', (e) => {
-			const btn = (e.target as HTMLElement).closest?.<HTMLElement>('.bf-tbtn[data-tip]');
-			if (!btn) return;
-			this.hovered = btn;
-			this.showTip(btn);
-		});
-		this.el.addEventListener('pointerout', (e) => {
-			const btn = (e.target as HTMLElement).closest?.('.bf-tbtn[data-tip]');
-			if (!btn || btn.contains(e.relatedTarget as Node)) return;
-			this.hovered = null;
-			this.hideSoon();
-		});
-		// A click hides the tip (its button's menu or dialog takes over)
-		this.el.addEventListener('click', () => this.hideTips());
+		this.areas.push(this.el);
+		this.watchTips(this.el);
 
 		// One tooltip for the toolbar (WCAG 1.4.13): shown on hover and keyboard
 		// focus, it stays while the pointer moves onto it, and Escape or a click
@@ -92,8 +75,8 @@ export class Toolbar {
 			e.preventDefault();
 			this.hideTips();
 			const under = host.ownerDocument.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
-			const btn = under?.closest?.<HTMLElement>('.bf-tbtn');
-			if (btn && this.el.contains(btn)) {
+			const btn = under?.closest?.<HTMLElement>('.bf-tbtn, [data-tip]');
+			if (btn && this.areas.some((a) => a.contains(btn))) {
 				btn.focus();
 				btn.click();
 			}
@@ -133,10 +116,47 @@ export class Toolbar {
 	}
 
 	private tip: HTMLElement;
+	/** Where buttons get the toolbar's tooltips: the toolbar, and bars added with addTipArea. */
+	private areas: HTMLElement[] = [];
 	private tipFor: HTMLElement | null = null;
 	private hovered: HTMLElement | null = null;
 	private tipTimer = 0;
 	private offs: Array<() => void> = [];
+
+	/**
+	 * Give the buttons in another bar (the find bar, say) the toolbar's tooltip:
+	 * its `data-tip`, on hover and keyboard focus, dismissed with Escape.
+	 */
+	addTipArea(area: HTMLElement): void {
+		if (this.areas.includes(area)) return;
+		this.areas.push(area);
+		this.watchTips(area);
+	}
+
+	private watchTips(area: HTMLElement): void {
+		const tipped = (t: EventTarget | null) => (t as HTMLElement | null)?.closest?.<HTMLElement>('[data-tip]') ?? null;
+		area.addEventListener('focusin', (e) => {
+			const btn = tipped(e.target);
+			if (btn && btn === e.target && btn.matches(':focus-visible') && !this.hovered) this.showTip(btn);
+		});
+		area.addEventListener('focusout', (e) => {
+			if (this.tipFor === e.target && !this.hovered) this.hideTips();
+		});
+		area.addEventListener('pointerover', (e) => {
+			const btn = tipped(e.target);
+			if (!btn) return;
+			this.hovered = btn;
+			this.showTip(btn);
+		});
+		area.addEventListener('pointerout', (e) => {
+			const btn = tipped(e.target);
+			if (!btn || btn.contains(e.relatedTarget as Node)) return;
+			this.hovered = null;
+			this.hideSoon();
+		});
+		// A click hides the tip (its button's menu or dialog takes over)
+		area.addEventListener('click', () => this.hideTips());
+	}
 
 	/** Whether a tooltip is showing. */
 	get tipShowing(): boolean {
@@ -166,7 +186,7 @@ export class Toolbar {
 			if (this.tip.matches(':hover') || this.hovered) return;
 			// Keep the focused button's tip for keyboard users
 			const f = document.activeElement as HTMLElement | null;
-			if (f && this.el.contains(f) && f.matches(':focus-visible')) this.showTip(f);
+			if (f && f.hasAttribute('data-tip') && this.areas.some((a) => a.contains(f)) && f.matches(':focus-visible')) this.showTip(f);
 			else this.hideTips();
 		}, 150);
 	}
