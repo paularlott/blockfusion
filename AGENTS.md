@@ -50,6 +50,12 @@ doesn't work from `file://`). After changing `extensions/ai`, build it too
   selectionchange may change the DOM: caret repair after navigation is `src/edit/nav.ts`
   (key release, pointer up). Input events go through `editor.input` (`src/edit/input.ts`);
   the phases of the editing core switch input types over behind `src/edit/flags.ts`.
+- **Structural edits are the editor's.** Enter, line breaks, deletes at block edges and over
+  ranges, cut, paste, drop and block inserts are made with the primitives in `src/edit/dom.ts`
+  (`splitBlock`, `insertLineBreak`, `deleteRange`, `joinBackward`/`joinForward`,
+  `insertText`, `insertFragment`, `insertBlockAtom`) inside `editor.edit`;
+  `src/edit/structural.ts` routes the input, clipboard and drop events to them. Use them for
+  new inserts and deletes rather than DOM ranges or `execCommand`.
 - **Plugins** register commands, toolbar items and menu items through the editor API:
   `registerCommand`, `addToolbarItem`, and `addHandleAction` for the row and column menus.
   Built-in features are plugins too (`src/plugins`). Add a feature as a plugin, not by

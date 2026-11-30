@@ -63,12 +63,15 @@ test('Enter on a selected divider goes on to the text after it; a paste over it 
 	await expect.poll(() => saved(page)).toBe('<p>a</p><p>Pasted</p><p>!b</p>');
 });
 
-test('typing on a selected embed goes into a line after it, never loose in the column', async ({ page, isMobile }) => {
+test('typing on a selected embed replaces it with a paragraph, never loose in the column, one undo step', async ({ page, isMobile }) => {
 	test.skip(isMobile, 'Typing needs a keyboard');
 	const canvas = await setup(page, {}, ROW(`${T('x')}${EMBED}${T('y')}`));
 	await canvas.locator('[data-bf-embed]').click();
 	await page.keyboard.type('Q');
-	await expect.poll(() => saved(page)).toBe(`${T('x')}${EMBED.replace(/<iframe[^>]*><\/iframe>/, '<iframe/>')}<p>Q</p>${T('y')}`);
+	// An atom selected as a node is replaced by what is typed, like a divider (plan 2.9)
+	await expect.poll(() => saved(page)).toBe(`${T('x')}<p>Q</p>${T('y')}`);
+	await page.evaluate(() => (window as any).ed.undo());
+	await expect.poll(() => saved(page)).toBe(`${T('x')}${EMBED.replace(/<iframe[^>]*><\/iframe>/, '<iframe/>')}${T('y')}`);
 });
 
 test('arrow keys past a leading divider or embed and back change nothing', async ({ page, isMobile }) => {

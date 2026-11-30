@@ -3,6 +3,7 @@
  * table, and Tab / Shift+Tab between cells (Tab in the last cell adds a row).
  * The table's classes come from the converter (neutral `table`).
  */
+import { flags } from '../edit/flags';
 import { buildTable, captionAt, cellOf, cellsInOrder, insertBlockAt, insertCaptionText, newTableClasses, tableOf, type TableSpec } from '../commands/table';
 import type { Editor } from '../editor';
 import { TABLE_COPY_MARK } from '../paste/clean';
@@ -69,7 +70,8 @@ export function tableTab(editor: Editor, e: KeyboardEvent): boolean {
  * the browser would make a second caption. Returns true when it handled it.
  */
 export function captionBreak(editor: Editor, e: Event): boolean {
-	if (e.defaultPrevented) return false;
+	// With structural input on, Enter in a caption is a line break by the editor's own Enter (src/edit/dom.ts)
+	if (e.defaultPrevented || flags.input) return false;
 	if (e.type === 'keydown') {
 		const k = e as KeyboardEvent;
 		if (k.key !== 'Enter' || k.ctrlKey || k.metaKey || k.altKey || k.isComposing) return false;
@@ -170,7 +172,8 @@ export const tablePlugin: Plugin = {
 				e.preventDefault();
 				e.clipboardData.setData('text/html', data.html);
 				e.clipboardData.setData('text/plain', data.text);
-				if (e.type === 'cut') {
+				// With structural input on, the editor's cut deletes the selection (src/edit/structural.ts)
+				if (e.type === 'cut' && !flags.input) {
 					editor.canvas.saveSelection();
 					editor.runText('Cut', (d) => void d.execCommand('delete'));
 				}

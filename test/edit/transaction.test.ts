@@ -297,6 +297,8 @@ describe('InputRouter', () => {
 		const legacy = { beforeInput: vi.fn(), input: vi.fn() };
 		const r = new InputRouter(legacy);
 		const h = vi.fn(() => true);
+		const was = flags.input;
+		flags.input = false;
 		const off = r.onBeforeInput(['insertParagraph'], h, 'input');
 		r.beforeInput(ev('insertParagraph'));
 		expect(h).not.toHaveBeenCalled();
@@ -308,7 +310,7 @@ describe('InputRouter', () => {
 			expect(h).toHaveBeenCalledTimes(1);
 			expect(legacy.beforeInput).toHaveBeenCalledTimes(1);
 		} finally {
-			flags.input = false;
+			flags.input = was;
 		}
 		off();
 		expect(r.handles('insertParagraph')).toBe(false);

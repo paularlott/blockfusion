@@ -37,6 +37,14 @@ export interface Operation {
 	on?: 'caret' | 'range';
 }
 
+/** A paste from Word (Office markup, a list as paragraphs, an empty paragraph). */
+const WORD = `<html xmlns:o="urn:schemas-microsoft-com:office:office"><head><style>p.MsoNormal{margin:0}</style></head><body>
+<p class=MsoNormal style='margin-bottom:0cm'><b><span style='font-family:Calibri'>Heading text</span></b><o:p></o:p></p>
+<p class=MsoListParagraphCxSpFirst style='text-indent:-18.0pt;mso-list:l0 level1 lfo1'><![if !supportLists]><span style='font-family:Symbol'>·<span style='font:7.0pt "Times New Roman"'>&nbsp;&nbsp;</span></span><![endif]>First point<o:p></o:p></p>
+<p class=MsoListParagraphCxSpLast style='text-indent:-18.0pt;mso-list:l0 level1 lfo1'><![if !supportLists]><span style='font-family:Symbol'>·<span style='font:7.0pt "Times New Roman"'>&nbsp;&nbsp;</span></span><![endif]>Second point<o:p></o:p></p>
+<p class=MsoNormal><o:p>&nbsp;</o:p></p>
+</body></html>`;
+
 const SHIFT_ENTER_WEBKIT = "Playwright's WebKit sends insertParagraph for Shift+Enter (Safari sends insertLineBreak)";
 
 export const OPERATIONS: Operation[] = [
@@ -87,6 +95,8 @@ export const OPERATIONS: Operation[] = [
 	{ id: 'paste-lines', description: 'paste plain text of two lines', kind: 'clipboard', steps: [{ paste: { 'text/plain': 'one\ntwo' } }], reach: { after: 2 } },
 	{ id: 'paste-inline', description: 'paste inline HTML', kind: 'clipboard', steps: [{ paste: { 'text/html': 'some <b>bold</b> text', 'text/plain': 'some bold text' } }] },
 	{ id: 'paste-blocks', description: 'paste HTML blocks', kind: 'clipboard', steps: [{ paste: { 'text/html': '<p>one</p><p>two <b>bold</b></p>', 'text/plain': 'one\n\ntwo bold' } }], reach: { after: 2 } },
+	{ id: 'paste-word', description: 'paste from Word', kind: 'clipboard', steps: [{ paste: { 'text/html': WORD, 'text/plain': 'Heading text\nFirst point\nSecond point' } }], reach: { after: 2 }, on: 'caret' },
+	{ id: 'paste-table', description: 'paste a table', kind: 'clipboard', steps: [{ paste: { 'text/html': '<table border=1><tr><td>t1</td><td>t2</td></tr></table>', 'text/plain': 't1\tt2' } }], reach: { after: 2 }, on: 'caret' },
 	{ id: 'cut', description: 'cut', kind: 'clipboard', steps: [{ press: 'ControlOrMeta+x' }], on: 'range', reach: { before: 1, after: 1 } },
 	{ id: 'copy', description: 'copy', kind: 'clipboard', steps: [{ copy: true }], on: 'range' },
 	// History
@@ -96,6 +106,7 @@ export const OPERATIONS: Operation[] = [
 	{ id: 'arrow-down', description: 'ArrowDown', kind: 'nav', steps: [{ press: 'ArrowDown' }], reach: { after: 2 } },
 	{ id: 'arrow-down-2', description: 'ArrowDown twice', kind: 'nav', steps: [{ press: 'ArrowDown' }, { press: 'ArrowDown' }], reach: { after: 2 } },
 	{ id: 'arrow-up-2-paste', description: 'ArrowUp twice, paste HTML', kind: 'nav', steps: [{ press: 'ArrowUp' }, { press: 'ArrowUp' }, { paste: { 'text/html': '<p>Pasted <b>line</b></p>', 'text/plain': 'Pasted line' } }], reach: { before: 2 } },
+	{ id: 'arrow-down-backspace', description: 'ArrowDown, Backspace', kind: 'nav', steps: [{ press: 'ArrowDown' }, { press: 'Backspace' }], reach: { after: 2 } },
 	{ id: 'arrow-up-2', description: 'ArrowUp twice', kind: 'nav', steps: [{ press: 'ArrowUp' }, { press: 'ArrowUp' }], reach: { before: 2 } },
 ];
 

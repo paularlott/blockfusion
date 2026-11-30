@@ -54,6 +54,14 @@ All notable changes to BlockFusion are recorded here. The format follows
 
 ### Changed
 
+- Enter, Shift+Enter, Backspace and Delete at the edge of a block or over a selection, cut, paste
+  and dragging text within the page are now done by the editor rather than the browser, so every
+  browser gives the same HTML (one undo step each). Enter follows the place it is pressed in: an
+  empty list item or quote line leaves the list or quote, the end of a heading starts a
+  paragraph, a caption, term or cell of text gets a line break, preformatted text a newline.
+  Deleting across table cells clears them and never removes the table. A paste changes only the
+  block it goes into. Typing over a selected divider or embed replaces it.
+
 - Text edits are transactions (`editor.edit`; `runText` now wraps it): only the blocks an edit
   changed are tidied, the selection is written once, and undo and redo put back the whole selection
   (anchor and focus), not just the caret. Selecting no longer changes the content: a caret left
@@ -80,6 +88,13 @@ All notable changes to BlockFusion are recorded here. The format follows
   `tableClasses` and `unstriped` utilities.
 
 ### Fixed
+
+- Enter now ends the typing run, so undo after typing on a new line takes off that line's typing
+  only. An author's empty paragraph is no longer removed by an edit elsewhere in the column. A
+  paste no longer re-formats the white space of the whole column, goes above a table that starts
+  the column when the caret is there, and in Firefox joins the first pasted paragraph to the one
+  at the caret. Cutting every cell of a table in Chrome and Edge keeps the table. Joining a
+  coloured paragraph into a heading in Firefox no longer colours the rest of the line.
 
 - Bold then Italic from the toolbar, then typing, gives both (the second button no longer resets the
   first's pending style).

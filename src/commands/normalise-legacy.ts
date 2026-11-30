@@ -60,8 +60,15 @@ export interface TidyOptions {
 /** Inline elements a browser edit may give copied styles: spans, and (Safari, on paste) the formatting elements. */
 const STYLED_INLINE = ['span', 'strong', 'em', 'b', 'i', 'u', 's', 'a', 'code', 'sub', 'sup', 'mark', 'small'].map((t) => `${t}[style]:not([class])`).join(',');
 
+/**
+ * How often the legacy clean-ups ran (tests: with structural input on, the
+ * editor makes the edits they tidied, so they are not called). Removed in P8.
+ */
+export const legacyCalls = { snapshotSpans: 0, tidySpans: 0, looseBreaks: 0, normaliseContent: 0 };
+
 /** Take note of the inline styles near the selection, before a browser edit. */
 export function snapshotSpans(content: HTMLElement, whole = false): SpanSnapshot {
+	legacyCalls.snapshotSpans++;
 	const had = new Map<Element, Set<string>>();
 	const authored = new Set<string>();
 	const near = whole ? null : blocksNear(content);
@@ -90,6 +97,7 @@ export function snapshotSpans(content: HTMLElement, whole = false): SpanSnapshot
  * the selection.
  */
 export function tidySpans(content: HTMLElement, snap: SpanSnapshot, opts: TidyOptions = {}): void {
+	legacyCalls.tidySpans++;
 	const near = opts.whole ? null : blocksNear(content);
 	const view = content.ownerDocument.defaultView;
 	const spans = near ? within(near, STYLED_INLINE) : Array.from(content.querySelectorAll<HTMLElement>(STYLED_INLINE));
@@ -358,12 +366,14 @@ export function trailingBreaks(root: HTMLElement): void {
  * or cutting a selection of table cells) is not content: it goes.
  */
 export function looseBreaks(root: HTMLElement): void {
+	legacyCalls.looseBreaks++;
 	const brs = Array.from(root.children).filter((c) => c.tagName === 'BR');
 	if (!brs.length || brs.length === root.children.length) return;
 	for (const br of brs) br.remove();
 }
 
 export function normaliseContent(root: HTMLElement): void {
+	legacyCalls.normaliseContent++;
 	looseBreaks(root);
 	// <b>, <i> and <u> become <strong>, <em> and a span when the column is read (readCol), not
 	// here: swapping the element around a collapsed caret resets its selection, and with it the

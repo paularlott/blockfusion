@@ -84,6 +84,24 @@ export class History {
 		return entry;
 	}
 
+	/**
+	 * Make the last two entries one (a change recorded as two column commits,
+	 * such as text dragged from one column to another): undo goes back to
+	 * before the first, redo to after the second.
+	 */
+	joinLast(label: string): void {
+		const second = this.undoStack.pop();
+		const first = this.undoStack[this.undoStack.length - 1];
+		if (!second || !first) {
+			if (second) this.undoStack.push(second);
+			return;
+		}
+		first.label = label;
+		first.after = second.after;
+		first.time = second.time;
+		this.sealed = true;
+	}
+
 	/** Stop the current entry from absorbing further changes. */
 	seal(): void {
 		this.sealed = true;

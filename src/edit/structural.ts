@@ -1,0 +1,349 @@
+/**
+ * Structural input (CORE-PLAN 2.10, phase P5, flag `input`): Enter, line
+ * breaks, deletes at block edges and over ranges, cut, paste and drop are
+ * made by the editor (src/edit/dom.ts) instead of the browser. Typing inside
+ * a text node, composition and caret movement stay native.
+ *
+ * `installStructuralInput` registers the InputRouter handlers; the clipboard
+ * and drag events call `cutSelection`, `pasteTransfer` and `dropFromCanvas`.
+ */
+import { markDivider } from '../commands/divider';
+import type { Editor } from '../editor';
+import { cleanPasteResult, textToHtml, textToTable } from '../paste/clean';
+import { markNewTables, styleNewTables } from '../commands/table';
+import { PENDING_COL, dropTypingLines, stripUiAttrs } from '../ui/canvas';
+import { deleteRange, insertFragment, insertLineBreak, insertText, joinBackward, joinForward, splitBlock, atHolderEdge } from './dom';
+import { flags } from './flags';
+import { isCollapsed, isNodeSel, posFromDom, resolveSel, readSel, type Pos, type Sel } from './position';
+import type { EditOptions, Tr } from './transaction';
+
+const isText = (n: Node | null | undefined): n is Text => !!n && n.nodeType === 3;
+
+/** The column and selection a structural input event applies to, or null to leave it alone. */
+function target(editor: Editor, e: Event): { col: string; root: HTMLElement; sel: Sel } | null {
+	if (editor.locked || e.defaultPrevented || (e as InputEvent).isComposing || !(e as InputEvent).cancelable) return null;
+	const col = editor.canvas.colOf(e.target as Node);
+	if (!col || col === PENDING_COL) return null;
+	const root = editor.canvas.content(col);
+	const live = readSel(editor.canvas.doc);
+	if (!root || !live || live.col !== col) return null;
+	return { col, root, sel: resolveSel(root, live) };
+}
+
+/** Both ends of a live selection in one text node. */
+function inOneText(doc: Document): boolean {
+	const s = doc.getSelection();
+	return !!s?.rangeCount && isText(s.anchorNode) && s.anchorNode === s.focusNode;
+}
+
+/** Run a transaction for an input event the editor handles itself. */
+function run(editor: Editor, e: Event, label: string, fn: (tr: Tr) => void | false, opts: EditOptions = {}): true {
+	e.preventDefault();
+	editor.edit(label, fn, opts);
+	after(editor);
+	return true;
+}
+
+/** After a structural edit: a divider left selected as a node shows as selected. */
+function after(editor: Editor): void {
+	markDivider(editor);
+}
+
+/** Register the structural input handlers (behind the `input` flag). */
+export function installStructuralInput(editor: Editor): void {
+	const input = editor.input;
+
+	input.onBeforeInput(
+		['insertParagraph'],
+		(e) => {
+			const t = target(editor, e);
+			if (!t) return false;
+			// A caret between blocks: the typing line made there is the new line
+			if (isCollapsed(t.sel) && t.sel.focus.gap) return run(editor, e, 'New line', () => {}, { inserting: true });
+			return run(editor, e, 'New line', (tr) => void splitBlock(tr));
+		},
+		'input',
+	);
+
+	input.onBeforeInput(
+		['insertLineBreak'],
+		(e) => {
+			const t = target(editor, e);
+			if (!t) return false;
+			return run(editor, e, 'Line break', (tr) => void insertLineBreak(tr));
+		},
+		'input',
+	);
+
+	input.onBeforeInput(
+		[
+			'deleteContentBackward',
+			'deleteContentForward',
+			'deleteWordBackward',
+			'deleteWordForward',
+			'deleteSoftLineBackward',
+			'deleteSoftLineForward',
+			'deleteHardLineBackward',
+			'deleteHardLineForward',
+			'deleteEntireSoftLine',
+			'deleteContent',
+		],
+		(e) => onDelete(editor, e),
+		'input',
+	);
+
+	// Cut and drop are handled on their own events (cut, drop); what the browser would still do is cancelled
+	input.onBeforeInput(
+		['deleteByCut', 'deleteByDrag', 'insertFromDrop', 'insertTranspose'],
+		(e) => {
+			if (!editor.canvas.colOf(e.target as Node) || editor.canvas.colOf(e.target as Node) === PENDING_COL) return false;
+			if (e.cancelable) e.preventDefault();
+			return true;
+		},
+		'input',
+	);
+
+	// Paste comes as a paste event (onCanvasPaste); a paste that still gets here is plain text
+	input.onBeforeInput(
+		['insertFromPaste', 'insertFromPasteAsQuotation', 'insertFromYank'],
+		(e) => {
+			const t = target(editor, e);
+			if (!t) return false;
+			const text = e.data ?? e.dataTransfer?.getData('text/plain') ?? '';
+			e.preventDefault();
+			if (text) pasteText(editor, text, 'Paste');
+			return true;
+		},
+		'input',
+	);
+
+	// Typing over a selected divider or embed, a range across inline elements or blocks, or at a caret between blocks
+	input.onBeforeInput(
+		['insertText', 'insertReplacementText'],
+		(e) => {
+			const t = target(editor, e);
+			if (!t) return false;
+			const node = isNodeSel(t.root, t.sel);
+			const gap = isCollapsed(t.sel) && t.sel.focus.gap;
+			const cross = !isCollapsed(t.sel) && !inOneText(editor.canvas.doc);
+			if (!node && !gap && !cross) return false;
+			const text = e.data ?? e.dataTransfer?.getData('text/plain') ?? '';
+			return run(editor, e, 'Typing', (tr) => void insertText(tr, text), { merge: 'typing' });
+		},
+		'input',
+	);
+}
+
+/** Delete keys: native inside one text node, the editor's at block edges and over ranges. */
+function onDelete(editor: Editor, e: InputEvent): boolean {
+	const t = target(editor, e);
+	if (!t) return false;
+	const { root, sel } = t;
+	const type = e.inputType;
+	const back = /Backward$/.test(type);
+	if (type === 'deleteContent' || isNodeSel(root, sel) || !isCollapsed(sel)) {
+		// A range inside one text node: the browser's
+		if (!isNodeSel(root, sel) && !isCollapsed(sel) && inOneText(editor.canvas.doc) && type !== 'deleteContent') return false;
+		return run(editor, e, 'Delete text', (tr) => void deleteRange(tr));
+	}
+	const p = sel.focus;
+	if (p.gap) return run(editor, e, 'Delete text', () => false);
+	// At the edge of a block: a join
+	if (back && atHolderEdge(root, p, false)) return run(editor, e, 'Delete text', (tr) => (joinBackward(tr) === 'none' ? false : undefined));
+	if (!back && atHolderEdge(root, p, true)) return run(editor, e, 'Delete text', (tr) => (joinForward(tr) === 'none' ? false : undefined));
+	// Inside a block: native when what goes is in one text node
+	const tr0 = e.getTargetRanges?.()[0];
+	if (tr0) {
+		if (tr0.startContainer === tr0.endContainer && isText(tr0.startContainer)) return false;
+		let from = posFromDom(root, tr0.startContainer, tr0.startOffset);
+		let to = posFromDom(root, tr0.endContainer, tr0.endOffset);
+		if (!from || !to) return false;
+		// Clamped to the block the caret is in
+		if (!sameHolder(from, p)) from = { block: p.block, offset: 0 };
+		if (!sameHolder(to, p)) to = { block: p.block, offset: Number.MAX_SAFE_INTEGER };
+		const f = from;
+		const g = to;
+		return run(editor, e, 'Delete text', (tr) => void deleteRange(tr, f, g));
+	}
+	// No target range (some browsers): a character next to the caret in its own text node is the browser's
+	if (/^deleteContent/.test(type)) {
+		const s = editor.canvas.doc.getSelection()!;
+		const n = s.focusNode;
+		if (isText(n) && (back ? s.focusOffset > 0 : s.focusOffset < n.length)) return false;
+		const from: Pos = back ? { block: p.block, offset: p.offset - 1 } : p;
+		const to: Pos = back ? p : { block: p.block, offset: p.offset + 1 };
+		return run(editor, e, 'Delete text', (tr) => void deleteRange(tr, from, to));
+	}
+	return false;
+}
+
+const sameHolder = (a: Pos, b: Pos) => !a.gap && a.block.length === b.block.length && a.block.every((x, i) => x === b.block[i]);
+
+/* ------------------------------------------------------------------ */
+/* Clipboard                                                           */
+/* ------------------------------------------------------------------ */
+
+/** A range of the canvas as the clipboard gets it: the content as saved (editor-only markup off). */
+export function serialiseRange(range: Range): string {
+	const box = range.startContainer.ownerDocument!.createElement('div');
+	box.append(range.cloneContents());
+	for (const m of Array.from(box.querySelectorAll('.bf-dictation'))) m.remove();
+	dropTypingLines(box);
+	stripUiAttrs(box);
+	for (const el of Array.from(box.querySelectorAll('.bf-selected'))) {
+		el.classList.remove('bf-selected');
+		if (!el.getAttribute('class')) el.removeAttribute('class');
+	}
+	return box.innerHTML;
+}
+
+/**
+ * Cut: the clipboard gets the selection as saved (unless a plugin wrote it
+ * already, as the table plugin does for styled cells), then the editor
+ * deletes it as one step.
+ */
+export function cutSelection(editor: Editor, e: ClipboardEvent): void {
+	const doc = editor.canvas.doc;
+	const sel = doc.getSelection();
+	if (!sel?.rangeCount || sel.isCollapsed) return;
+	const range = sel.getRangeAt(0);
+	const col = editor.canvas.colOf(range.commonAncestorContainer);
+	if (!col || col === PENDING_COL) return;
+	if (!e.defaultPrevented && e.clipboardData) {
+		e.clipboardData.setData('text/html', serialiseRange(range));
+		e.clipboardData.setData('text/plain', sel.toString());
+	}
+	e.preventDefault();
+	editor.canvas.saveSelection();
+	editor.edit('Cut', (tr) => void deleteRange(tr));
+	after(editor);
+}
+
+/** Plain text at the caret: one line as text (with the stored marks), several as paragraphs (or a table of tab-separated rows). */
+function pasteText(editor: Editor, text: string, label: string): boolean {
+	return editor.edit(label, (tr) => {
+		if (!/\n/.test(text.replace(/\n+$/, ''))) {
+			insertText(tr, text.replace(/\n+$/, ''));
+			return;
+		}
+		insertFragment(tr, parse(tr.doc, markNewTables(textToTable(text) ?? textToHtml(text))));
+		styleNewTables(tr.root, editor.converter);
+	});
+}
+
+function parse(doc: Document, html: string): DocumentFragment {
+	const t = doc.createElement('template');
+	t.innerHTML = html;
+	return t.content;
+}
+
+/**
+ * Pasted or dropped content at the caret, cleaned (paste/clean.ts), as one
+ * step. Word and Excel put a picture of the copied text on the clipboard
+ * too: the text goes in, the picture only when there is nothing else.
+ */
+export function pasteTransfer(editor: Editor, data: DataTransfer, label: string): void {
+	const files = Array.from(data.files ?? []).filter((f) => f.type.startsWith('image/'));
+	const html = data.getData('text/html');
+	const text = data.getData('text/plain');
+	const cleaned = html ? cleanPasteResult(html, editor.pasteFilters, { lineBreaks: false }) : null;
+	if (files.length && !cleaned?.hasText) {
+		void editor.insertImageFiles(files);
+		return;
+	}
+	// Nothing usable (an empty clipboard): leave the text as it is
+	if (!cleaned?.html && !text) return;
+	if (cleaned && (cleaned.html || !text)) {
+		editor.edit(label, (tr) => {
+			insertFragment(tr, parse(tr.doc, markNewTables(cleaned.html)));
+			styleNewTables(tr.root, editor.converter);
+		});
+	} else pasteText(editor, text, label);
+	after(editor);
+	const n = cleaned?.droppedImages ?? 0;
+	if (n)
+		editor.notify(
+			n === 1
+				? 'A picture was left out because it is a file on your computer. Insert it as an image instead.'
+				: `${n} pictures were left out because they are files on your computer. Insert them as images instead.`,
+		);
+}
+
+/* ------------------------------------------------------------------ */
+/* Drag and drop within the canvas                                     */
+/* ------------------------------------------------------------------ */
+
+/** The DOM point under the pointer in the canvas. */
+export function pointAt(doc: Document, x: number, y: number): { node: Node; offset: number } | null {
+	const d = doc as Document & { caretRangeFromPoint?: (x: number, y: number) => Range | null; caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null };
+	if (d.caretPositionFromPoint) {
+		const p = d.caretPositionFromPoint(x, y);
+		if (p) return { node: p.offsetNode, offset: p.offset };
+	}
+	if (d.caretRangeFromPoint) {
+		const r = d.caretRangeFromPoint(x, y);
+		if (r) return { node: r.startContainer, offset: r.startOffset };
+	}
+	return null;
+}
+
+/**
+ * Text dragged within the canvas and dropped at a point: moved (copied
+ * with Ctrl, or Alt on a Mac) as one undo step, within a column or across
+ * columns. Returns true when it handled the drop.
+ */
+export function dropFromCanvas(editor: Editor, e: DragEvent): boolean {
+	if (!flags.input) return false;
+	const doc = editor.canvas.doc;
+	const sel = doc.getSelection();
+	const at = pointAt(doc, e.clientX, e.clientY);
+	if (!sel?.rangeCount || sel.isCollapsed || !at) return false;
+	const source = sel.getRangeAt(0).cloneRange();
+	const fromCol = editor.canvas.colOf(source.commonAncestorContainer);
+	const toCol = editor.canvas.colOf(at.node);
+	if (!fromCol || !toCol || fromCol === PENDING_COL || toCol === PENDING_COL) return false;
+	e.preventDefault();
+	// Dropped onto itself: nothing to do
+	if (source.comparePoint(at.node, at.offset) === 0 && !(source.startContainer === at.node && source.startOffset === at.offset) && !(source.endContainer === at.node && source.endOffset === at.offset)) return true;
+	const copy = e.ctrlKey || e.altKey || e.dataTransfer?.dropEffect === 'copy';
+	const html = serialiseRange(source);
+	const fromRoot = editor.canvas.content(fromCol)!;
+	const toRoot = editor.canvas.content(toCol)!;
+	const srcSel: Sel = readSel(doc)!;
+	// The canvas's own content, as saved: no cleaning (that would trim the spaces at its edges)
+	const fragFor = (d: Document) => parse(d, html);
+	const drop = doc.createRange();
+	drop.setStart(at.node, at.offset);
+	if (fromCol === toCol) {
+		editor.edit(copy ? 'Copy text' : 'Move text', (tr) => {
+			if (!copy) deleteRange(tr);
+			const p = posFromDom(toRoot, drop.startContainer, drop.startOffset);
+			if (!p) return;
+			tr.setSel({ col: toCol, anchor: p, focus: p });
+			insertFragment(tr, fragFor(tr.doc));
+		});
+	} else {
+		const steps = editor.history.size.undo;
+		// Into the target column first, then out of the source: one step
+		toRoot.focus({ preventScroll: true });
+		doc.getSelection()!.collapse(at.node, at.offset);
+		editor.canvas.saveSelection();
+		const ok = editor.edit(copy ? 'Copy text' : 'Move text', (tr) => void insertFragment(tr, fragFor(tr.doc)), { col: toCol });
+		if (ok && !copy) {
+			const toSel = readSel(doc);
+			fromRoot.focus({ preventScroll: true });
+			editor.canvas.placeSel(srcSel);
+			editor.edit('Move text', (tr) => void deleteRange(tr, ...ends(srcSel)), { col: fromCol });
+			if (editor.history.size.undo === steps + 2) editor.history.joinLast('Move text');
+			if (toSel) editor.canvas.placeSel(toSel);
+		}
+	}
+	after(editor);
+	return true;
+}
+
+const ends = (s: Sel): [Pos, Pos] => {
+	const { anchor, focus } = s;
+	const back = (focus.block.join() < anchor.block.join()) || (focus.block.join() === anchor.block.join() && focus.offset < anchor.offset);
+	return back ? [focus, anchor] : [anchor, focus];
+};

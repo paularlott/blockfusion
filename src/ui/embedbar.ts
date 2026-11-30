@@ -9,6 +9,7 @@
  * The editor-only attributes are listed in data-bf-ui, so readCol takes them
  * off; the bar lives in the editor chrome.
  */
+import { flags } from '../edit/flags';
 import { buildEmbed, kindOf, providerOf, type EmbedSpec } from '../commands/embed';
 import { EMBED_RATIOS, neutralRatioClass, neutralRatioOf, wrappedIframe, type EmbedRatio } from '../converters/embed';
 import { fragment } from '../converters/html';
@@ -374,8 +375,8 @@ export class EmbedTools {
 			} else if (plain && e.key === 'Enter') {
 				stop();
 				this.leave(unit, true);
-			} else if (plain && e.key.length === 1) {
-				// Typing goes on after it, never over it
+			} else if (plain && e.key.length === 1 && !flags.input) {
+				// Typing goes on after it, never over it (with structural input on, typing replaces it: src/edit/dom.ts)
 				this.leave(unit, true);
 			}
 			return;

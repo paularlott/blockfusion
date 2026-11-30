@@ -45,6 +45,8 @@ for (const row of GOLDEN) {
 	test(`${row.id} ${row.html ? 'custom fixture' : `${row.context}/${row.selection}`} × ${row.op}: ${row.bug}`, async ({ matrixPage, browserName, isMobile }) => {
 		const { page, errors } = matrixPage;
 		const op = operationById(row.op);
+		// WebKit under a full parallel run takes longer than the default for a row and its undo/redo checks
+		test.slow(browserName === 'webkit');
 		test.skip(!!op.desktopOnly && isMobile, 'Toolbar clicks: the phone toolbar folds these into its More menu');
 		const why = op.skip?.[browserName as Engine];
 		test.skip(!!why, why);

@@ -122,14 +122,16 @@ test('typing in another cell starts a new undo step', async ({ page, isMobile })
 	await expect.poll(() => saved(page)).toContain('<caption>Cap</caption><tbody><tr><td>oneX</td><td>twoY</td></tr>');
 	await undo(page, isMobile);
 	await expect.poll(() => saved(page)).toContain('<tr><td>oneX</td><td>two</td></tr>');
-	// Typing on in the same block, across Enter, stays one step
+	// Enter ends the typing run (R2-6): undo takes off the new line's typing, then the new line
 	await setup(page, {}, ROW('<p>abc</p>'));
 	await typeAtEndOf(page.frameLocator('iframe.bf-canvas'), page, 'p', 'd');
 	await page.keyboard.press('Enter');
 	await page.keyboard.type('ef');
 	await expect.poll(() => saved(page)).toBe('<p>abcd</p><p>ef</p>');
 	await undo(page, isMobile);
-	await expect.poll(() => saved(page)).toBe('<p>abc</p>');
+	await expect.poll(() => saved(page)).toBe('<p>abcd</p><p><br></p>');
+	await undo(page, isMobile);
+	await expect.poll(() => saved(page)).toBe('<p>abcd</p>');
 });
 
 test('an IME composition in one cell and then another are separate undo steps (Chrome)', async ({ page, browserName, isMobile }) => {

@@ -500,8 +500,10 @@ const resolveRows: ResolveRow[] = [
 	{ name: 'negative offset is clamped', html: '<p>abc</p>', pos: P([0], -3), expect: '<p>|abc</p>' },
 	{ name: 'gap between paragraphs: end of the first', html: '<p>a</p><p>b</p>', pos: G([], 1), expect: '<p>a|</p><p>b</p>' },
 	{ name: 'gap at the start: start of the first leaf', html: '<p>a</p><p>b</p>', pos: G([], 0), expect: '<p>|a</p><p>b</p>' },
-	{ name: 'gap before a leading table: first cell', html: `${TABLE}<p>x</p>`, pos: G([], 0), expect: `${TABLE.replace('A1', '|A1')}<p>x</p>` },
-	{ name: 'gap between two tables: end of the first table', html: `${TABLE}${TABLE}`, pos: G([], 1), expect: `${TABLE.replace('B2', 'B2|')}${TABLE}` },
+	// P5: a table is passed like an atom-block on both sides: a caret before a leading table or between two stays a gap (a typing line goes there)
+	{ name: 'gap before a leading table stays (like an atom-block)', html: `${TABLE}<p>x</p>`, pos: G([], 0), expect: `|${TABLE}<p>x</p>`, gap: true },
+	{ name: 'gap between two tables stays', html: `${TABLE}${TABLE}`, pos: G([], 1), expect: `${TABLE}|${TABLE}`, gap: true },
+	{ name: 'gap between a table and a paragraph: start of the paragraph', html: `${TABLE}<p>x</p>`, pos: G([], 1), expect: `${TABLE}<p>|x</p>` },
 	// P2: a table that ends its container is passed like an atom-block (a typing line goes after it)
 	{ name: 'gap after a final table stays (like an atom-block)', html: `<p>a</p>${TABLE}`, pos: G([], 2), expect: `<p>a</p>${TABLE}|`, gap: true },
 	{ name: 'gap after a final table in a quote stays', html: `<blockquote><p>a</p>${TABLE}</blockquote>`, pos: G([0], 2), expect: `<blockquote><p>a</p>${TABLE}|</blockquote>`, gap: true },

@@ -103,7 +103,6 @@ test('R5-7 Heading 2 on a right-to-left paragraph keeps dir', async ({ page, bro
 });
 
 test('R5-8 the author\'s empty paragraph survives an edit elsewhere in the column', async ({ page }) => {
-	test.fail(true, 'R5-8 (new): normaliseContent removes every p:empty in the column on any command');
 	await load(page, '<p>one</p><p></p><p>tw|o</p>');
 	await page.keyboard.press('ControlOrMeta+Shift+E');
 	await settle(page);

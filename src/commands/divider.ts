@@ -5,6 +5,8 @@
  * put a caret in) and goes with Delete or Backspace, or by Backspace from the
  * start of the paragraph after it.
  */
+import { flags } from '../edit/flags';
+import { insertBlockAtom } from '../edit/dom';
 import type { Editor } from '../editor';
 import { isEmptyContent, typingLine } from '../ui/canvas';
 
@@ -29,6 +31,11 @@ function paragraphAfter(d: Document, like: Element | null, filled: DocumentFragm
 }
 
 export function insertDivider(editor: Editor): boolean {
+	if (flags.input) {
+		const ok = editor.edit('Insert divider', (tr) => void insertBlockAtom(tr, tr.doc.createElement('hr')));
+		if (ok) editor.announce('Divider inserted');
+		return ok;
+	}
 	const done = editor.runText('Insert divider', (d, content) => {
 		const sel = d.getSelection()!;
 		if (!sel.isCollapsed) d.execCommand('delete');
@@ -98,6 +105,13 @@ export function dividerClick(editor: Editor, target: HTMLElement): void {
 		mark(editor, target);
 		editor.announce('Divider selected. Press Delete to remove it.');
 	}
+}
+
+/** A divider the selection holds as a node (after a structural edit selected it) shows as selected. */
+export function markDivider(editor: Editor): void {
+	const hr = selectedDivider(editor);
+	if (hr || editor.canvas.doc?.querySelector('hr.bf-selected')) mark(editor, hr);
+	if (hr) editor.announce('Divider selected. Press Delete to remove it.');
 }
 
 /** The selection moved: the mark follows it. */

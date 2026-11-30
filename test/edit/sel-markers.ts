@@ -59,7 +59,8 @@ export function print(root: HTMLElement, sel: Sel): string {
 	const r = document.createRange();
 	marks.sort((x, y) => {
 		r.setStart(x.node, x.offset);
-		return -r.comparePoint(y.node, y.offset);
+		r.collapse(true);
+		return r.comparePoint(y.node, y.offset);
 	});
 	const clone = root.cloneNode(true) as HTMLElement;
 	const map = (n: Node): Node => {
