@@ -14,11 +14,20 @@ export interface HistoryEntry {
 	time: number;
 	/** Extra state the editor wants back on undo (e.g. which column had focus). */
 	meta?: Record<string, unknown>;
+	/** Where the caret was in a column before and after the change, to put it back on undo and redo. */
+	caret?: CaretMarks;
+}
+
+export interface CaretMarks {
+	col: string;
+	before?: unknown;
+	after?: unknown;
 }
 
 export interface RecordOptions {
 	mergeKey?: string;
 	meta?: Record<string, unknown>;
+	caret?: CaretMarks;
 }
 
 export class History {
@@ -50,6 +59,8 @@ export class History {
 		) {
 			top.after = clone(after);
 			top.time = time;
+			// The caret before the first change of the run, and after the latest
+			if (opts.caret) top.caret = { ...opts.caret, before: top.caret?.col === opts.caret.col ? top.caret.before : opts.caret.before };
 			return top;
 		}
 		const entry: HistoryEntry = {
@@ -59,6 +70,7 @@ export class History {
 			mergeKey: opts.mergeKey,
 			time,
 			meta: opts.meta,
+			caret: opts.caret,
 		};
 		this.undoStack.push(entry);
 		if (this.undoStack.length > this.limit) this.undoStack.shift();

@@ -60,6 +60,23 @@ describe('textOf', () => {
 		expect(countText(textOf('<p>a<br>b</p><ul><li>c</li><li>d</li></ul>')).words).toBe(4);
 		expect(countText(textOf('<p>hello</p><pre><code>x y z</code></pre>')).words).toBe(1);
 	});
+	it('separates a table caption, header cells and other blocks', () => {
+		const table = '<table><caption>Cap</caption><thead><tr><th>Alpha</th><th>Beta</th></tr></thead><tbody><tr><td>one</td><td>two</td></tr></tbody></table>';
+		expect(countText(textOf(table)).words).toBe(5);
+		expect(countText(textOf('<details><summary>Sum</summary>Body</details>')).words).toBe(2);
+		expect(countText(textOf('<figure><img src="x.png">Pic<figcaption>Cap</figcaption></figure>')).words).toBe(2);
+		expect(countText(textOf('<dl><dt>Term</dt><dd>Def</dd></dl><header>Head</header><footer>Foot</footer>')).words).toBe(4);
+		expect(countText(textOf('<p>a<span>b</span><em>c</em><a href="#">d</a><code>e</code>f</p>')).words).toBe(1);
+	});
+	it('treats an element it does not know as a boundary', () => {
+		expect(countText(textOf('<p>one<x-widget>two</x-widget></p>')).words).toBe(2);
+	});
+	it('counts a selection that starts in a caption', () => {
+		const frag = document.createElement('div');
+		frag.innerHTML = '<table><caption>Cap</caption><thead><tr><th>Alpha</th></tr></thead></table>';
+		expect(countText(textOf(frag)).words).toBe(2);
+		expect(countText(textOf(frag)).characters).toBe(9);
+	});
 	it('does not split a word across inline markup', () => {
 		expect(countText(textOf('<p>un<strong>believ</strong>able</p>')).words).toBe(1);
 	});

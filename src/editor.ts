@@ -10,7 +10,7 @@ import type { Converter } from './converters/types';
 import { History } from './history/history';
 import { clone, codeIn, columnsOf, createRow, emptyDoc, findCol, findRow, insertRows, reId, scaleDoc, scaleRows } from './model/doc';
 import { DEFAULT_COLUMNS, type Block, type Breakpoint, type Doc, type Row } from './model/types';
-import { docWordCount, type WordCount } from './model/stats';
+import { docWordCount, textOf, type WordCount } from './model/stats';
 import { SCRIPTY } from './converters/html';
 import { blockLineBreaks, cleanPasteResult, textToHtml, textToTable, type PasteFilter } from './paste/clean';
 import type {
@@ -32,14 +32,14 @@ import type {
 	ToolbarItem,
 } from './types';
 import { dividerClick, dividerKey, dividerSelectionChanged } from './commands/divider';
-import { fluidImage, insertImage, normaliseContent, semanticInline, trailingBreaks } from './commands/text';
-import { Canvas, PENDING_COL, isEmptyContent, stripUiAttrs, textOffsetOf } from './ui/canvas';
+import { fluidImage, insertImage, normaliseContent, semanticInline, snapshotSpans, tidySpans, trailingBreaks, type SpanSnapshot } from './commands/text';
+import { Canvas, PENDING_COL, endsWithoutText, isEmptyContent, stripUiAttrs, textOffsetOf, type CaretPos } from './ui/canvas';
 import { CanvasDrag } from './ui/drag';
 import { deepActiveElement } from './ui/dialog';
 import { h, isMac } from './ui/dom';
 import { icon } from './ui/icons';
 import { ImageBar } from './ui/imagebar';
-import { markNewTables, styleNewTables } from './commands/table';
+import { captionAt, insertCaptionText, markNewTables, styleNewTables } from './commands/table';
 import { Announcer } from './ui/live';
 import { closeMenus, openMenu } from './ui/menu';
 import { Toolbar, describeShortcut } from './ui/toolbar';
@@ -196,6 +196,10 @@ export class Editor {
 	private fitPanel: () => void = () => {};
 	private panelReturn: HTMLElement | null = null;
 	private suppressInput = 0;
+	/** Where the caret was before the change being made (beforeinput, runText), for undo to put it back. */
+	private caretBefore: { col: string; pos: CaretPos | null } | null = null;
+	/** The column's span styles before a browser edit that can join blocks (see tidySpans). */
+	private spanSnap: { col: string; snap: SpanSnapshot } | null = null;
 	private syncTimer = 0;
 	private destroyed = false;
 
@@ -534,13 +538,13 @@ export class Editor {
 	undo(): void {
 		const e = this.history.undo();
 		if (!e) return this.announce('Nothing to undo');
-		this.restore(e.before, `Undone: ${e.label}`);
+		this.restore(e.before, `Undone: ${e.label}`, e.caret && { col: e.caret.col, pos: e.caret.before as CaretPos | undefined });
 	}
 
 	redo(): void {
 		const e = this.history.redo();
 		if (!e) return this.announce('Nothing to redo');
-		this.restore(e.after, `Redone: ${e.label}`);
+		this.restore(e.after, `Redone: ${e.label}`, e.caret && { col: e.caret.col, pos: e.caret.after as CaretPos | undefined });
 	}
 
 	announce(message: string): void {
@@ -858,6 +862,7 @@ export class Editor {
 		}
 		this.history.seal();
 		const before = clone(this.doc);
+		this.caretBefore = { col: colId, pos: this.canvas.caretPos(colId) };
 		this.suppressInput++;
 		try {
 			const content = this.canvas.content(colId)!;
@@ -902,9 +907,12 @@ export class Editor {
 		if (colId === PENDING_COL) return this.startFromPending(mergeKey !== undefined);
 		const html = this.readCol(colId);
 		const ref = findCol(this.doc, colId);
+		const was = this.caretBefore?.col === colId ? this.caretBefore.pos : null;
+		this.caretBefore = null;
 		if (html === null || !ref || ref.col.html === html) return;
 		ref.col.html = html;
-		this.history.record(label, before, this.doc, { mergeKey });
+		const caret = { col: colId, before: was ?? undefined, after: this.canvas.caretPos(colId) ?? undefined };
+		this.history.record(label, before, this.doc, { mergeKey, caret });
 		this.changed();
 	}
 
@@ -948,7 +956,7 @@ export class Editor {
 		if (this.canvas.colOf(e.target as Node) === PENDING_COL) this.commitCol(PENDING_COL, 'Typing', this.doc, 'type:');
 	}
 
-	private restore(target: Doc, message: string): void {
+	private restore(target: Doc, message: string, caret?: { col: string; pos?: CaretPos }): void {
 		const prev = this.doc;
 		this.doc = this.fitDoc(clone(target));
 		const active = deepActiveElement();
@@ -971,14 +979,18 @@ export class Editor {
 					}
 				}
 			}
-			if (last && !keepFocus) this.canvas.focusCol(last);
+			if (keepFocus) {
+				/* focus stays in the toolbar or chat */
+			} else if (caret?.pos && this.canvas.content(caret.col)) this.canvas.placeCaret(caret.col, caret.pos);
+			else if (last) this.canvas.focusCol(last);
 		} else {
 			this.renderCanvas();
 			if (keepFocus) {
 				/* focus stays in the toolbar or chat */
 			} else if (wasHandle && handleId && this.canvas.focusHandle(wasHandle as 'row' | 'col', handleId)) {
 				/* focus kept on the same handle */
-			} else if (this.activeCol && this.canvas.content(this.activeCol)) this.canvas.focusCol(this.activeCol);
+			} else if (caret?.pos && this.canvas.content(caret.col)) this.canvas.placeCaret(caret.col, caret.pos);
+			else if (this.activeCol && this.canvas.content(this.activeCol)) this.canvas.focusCol(this.activeCol);
 			// Redo after undoing back to the empty page: carry on at the end of the text
 			else this.focusCanvas(true);
 		}
@@ -1052,7 +1064,17 @@ export class Editor {
 			e.preventDefault();
 			if (e.inputType === 'historyUndo') this.undo();
 			else this.redo();
+			return;
 		}
+		if (this.suppressInput || e.defaultPrevented) return;
+		const colId = this.canvas.colOf(e.target as Node);
+		if (!colId) return;
+		// An input method's run of updates is one change: keep where it started
+		if (!(e.isComposing && this.caretBefore?.col === colId)) this.caretBefore = { col: colId, pos: this.canvas.caretPos(colId) };
+		// Edits that can join or split blocks: the browser may wrap the moved text in styled spans
+		const sel = this.canvas.doc.getSelection();
+		const joins = /^(delete|insertParagraph|insertLineBreak|insertFromDrop)/.test(e.inputType) || (/^insert(Text|ReplacementText)$/.test(e.inputType) && !!sel && !sel.isCollapsed);
+		this.spanSnap = joins ? { col: colId, snap: snapshotSpans(this.canvas.content(colId)!) } : null;
 	}
 
 	onCanvasInput(e: InputEvent): void {
@@ -1061,6 +1083,10 @@ export class Editor {
 		if (!colId) return;
 		// Re-rendering mid-composition would lose it: wait for compositionend
 		if (colId === PENDING_COL && e.isComposing) return;
+		const snap = this.spanSnap?.col === colId ? this.spanSnap.snap : null;
+		this.spanSnap = null;
+		const content = this.canvas.content(colId);
+		if (snap && content) tidySpans(content, snap);
 		const label = e.inputType?.startsWith('delete') ? 'Delete text' : e.inputType === 'insertFromDrop' ? 'Drop' : 'Typing';
 		const before = clone(this.doc);
 		this.commitCol(colId, label, before, label === 'Drop' ? undefined : `type:${colId}`);
@@ -1076,6 +1102,8 @@ export class Editor {
 		}
 		if (this.handleShortcut(e)) return;
 		if (dividerKey(this, e)) return;
+		// Typing with the caret between blocks (selectionchange not yet in): into a block first
+		if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key.length === 1 || e.key === 'Enter')) this.canvas.caretIntoBlock();
 		const target = e.target as HTMLElement;
 		if (e.key === 'Escape' && target.hasAttribute?.('data-bf-content')) {
 			// Escape leaves the text for the column's handle (keyboard structure editing).
@@ -1276,6 +1304,11 @@ export class Editor {
 				return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top;
 			}) ?? null;
 		}
+		// Below a table or rule that ends the column, in the column's own space: a line after it
+		else if (t.matches?.('[data-bf-content]') && t.getAttribute('data-bf-content') !== PENDING_COL) {
+			const last = endsWithoutText(t);
+			if (last && e.clientY >= last.getBoundingClientRect().bottom) col = t.closest('[data-bf-col]');
+		}
 		const colId = col?.getAttribute('data-bf-col');
 		if (!colId || !this.canvas.content(colId)) return false;
 		e.preventDefault();
@@ -1310,6 +1343,14 @@ export class Editor {
 		// Nothing usable (an empty clipboard): leave the text as it is
 		if (!cleaned?.html && !text) return;
 		this.runText(label, (doc, content) => {
+			// A caption is one block: what's pasted there goes in as its text, lines kept as line breaks
+			const sel = doc.getSelection();
+			if (sel?.rangeCount && captionAt(sel.getRangeAt(0))) {
+				const r = insertCaptionText(sel.getRangeAt(0), (text || textOf(cleaned?.html ?? '')).replace(/[\t ]+/g, ' ').trim());
+				sel.removeAllRanges();
+				sel.addRange(r);
+				return;
+			}
 			// Pasted tables are marked, to get the framework's table classes once placed
 			if (cleaned && (cleaned.html || !text)) doc.execCommand('insertHTML', false, markNewTables(cleaned.html));
 			else if (!/\n/.test(text)) doc.execCommand('insertText', false, text);

@@ -44,30 +44,80 @@ export function commandState(editor: Editor, cmd: string): boolean {
 /** Commands that change blocks, not text: any style they put on a span is the browser's. */
 const BLOCK_COMMANDS = /^(insertUnorderedList|insertOrderedList|indent|outdent|formatBlock)$/;
 
-/**
- * Run a block command, then take off the span styles it added. Safari
- * (WebKit) wraps text it moves into a new block in a span copying the old
- * block's computed style ("font-family: var(--bs-body-font-family); ..."),
- * or adds those to a span already there, and they would be saved as inline
- * styles nobody asked for. Only properties the command added, and that
- * change nothing (they compute to what the parent has), are removed; a span
- * left with no style is unwrapped.
- */
-export function blockCommand(d: Document, content: HTMLElement, cmd: string, value?: string): void {
+/** The inline styles in a column before the browser edits it (see tidySpans). */
+export interface SpanSnapshot {
+	/** The properties each styled span had. */
+	had: Map<Element, Set<string>>;
+	/** Every "property: value" an element in the column declared, as the author's own styles. */
+	authored: Set<string>;
+}
+
+export function snapshotSpans(content: HTMLElement): SpanSnapshot {
 	const had = new Map<Element, Set<string>>();
-	for (const el of Array.from(content.querySelectorAll<HTMLElement>('span[style]'))) had.set(el, new Set(Array.from(el.style)));
-	d.execCommand(cmd, false, value);
-	const view = d.defaultView;
+	const authored = new Set<string>();
+	for (const el of Array.from(content.querySelectorAll<HTMLElement>('[style]'))) {
+		const props = Array.from(el.style);
+		if (el.localName === 'span') had.set(el, new Set(props));
+		for (const p of props) authored.add(`${p}:${el.style.getPropertyValue(p)}`);
+	}
+	return { had, authored };
+}
+
+/**
+ * Take off the span styles a browser edit added. Browsers keep the look of
+ * text they move between blocks by wrapping it in a span copying the old
+ * block's computed style: Chrome on joining a paragraph to a heading or a
+ * caption ("font-size: 16px", "color: rgb(33, 37, 41)"), Safari on most
+ * block changes ("font-family: var(--bs-body-font-family); ..."). They would
+ * be saved as inline styles nobody asked for, and the joined text should look
+ * like the block it joined. A property is removed when it is new (a new span,
+ * or one added to a span already there) and either changes nothing (it
+ * computes to what the parent has) or isn't a style the author set anywhere
+ * in the column (a colour they picked is kept, wherever the browser moves
+ * it). A span left with no style is unwrapped, keeping the selection.
+ */
+export function tidySpans(content: HTMLElement, snap: SpanSnapshot): void {
+	const view = content.ownerDocument.defaultView;
 	if (!view) return;
+	const sel = content.ownerDocument.getSelection();
+	const range = sel?.rangeCount ? sel.getRangeAt(0) : null;
+	const inText = range && range.startContainer.nodeType === 3 && range.endContainer.nodeType === 3 && content.contains(range.commonAncestorContainer);
+	const saved = range && inText ? ([range.startContainer, range.startOffset, range.endContainer, range.endOffset] as const) : null;
+	let unwrapped = false;
 	for (const span of Array.from(content.querySelectorAll<HTMLElement>('span[style]:not([class])'))) {
 		if (!span.parentElement) continue;
+		const kept = snap.had.get(span);
+		const added = Array.from(span.style).filter((p) => !kept?.has(p));
+		if (!added.length) continue;
 		const own = view.getComputedStyle(span);
 		const parent = view.getComputedStyle(span.parentElement);
-		const kept = had.get(span) ?? new Set<string>();
-		const added = Array.from(span.style).filter((p) => !kept.has(p) && own.getPropertyValue(p) === parent.getPropertyValue(p));
-		for (const p of added) span.style.removeProperty(p);
-		if (!span.style.length) span.replaceWith(...Array.from(span.childNodes));
+		for (const p of added) {
+			if (!snap.authored.has(`${p}:${span.style.getPropertyValue(p)}`) || own.getPropertyValue(p) === parent.getPropertyValue(p)) span.style.removeProperty(p);
+		}
+		if (!span.style.length) {
+			span.replaceWith(...Array.from(span.childNodes));
+			unwrapped = true;
+		}
 	}
+	// Text nodes move out of an unwrapped span unchanged: put a selection held in them back
+	if (unwrapped && saved && sel && saved[0].isConnected && saved[2].isConnected && content.contains(saved[0]) && content.contains(saved[2])) {
+		try {
+			const r = content.ownerDocument.createRange();
+			r.setStart(saved[0], saved[1]);
+			r.setEnd(saved[2], saved[3]);
+			sel.removeAllRanges();
+			sel.addRange(r);
+		} catch {
+			/* the boundary was in a span that went: leave the browser's */
+		}
+	}
+}
+
+/** Run a block command, then take off the span styles it added (see tidySpans). */
+export function blockCommand(d: Document, content: HTMLElement, cmd: string, value?: string): void {
+	const snap = snapshotSpans(content);
+	d.execCommand(cmd, false, value);
+	tidySpans(content, snap);
 }
 
 export function exec(editor: Editor, label: string, cmd: string, value?: string): boolean {
@@ -122,7 +172,7 @@ export function semanticInline(root: HTMLElement): void {
 export function trailingBreaks(root: HTMLElement): void {
 	for (const br of Array.from(root.querySelectorAll('br'))) {
 		const block = br.parentElement;
-		if (!block || block === root || !/^(P|H[1-6]|LI|DIV|BLOCKQUOTE|PRE|TD|TH)$/.test(block.tagName)) continue;
+		if (!block || block === root || !/^(P|H[1-6]|LI|DIV|BLOCKQUOTE|PRE|TD|TH|CAPTION)$/.test(block.tagName)) continue;
 		let next = br.nextSibling;
 		while (next && next.nodeType === 3 && !next.textContent) next = next.nextSibling;
 		if (next) continue;

@@ -116,6 +116,12 @@ export class Canvas {
 		d.addEventListener('dragstart', () => ed.onCanvasDragStart());
 		d.addEventListener('dragend', () => ed.onCanvasDragEnd());
 		d.addEventListener('pointerdown', (e) => ed.onCanvasPointerDown(e));
+		// A caret the pointer leaves between blocks goes into one when the press ends
+		d.addEventListener('pointerdown', () => (this.pointerHeld = true), true);
+		d.addEventListener('pointerup', () => {
+			this.pointerHeld = false;
+			this.caretIntoBlock();
+		});
 		d.addEventListener('compositionend', (e) => ed.onCanvasCompositionEnd(e));
 		ed.drag.attach(d);
 		this.applyTheme();
@@ -548,9 +554,58 @@ export class Canvas {
 
 	/* --------------------------------------------------------- selection */
 
+	private pointerHeld = false;
+
 	private onSelectionChange(): void {
+		if (!this.pointerHeld) this.caretIntoBlock();
 		this.saveSelection();
 		this.editor.onCanvasSelection();
+	}
+
+	/**
+	 * A caret between blocks (beside a table or a rule, after a click in the
+	 * space around one or an arrow key out of one) would make typing land as
+	 * bare text in the column: move it into the block before or after, or a new
+	 * empty paragraph when neither holds text.
+	 */
+	caretIntoBlock(): boolean {
+		const sel = this.doc?.getSelection();
+		if (!sel?.rangeCount || !sel.isCollapsed) return false;
+		const r = sel.getRangeAt(0);
+		let content = r.startContainer as Element;
+		let at = r.startOffset;
+		// In the white space between two blocks (Firefox, and Chrome after a table),
+		// in a table but outside its cells (Firefox, an arrow key out of the last row),
+		// or in a rule (Firefox, a click just above one)
+		while ((content.nodeType === 3 ? !significant(content) : content.matches('table,thead,tbody,tfoot,tr,colgroup,hr')) && content.parentElement) {
+			const end = content.nodeType === 1 && content.childNodes.length > 0 && at >= content.childNodes.length;
+			at = Array.prototype.indexOf.call(content.parentElement.childNodes, content) + (end ? 1 : 0);
+			content = content.parentElement;
+		}
+		if (content.nodeType !== 1 || !content.hasAttribute('data-bf-content') || content.getAttribute('data-bf-content') === PENDING_COL) return false;
+		const kids = Array.from(content.childNodes);
+		let before: Node | undefined;
+		for (let i = at - 1; i >= 0 && !before; i--) if (significant(kids[i])) before = kids[i];
+		let after: Node | undefined;
+		for (let i = at; i < kids.length && !after; i++) if (significant(kids[i])) after = kids[i];
+		// Bare text already there, or an empty column: leave it to the browser
+		if (before?.nodeType === 3 || after?.nodeType === 3 || (!before && !after)) return false;
+		const prev = before as Element | undefined;
+		const next = after as Element | undefined;
+		let to = prev && !prev.matches(NO_TEXT) ? edgeSpot(prev, false) : null;
+		if (!to && next && !next.matches(NO_TEXT)) to = edgeSpot(next, true);
+		if (!to) {
+			const p = this.doc.createElement('p');
+			p.append(this.doc.createElement('br'));
+			if (prev) prev.after(p);
+			else next!.before(p);
+			to = this.doc.createRange();
+			to.setStart(p, 0);
+		}
+		sel.removeAllRanges();
+		sel.addRange(to);
+		this.savedRange = to.cloneRange();
+		return true;
 	}
 
 	/** Remember the selection now (selectionchange comes later) when it's in a column. */
@@ -596,18 +651,35 @@ export class Canvas {
 		const el = this.content(colId);
 		if (!el) return false;
 		el.focus({ preventScroll: true });
-		let r: Range;
-		if (offset !== undefined) r = rangeAtTextOffset(el, offset);
-		else {
-			r = this.doc.createRange();
-			r.selectNodeContents(el);
-			r.collapse(atStart);
-		}
+		const r = offset !== undefined ? rangeAtTextOffset(el, offset) : edgeCaret(el, atStart);
 		const sel = this.doc.getSelection()!;
 		sel.removeAllRanges();
 		sel.addRange(r);
 		this.savedRange = r.cloneRange();
 		el.scrollIntoView({ block: 'nearest' });
+		return true;
+	}
+
+	/** Where the caret is in a column, to put it back after its content is replaced (undo, redo). */
+	caretPos(colId: string): CaretPos | null {
+		const el = this.content(colId);
+		const sel = this.doc?.getSelection();
+		if (!el || !sel?.rangeCount || !sel.focusNode || !el.contains(sel.focusNode)) return null;
+		return caretPosOf(el, sel.focusNode, sel.focusOffset);
+	}
+
+	/** Put the caret back at a place from caretPos(). */
+	placeCaret(colId: string, pos: CaretPos): boolean {
+		const el = this.content(colId);
+		if (!el) return false;
+		el.focus({ preventScroll: true });
+		const r = rangeAtCaretPos(el, pos);
+		const sel = this.doc.getSelection()!;
+		sel.removeAllRanges();
+		sel.addRange(r);
+		this.savedRange = r.cloneRange();
+		const box = r.startContainer.nodeType === 1 ? (r.startContainer as Element) : r.startContainer.parentElement;
+		(box ?? el).scrollIntoView({ block: 'nearest' });
 		return true;
 	}
 
@@ -890,5 +962,125 @@ export function rangeAtTextOffset(root: Node, offset: number): Range {
 	}
 	r.selectNodeContents(root);
 	r.collapse(false);
+	return r;
+}
+
+/** Blocks that hold text directly; a caret's place is kept as one of these and an offset in its text. */
+const TEXT_HOLDER = 'p,h1,h2,h3,h4,h5,h6,li,td,th,caption,dt,dd,figcaption,pre,blockquote,summary,address,div';
+
+/** Blocks with no place for the caret beside them in the same line: a caret at the column's edge next to one gets a paragraph. */
+const NO_TEXT = 'table,hr,[data-bf-embed],iframe,video,audio,object,embed,picture,img';
+
+/** A caret's place in a column: the text block it is in (by order) and the characters before it there. */
+export interface CaretPos {
+	/** Index of the text block among the column's text blocks, or -1 when it's in none. */
+	block: number;
+	/** Characters before the caret in that block (or in the column when block is -1). */
+	offset: number;
+	/** Characters before the caret in the whole column, used when the blocks have changed. */
+	text: number;
+}
+
+export function caretPosOf(root: Element, node: Node, offset: number): CaretPos {
+	const text = textOffsetOf(root, node, offset);
+	const el = node.nodeType === 1 ? (node as Element) : node.parentElement;
+	const holder = el?.closest(TEXT_HOLDER);
+	if (!holder || holder === root || !root.contains(holder)) return { block: -1, offset: text, text };
+	const block = Array.from(root.querySelectorAll(TEXT_HOLDER)).indexOf(holder);
+	return { block, offset: textOffsetOf(holder, node, offset), text };
+}
+
+export function rangeAtCaretPos(root: Element, pos: CaretPos): Range {
+	const holder = pos.block >= 0 ? root.querySelectorAll(TEXT_HOLDER)[pos.block] : null;
+	if (!holder) return rangeAtTextOffset(root, pos.text);
+	// An empty block (a new line): the caret goes inside it, before its <br>
+	if (!(holder.textContent ?? '').length) {
+		const r = root.ownerDocument!.createRange();
+		let inner: Element = holder;
+		while (inner.firstElementChild && !inner.firstElementChild.matches('br,' + NO_TEXT)) inner = inner.firstElementChild;
+		r.setStart(inner, 0);
+		r.collapse(true);
+		return r;
+	}
+	return rangeAtTextOffset(holder, pos.offset);
+}
+
+/** The last block of a column when it holds no text (a table, a rule, an embed), else null. */
+export function endsWithoutText(content: Element): Element | null {
+	const last = Array.from(content.childNodes).filter(significant).pop();
+	return last?.nodeType === 1 && (last as Element).matches(NO_TEXT) ? (last as Element) : null;
+}
+
+function significant(n: Node): boolean {
+	return n.nodeType === 1 || (n.nodeType === 3 && !!n.textContent?.trim());
+}
+
+/**
+ * A collapsed range at the start or end of a column's text, always inside a
+ * block: at the edge of the first or last text, inside the first or last
+ * table cell, or in a new empty paragraph when the column starts or ends with
+ * something that holds no text (a rule, an embed). A caret left between
+ * blocks would make typing land as bare text in the column.
+ */
+export function edgeCaret(content: Element, atStart: boolean): Range {
+	const doc = content.ownerDocument!;
+	const r = doc.createRange();
+	const kids = Array.from(content.childNodes).filter(significant);
+	const edge = atStart ? kids[0] : kids[kids.length - 1];
+	if (!edge) {
+		r.selectNodeContents(content);
+		r.collapse(atStart);
+		return r;
+	}
+	if (edge.nodeType === 3) {
+		r.setStart(edge, atStart ? 0 : (edge as Text).length);
+		return r;
+	}
+	const el = edge as Element;
+	// A table at the start: its first cell (or caption). At the end, a line after it to type on.
+	const spot = el.matches(NO_TEXT) && !(atStart && el.matches('table')) ? null : edgeSpot(el, atStart);
+	if (!spot) {
+		const p = doc.createElement('p');
+		p.append(doc.createElement('br'));
+		if (atStart) el.before(p);
+		else el.after(p);
+		r.setStart(p, 0);
+		return r;
+	}
+	return spot;
+}
+
+/** A caret at the first or last place inside a block that can hold one (text, a line break, an image). */
+function edgeSpot(block: Element, atStart: boolean): Range | null {
+	const doc = block.ownerDocument;
+	const r = doc.createRange();
+	const walker = doc.createTreeWalker(block, 1 | 4 /* elements and text */);
+	const nodes: Node[] = [];
+	for (let n = walker.nextNode(); n; n = walker.nextNode()) nodes.push(n);
+	if (!atStart) nodes.reverse();
+	for (const n of nodes) {
+		if (n.nodeType === 3) {
+			if (!n.textContent?.trim()) continue;
+			r.setStart(n, atStart ? 0 : (n as Text).length);
+			return r;
+		}
+		const e = n as Element;
+		if (e.closest('[data-bf-embed]')) continue;
+		if (e.matches('br')) {
+			r.setStartBefore(e);
+			return r;
+		}
+		if (e.matches('img')) {
+			if (atStart) r.setStartBefore(e);
+			else r.setStartAfter(e);
+			return r;
+		}
+	}
+	// Nothing to stand beside: inside the innermost first or last element (an empty cell or item)
+	let inner: Element = block;
+	for (let c = atStart ? inner.firstElementChild : inner.lastElementChild; c && !c.matches(NO_TEXT); c = atStart ? inner.firstElementChild : inner.lastElementChild) inner = c;
+	if (inner.matches(NO_TEXT) || inner.querySelector(NO_TEXT)) return null;
+	r.selectNodeContents(inner);
+	r.collapse(atStart);
 	return r;
 }
