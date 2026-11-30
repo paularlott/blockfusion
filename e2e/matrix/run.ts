@@ -210,8 +210,8 @@ export async function runCell(page: Page, cell: Cell, opts: RunOptions & { expec
 			const sel = ed.canvas.doc.getSelection();
 			if (pressedWant) {
 				for (const [k, want] of Object.entries(pressedWant)) if (pressed[k] !== want) v.push({ oracle: 'pressed', message: `${k} is ${pressed[k] ? '' : 'not '}pressed, expected ${want ? '' : 'not '}pressed` });
-			} else if (opKind !== 'mark' && sel?.rangeCount && sel.isCollapsed && content?.contains(sel.anchorNode)) {
-				// (After a mark toggled at a caret the state is the stored marks', which the row has to give)
+			} else if (opKind !== 'mark' && !ed.storedMarks && sel?.rangeCount && sel.isCollapsed && content?.contains(sel.anchorNode)) {
+				// (After a mark toggled at a caret, or Enter carrying stored marks, the state is the stored marks', which a row has to give)
 				v.push(...t.checkPressed(pressed, t.marksAt(sel.anchorNode, content)));
 			}
 			// 10: the clipboard
