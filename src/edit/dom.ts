@@ -14,8 +14,8 @@
  * points follow the nodes around them as they are removed or split); points
  * become positions again with `posFromDom` at the end.
  */
-import { domFromPos, elementAt, firstCaretIn, isNodeSel, lastCaretIn, pathOf, posFromDom, resolveCaret, selRange, isCollapsed, type DomPoint, type Pos } from './position';
-import { hasContent, isAtom, isBareInline, isBlockRole, keepsWhitespace, roleOf, TYPING_ATTR, UI_ATTR, UNSPLITTABLE_TAGS } from './schema';
+import { domFromPos, elementAt, firstCaretIn, isNodeSel, lastCaretIn, pathOf, posFromDom, resolveCaret, selRange, isCollapsed, type DomPoint, type Pos, type Sel } from './position';
+import { hasContent, INLINE_ATOM_TAGS, isAtom, isBareInline, isBlockRole, keepsWhitespace, roleOf, TYPING_ATTR, UI_ATTR, UNSPLITTABLE_TAGS } from './schema';
 import { ensureCaretBlock, typingLine } from './nav';
 import { effectiveMarks, storedAt } from './marks';
 import { outdentList } from './blocks';
@@ -286,9 +286,13 @@ export function insertText(tr: Tr, text: string): Pos {
 	const pt = pastLinkEnd(holder, domFromPos(root, p)!);
 	const pre = keepsWhitespace(pt.node, root);
 	const raw = text.replace(/\r\n?/g, '\n').replace(/\n/g, pre ? '\n' : ' ');
-	const s = visibleText(raw, charBefore(holder, pt), charAfter(holder, pt), pre);
-	if (isText(pt.node)) pt.node.insertData(pt.offset, s);
-	else {
+	const prev = charBefore(holder, pt);
+	const s = visibleText(raw, prev, charAfter(holder, pt), pre);
+	if (isText(pt.node)) {
+		pt.node.insertData(pt.offset, s);
+		// Preformatted text: the newline Enter added so an empty last line shows (a pre's last newline makes no line) goes once the line has text
+		if (pre && prev === '\n' && !s.endsWith('\n') && pt.node.data.slice(pt.offset + s.length) === '\n' && !pt.node.nextSibling && pt.node.parentNode === holder) pt.node.deleteData(pt.node.length - 1, 1);
+	} else {
 		const node = pt.node.childNodes[pt.offset] ?? null;
 		pt.node.insertBefore(tr.doc.createTextNode(s), node);
 		// The placeholder of an empty leaf goes (N3 would leave a lone <br> after text alone too)
@@ -480,6 +484,62 @@ export function deleteRange(tr: Tr, from0?: Pos, to0?: Pos, opts: { keepSpaces?:
 }
 
 /**
+ * An empty inline element kept for its class (an icon, `<i class="fa
+ * fa-star"></i>`) right before (`back`) or after a caret in its holder, past
+ * empty text and into or out of inline elements; null when a character, a
+ * line break, another atom or the holder's edge comes first. Backspace and
+ * Delete take such an element as one unit: it has no text of its own for the
+ * browser to delete, which is why the browsers each delete something else.
+ */
+export function iconBeside(root: Element, p: Pos, back: boolean): Element | null {
+	const holder = holderOf(root, p);
+	const pt = holder && domFromPos(root, p);
+	if (!holder || !pt) return null;
+	let node: Node = pt.node;
+	let off = pt.offset;
+	for (;;) {
+		if (isText(node)) {
+			if (back ? off > 0 : off < node.length) return null;
+			off = indexOf(node) + (back ? 0 : 1);
+			node = node.parentNode!;
+			continue;
+		}
+		const c: ChildNode | undefined = node.childNodes[back ? off - 1 : off];
+		if (!c) {
+			if (node === holder || !isEl(node) || isBlockRole(node) || !node.parentNode) return null;
+			off = indexOf(node) + (back ? 0 : 1);
+			node = node.parentNode;
+			continue;
+		}
+		if (isText(c)) {
+			if (c.length) return null;
+			off += back ? -1 : 1;
+			continue;
+		}
+		if (!isEl(c)) return null;
+		if (isIcon(c)) return c;
+		if (isAtom(c) || isBlockRole(c)) return null;
+		node = c;
+		off = back ? c.childNodes.length : 0;
+	}
+}
+
+/** An icon: an empty inline atom that is one by its class, not by its tag (an <img> or <br> is not). */
+function isIcon(el: Element): boolean {
+	return roleOf(el) === 'inline-atom' && !INLINE_ATOM_TAGS.has(tag(el)) && !el.firstChild && !el.hasAttribute('data-bf-ui') && !el.classList.contains('bf-dictation');
+}
+
+/** Delete an inline element as one unit (with deleteRange's space handling); the caret goes where it was. */
+export function deleteInline(tr: Tr, el: Element): Pos {
+	const parent = el.parentNode!;
+	const i = indexOf(el);
+	const from = posFromDom(tr.root, parent, i, 1);
+	const to = posFromDom(tr.root, parent, i + 1, -1);
+	if (!from || !to) return tr.sel.focus;
+	return deleteRange(tr, from, to);
+}
+
+/**
  * Two spaces meeting where text was deleted (a word cut from between two)
  * show as one: the second goes, as the browsers' own delete does.
  */
@@ -566,6 +626,12 @@ function joinInto(tr: Tr, at: Range, source: Element, target: Element | null): v
 	const frag = tr.doc.createDocumentFragment();
 	for (const n of moved) frag.append(n);
 	const insert = at.cloneRange();
+	// The joined content keeps its own marks only: not inside the target's last mark, link or span
+	if (target) {
+		const out = outOfInline(target, { node: insert.startContainer, offset: insert.startOffset });
+		insert.setStart(out.node, out.offset);
+		insert.collapse(true);
+	}
 	if (frag.childNodes.length) {
 		// Into the target's last line: a trailing placeholder <br> there goes
 		const sc = insert.startContainer;
@@ -582,6 +648,30 @@ function joinInto(tr: Tr, at: Range, source: Element, target: Element | null): v
 		tr.touch(li);
 	}
 	removeEmpty(source, root, tr, target?.contains(source) ? target : null);
+}
+
+/**
+ * A point at the end of inline elements (marks, links, spans) moved out of
+ * them to the holder's own level, past nothing but empty text: content put
+ * there takes none of their formatting.
+ */
+function outOfInline(holder: Element, pt: DomPoint): DomPoint {
+	let { node, offset } = pt;
+	const nothingAfter = (from: Node | null) => {
+		for (let n = from; n; n = n.nextSibling) if (!(isText(n) && !n.data)) return false;
+		return true;
+	};
+	while (node !== holder) {
+		const atEnd = isText(node) ? offset >= node.length && nothingAfter(node.nextSibling) : nothingAfter(node.childNodes[offset] ?? null);
+		if (!atEnd) break;
+		const parent = node.parentNode;
+		if (!parent || !holder.contains(parent)) break;
+		// Out of a text node to its parent; out of an inline element only (never a block)
+		if (!isText(node) && (!isEl(node) || isBlockRole(node))) break;
+		offset = indexOf(node) + 1;
+		node = parent;
+	}
+	return { node, offset };
 }
 
 /* ------------------------------------------------------------------ */
@@ -606,6 +696,18 @@ export function joinBackward(tr: Tr): JoinResult {
 	if (!holder) return 'none';
 	// Climb while the block is the first thing in its container
 	let node: Element = holder;
+	// A quote of bare text: it leaves the quote, as the first block of a quote does (a paragraph)
+	if (tag(holder) === 'blockquote' && roleOf(holder) === 'leaf' && holder !== root) {
+		const para = tr.doc.createElement('p');
+		const q = holder;
+		tr.setSel(keepingSel(root, { ...tr.sel, anchor: p, focus: p }, () => {
+			para.append(...Array.from(q.childNodes));
+			q.replaceWith(para);
+		}));
+		tr.touch(para);
+		if (para.parentElement && para.parentElement !== root) tr.touch(para.parentElement);
+		return 'moved';
+	}
 	for (;;) {
 		if (BOUNDARY.has(tag(node)) || node === root) return 'none';
 		const prev = prevSignificant(node);
@@ -627,16 +729,6 @@ export function joinBackward(tr: Tr): JoinResult {
 				if (!q.firstElementChild && !(q.textContent ?? '').trim()) q.remove();
 			}));
 			tr.touch(node);
-			return 'moved';
-		}
-		if (tag(node) === 'blockquote' && node === holder) {
-			// A quote of bare text: a paragraph
-			const para = tr.doc.createElement('p');
-			tr.setSel(keepingSel(root, { ...tr.sel, anchor: p, focus: p }, () => {
-				para.append(...Array.from(node.childNodes));
-				node.replaceWith(para);
-			}));
-			tr.touch(para);
 			return 'moved';
 		}
 		node = parent;
@@ -841,6 +933,12 @@ function wrapRun(tr: Tr, container: Element, pt: DomPoint): Element {
 export function splitBlock(tr: Tr): 'split' | 'break' | 'left' | 'moved' {
 	const root = tr.root;
 	const doc = tr.doc;
+	// A selected inline atom (an image in a line): the caret goes after it, nothing changes
+	const past = afterInlineAtom(root, tr.sel);
+	if (past) {
+		setCaret(tr, past);
+		return 'moved';
+	}
 	// A selected divider or embed: the caret goes to the block after it
 	if (isNodeSel(root, tr.sel)) {
 		const { to } = selRange(tr.sel);
@@ -924,11 +1022,42 @@ export function splitBlock(tr: Tr): 'split' | 'break' | 'left' | 'moved' {
 		setCaret(tr, { block: pathOf(root, holder), offset: 0 });
 		return 'split';
 	} else neu = splitAt(tr, holder, pt);
+	// An item whose nested list went to the new half: a line for the caret before the list (<li>|<ul>…</ul></li>)
+	if (tag(neu) === 'li' && startsWithBlock(neu)) neu.prepend(doc.createElement('br'));
 	const at: Pos = { block: pathOf(root, neu), offset: 0, side: 1 };
 	setCaret(tr, at);
 	// The formatting typed at goes on in the new line (stored marks, for the marks phase)
 	tr.setMarks(storedAt(root, tr.col, at, want));
 	return 'split';
+}
+
+/** Whether an element's first significant child is a block (nothing inline before it but empty marks). */
+function startsWithBlock(el: Element): boolean {
+	for (let n = el.firstChild; n; n = n.nextSibling) {
+		if (isText(n) && !n.data.trim()) continue;
+		if (isEl(n) && !isBlockRole(n) && !isAtom(n) && !hasContent(n, { anchors: true, breaks: true })) continue;
+		return isEl(n) && isBlockRole(n) && !isAtom(n);
+	}
+	return false;
+}
+
+/**
+ * When the selection is exactly one inline atom in a line (a selected
+ * image), the caret just after it; otherwise null.
+ */
+export function afterInlineAtom(root: Element, sel: Pick<Sel, 'anchor' | 'focus'>): Pos | null {
+	if (isCollapsed(sel)) return null;
+	const { from, to } = selRange(sel);
+	if (from.gap || to.gap || to.offset - from.offset !== 1 || from.block.length !== to.block.length || from.block.some((x, i) => x !== to.block[i])) return null;
+	const a = domFromPos(root, from);
+	const b = domFromPos(root, to);
+	if (!a || !b) return null;
+	const r = root.ownerDocument.createRange();
+	r.setStart(a.node, a.offset);
+	r.setEnd(b.node, b.offset);
+	const frag = r.cloneContents();
+	const atoms = Array.from(frag.querySelectorAll('*')).filter((n) => isAtom(n) && tag(n) !== 'br');
+	return !frag.textContent && atoms.length === 1 ? { block: to.block, offset: to.offset } : null;
 }
 
 /**

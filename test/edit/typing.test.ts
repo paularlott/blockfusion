@@ -96,6 +96,8 @@ describe('the fast-path predicate (nativeTextOk)', () => {
 		['<p>alpha </p>', 'alpha', 6, 'x', false, 'after a space that does not show (line end)'],
 		['<p>alpha  beta</p>', 'alpha', 6, 'x', false, 'between two spaces'],
 		['<p> alpha</p>', 'alpha', 0, 'x', false, 'after a leading space'],
+		['<p> alpha</p>', ' alpha', 0, 'x', false, 'before a leading space that does not show (BUG-8: the browser drops it)'],
+		['<p>alpha<br> beta</p>', ' beta', 0, 'x', false, 'before a space at the start of a line (BUG-8)'],
 		['<p><strong>bold</strong>word</p>', 'word', 0, 'x', true, 'at an inline edge, no white space'],
 		['<p>see <a href="#">link</a></p>', 'link', 0, 'x', true, 'after a space that shows, across a link edge'],
 	];
@@ -123,6 +125,12 @@ describe('the fast-path predicate (nativeTextOk)', () => {
 		const { root, d } = await editor('<p>a</p><p><br></p>');
 		d.getSelection()!.collapse(root.children[1], 0);
 		expect(nativeTextOk(root, d, 'x')).toBe(true);
+	});
+
+	it("not into an author's empty paragraph with no placeholder (BUG-18: some browsers type into a new line)", async () => {
+		const { root, d } = await editor('<p>a</p><p></p>');
+		d.getSelection()!.collapse(root.children[1], 0);
+		expect(nativeTextOk(root, d, 'x')).toBe(false);
 	});
 });
 

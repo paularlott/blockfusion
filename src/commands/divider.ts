@@ -1,20 +1,14 @@
 /**
  * Dividers: a plain `<hr>` between blocks of a column's text. Inserting one
  * splits the paragraph at the caret like a block would, and leaves the caret
- * in a paragraph after it. A divider is selected by a click (it has no text to
- * put a caret in) and goes with Delete or Backspace, or by Backspace from the
- * start of the paragraph after it.
+ * in a paragraph after it. A divider is selected by a click, by an arrow key
+ * from the text beside it, or by Backspace (Delete) from the start (end) of
+ * the block after (before) it; once selected, Delete or Backspace removes it.
  */
-import { insertBlockAtom } from '../edit/dom';
+import { deleteRange, insertBlockAtom } from '../edit/dom';
+import { NO_TEXT, edgeCaret, edgeSpot } from '../edit/nav';
 import type { Editor } from '../editor';
-import { typingLine } from '../ui/canvas';
-
-/** The child of `content` that holds a node, or null when the node is content itself. */
-function topChild(content: HTMLElement, node: Node): Node | null {
-	let n: Node | null = node;
-	while (n && n.parentNode !== content) n = n.parentNode;
-	return n;
-}
+import { unitBeside } from '../ui/embedbar';
 
 /** Insert a divider at the caret: the block split around it, the caret in the line after it (CORE-PLAN insertBlockAtom). */
 export function insertDivider(editor: Editor): boolean {
@@ -42,19 +36,22 @@ function mark(editor: Editor, hr: HTMLElement | null): void {
 	hr?.classList.add('bf-selected');
 }
 
+/** Select a divider as a node (a click, or an arrow key from the text beside it). */
+function selectDivider(editor: Editor, hr: HTMLElement): void {
+	const d = editor.canvas.doc;
+	const r = d.createRange();
+	r.selectNode(hr);
+	const sel = d.getSelection()!;
+	sel.removeAllRanges();
+	sel.addRange(r);
+	editor.canvas.saveSelection();
+	mark(editor, hr);
+	editor.announce('Divider selected. Press Delete to remove it.');
+}
+
 /** A click: a divider clicked becomes the selection; anything else clears it. */
 export function dividerClick(editor: Editor, target: HTMLElement): void {
-	if (target.tagName === 'HR' && editor.canvas.colOf(target)) {
-		const d = editor.canvas.doc;
-		const r = d.createRange();
-		r.selectNode(target);
-		const sel = d.getSelection()!;
-		sel.removeAllRanges();
-		sel.addRange(r);
-		editor.canvas.saveSelection();
-		mark(editor, target);
-		editor.announce('Divider selected. Press Delete to remove it.');
-	}
+	if (target.tagName === 'HR' && editor.canvas.colOf(target)) selectDivider(editor, target);
 }
 
 /** A divider the selection holds as a node (after a structural edit selected it) shows as selected. */
@@ -70,79 +67,66 @@ export function dividerSelectionChanged(editor: Editor): void {
 }
 
 /**
- * Enter on a selected divider goes on to the text after it (a typing line when
- * there is none), as it does from a selected embed. Typing over one replaces
- * it (src/edit/structural.ts).
+ * Leave a selected divider (Enter, the arrow keys): the caret goes to the
+ * start of the text after it (the end of the text before it); past a divider
+ * that ends the column, into a typing line; next to another block with no
+ * text (a divider, an embed) or the column's start, between the two, where
+ * typing makes a line (nothing changes until then).
  */
-function dividerEnter(editor: Editor, e: KeyboardEvent): boolean {
-	const hr = selectedDivider(editor);
-	if (!hr) return false;
-	e.preventDefault();
+function leaveDivider(editor: Editor, hr: HTMLElement, after: boolean): void {
 	const d = editor.canvas.doc;
-	let next = hr.nextElementSibling;
-	if (!next || next.matches('hr, table, [data-bf-embed], iframe')) {
-		next = typingLine(d);
-		hr.after(next);
+	const sib = after ? hr.nextElementSibling : hr.previousElementSibling;
+	const parent = hr.parentElement!;
+	let r = sib && (!sib.matches(NO_TEXT) || sib.matches('table')) ? edgeSpot(sib, after) : null;
+	if (!r && after && !sib && parent.hasAttribute('data-bf-content')) r = edgeCaret(parent, false);
+	if (!r) {
+		r = d.createRange();
+		r.setStart(parent, Array.prototype.indexOf.call(parent.childNodes, hr) + (after ? 1 : 0));
 	}
-	const r = d.createRange();
-	r.selectNodeContents(next);
 	r.collapse(true);
 	const sel = d.getSelection()!;
 	sel.removeAllRanges();
 	sel.addRange(r);
 	editor.canvas.saveSelection();
 	mark(editor, null);
-	return true;
 }
 
 /**
- * Delete or Backspace on a selected divider, Backspace at the start of the
- * paragraph after one and Delete at the end of the paragraph before one.
+ * Keys on and beside a divider (CORE-PLAN 2.9, 2.10). A selected divider:
+ * Delete or Backspace removes it, Enter and the arrow keys go to the text
+ * after (before) it. Beside one, ArrowRight at the end of the block before it
+ * and ArrowLeft at the start of the block after it select it, so the arrows
+ * pass it in two steps in every browser. (Backspace and Delete beside one
+ * select it first too: joinBackward and joinForward in src/edit/dom.ts.)
  * True when the key was used.
  */
 export function dividerKey(editor: Editor, e: KeyboardEvent): boolean {
-	if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey) return dividerEnter(editor, e);
-	if ((e.key !== 'Backspace' && e.key !== 'Delete') || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return false;
-	const canvas = editor.canvas;
-	const sel = canvas.doc?.getSelection();
-	if (!sel?.rangeCount || !canvas.selectionCol) return false;
-	let hr = selectedDivider(editor);
-	if (!hr && sel.isCollapsed) {
-		const r = sel.getRangeAt(0);
-		const content = canvas.content(canvas.selectionCol);
-		const top = content && topChild(content, r.startContainer);
-		if (top && top.nodeType === 1) {
-			const block = top as Element;
-			const edge = canvas.doc.createRange();
-			if (e.key === 'Backspace') {
-				edge.setStart(block, 0);
-				edge.setEnd(r.startContainer, r.startOffset);
-			} else {
-				edge.setStart(r.startContainer, r.startOffset);
-				edge.setEnd(block, block.childNodes.length);
-			}
-			const empty = !edge.toString() && !edge.cloneContents().querySelector('img, video, audio, iframe, svg, table, hr');
-			const near = e.key === 'Backspace' ? block.previousElementSibling : block.nextElementSibling;
-			if (empty && near?.tagName === 'HR') hr = near as HTMLHRElement;
+	if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return false;
+	const hr = selectedDivider(editor);
+	const arrow = /^Arrow(Left|Right|Up|Down)$/.test(e.key);
+	if (hr) {
+		if (e.key === 'Enter' || (arrow && !e.shiftKey)) {
+			e.preventDefault();
+			leaveDivider(editor, hr, e.key === 'Enter' || e.key === 'ArrowRight' || e.key === 'ArrowDown');
+			return true;
 		}
+		if ((e.key === 'Backspace' || e.key === 'Delete') && !e.shiftKey) {
+			e.preventDefault();
+			removeDivider(editor);
+			return true;
+		}
+		return false;
 	}
-	if (!hr) return false;
+	if ((e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') || e.shiftKey) return false;
+	const s = editor.canvas.doc?.getSelection();
+	const near = s?.rangeCount && s.isCollapsed && editor.canvas.selectionCol ? unitBeside(s.getRangeAt(0), e.key === 'ArrowLeft', 'hr') : null;
+	if (!near) return false;
 	e.preventDefault();
-	const target = hr;
-	editor.runText('Delete divider', (d, content) => {
-		if (!content.contains(target)) return;
-		// The caret goes to the end of the block before, else the start of the one after
-		const before = target.previousElementSibling;
-		const after = target.nextElementSibling;
-		target.remove();
-		const r = d.createRange();
-		if (before && before.tagName !== 'HR') r.selectNodeContents(before), r.collapse(false);
-		else if (after) r.selectNodeContents(after), r.collapse(true);
-		else r.setStart(content, 0), r.collapse(true);
-		const s = d.getSelection()!;
-		s.removeAllRanges();
-		s.addRange(r);
-	});
-	editor.announce('Divider deleted');
+	selectDivider(editor, near);
 	return true;
+}
+
+/** Delete a selected divider: the caret goes to the end of the text before it (deleteRange). */
+function removeDivider(editor: Editor): void {
+	if (editor.edit('Delete divider', (tr) => void deleteRange(tr))) editor.announce('Divider deleted');
 }

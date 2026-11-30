@@ -12,7 +12,7 @@ import type { Editor } from '../editor';
 import { cleanPasteResult, textToHtml, textToTable } from '../paste/clean';
 import { markNewTables, styleNewTables } from '../commands/table';
 import { PENDING_COL, dropTypingLines, stripUiAttrs } from '../ui/canvas';
-import { deleteRange, insertFragment, insertLineBreak, insertText, joinBackward, joinForward, splitBlock, atHolderEdge } from './dom';
+import { deleteInline, deleteRange, holderOf, iconBeside, insertFragment, insertLineBreak, insertText, joinBackward, joinForward, splitBlock, atHolderEdge } from './dom';
 import { isCollapsed, isNodeSel, posFromDom, resolveSel, readSel, type Pos, type Sel } from './position';
 import type { EditOptions, Tr } from './transaction';
 import { isComposing, keepSpaceVisible, nativeDeleteOk } from './typing';
@@ -148,6 +148,11 @@ function onDelete(editor: Editor, e: InputEvent): boolean {
 	// At the edge of a block: a join
 	if (back && atHolderEdge(root, p, false)) return run(editor, e, 'Delete text', (tr) => (joinBackward(tr) === 'none' ? false : undefined));
 	if (!back && atHolderEdge(root, p, true)) return run(editor, e, 'Delete text', (tr) => (joinForward(tr) === 'none' ? false : undefined));
+	// An icon beside the caret (an empty element with a class) goes as one unit, in every browser
+	if (type === 'deleteContentBackward' || type === 'deleteContentForward') {
+		const icon = iconBeside(root, p, back);
+		if (icon) return run(editor, e, 'Delete text', (tr) => void (deleteInline(tr, icon), keepSpaceVisible(tr)));
+	}
 	// Inside a block: native when what goes is in one text node
 	const tr0 = e.getTargetRanges?.()[0];
 	if (tr0) {
@@ -172,6 +177,31 @@ function onDelete(editor: Editor, e: InputEvent): boolean {
 		return run(editor, e, 'Delete text', (tr) => void (deleteRange(tr, from, to), keepSpaceVisible(tr)));
 	}
 	return false;
+}
+
+/**
+ * Backspace at the very start of a column's text (its first list item, a
+ * quote that starts it): WebKit sends no beforeinput when the browser itself
+ * would have nothing to delete, so the editor's join (leave the list, lift
+ * out of the quote) runs from the key. True when it took the key.
+ */
+export function backspaceAtColumnStart(editor: Editor, e: KeyboardEvent): boolean {
+	if (e.key !== 'Backspace' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.isComposing || editor.locked || e.defaultPrevented || isComposing(editor)) return false;
+	const col = editor.canvas.colOf(e.target as Node);
+	if (!col || col === PENDING_COL) return false;
+	const root = editor.canvas.content(col);
+	const live = readSel(editor.canvas.doc);
+	if (!root || !live || live.col !== col || !isCollapsed(live)) return false;
+	const p = resolveSel(root, live).focus;
+	if (p.gap || !atHolderEdge(root, p, false)) return false;
+	// Nothing before it in the column
+	for (let n: Element | null = holderOf(root, p); n && n !== root; n = n.parentElement) {
+		for (let s = n.previousSibling; s; s = s.previousSibling) if (s.nodeType === 1 || (isText(s) && s.data.trim())) return false;
+	}
+	e.preventDefault();
+	editor.edit('Delete text', (tr) => (joinBackward(tr) === 'none' ? false : undefined));
+	after(editor);
+	return true;
 }
 
 const sameHolder = (a: Pos, b: Pos) => !a.gap && a.block.length === b.block.length && a.block.every((x, i) => x === b.block[i]);

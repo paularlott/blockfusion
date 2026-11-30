@@ -38,7 +38,7 @@ import { dropStaleMarks, installMarkInput, marksChanged } from './commands/marks
 import { Canvas, PENDING_COL, dropTypingLines, endsWithoutText, isEmptyContent, stripUiAttrs, textOffsetOf } from './ui/canvas';
 import { ensureCaretBlock } from './edit/nav';
 import { InputRouter } from './edit/input';
-import { cutSelection, dropFromCanvas, installStructuralInput, pasteTransfer } from './edit/structural';
+import { backspaceAtColumnStart, cutSelection, dropFromCanvas, installStructuralInput, pasteTransfer } from './edit/structural';
 import { compositionEnd, compositionStart, insertContentAt, insertPlainText, installTypingInput, isComposing, savedForm, spaceCtx } from './edit/typing';
 import type { StoredMarks } from './edit/marks';
 import { elementAt, isCollapsed, resolveSel, writeSel, type Sel } from './edit/position';
@@ -1378,7 +1378,7 @@ export class Editor {
 			return;
 		}
 		if (this.handleShortcut(e)) return;
-		if (dividerKey(this, e)) return;
+		if (dividerKey(this, e) || backspaceAtColumnStart(this, e)) return;
 		// (Enter, and typing between blocks or over a divider, are transactions at beforeinput:
 		// src/edit/structural.ts. Nothing changes the DOM on keydown)
 		const target = e.target as HTMLElement;

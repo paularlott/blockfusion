@@ -74,11 +74,12 @@ export function currentAlign(editor: Editor): Align | null {
 }
 
 /**
- * Tab and Shift+Tab in a list item: Tab nests the item under
- * the one before it, Shift+Tab takes a nested item out one level. Where that
- * can't be done (the first item, a top-level item) the key is left alone, so
- * Tab still moves on out of the editor and never traps focus. True when it
- * handled the key.
+ * Tab and Shift+Tab in a list item: Tab nests the item under the one before
+ * it, Shift+Tab takes it out one level (a top-level item leaves the list, as
+ * Google Docs and Word do). Tab in an item that can't nest (the first item)
+ * does nothing and keeps focus in the text, so the next key isn't lost
+ * elsewhere; Escape still leaves the text for the column's handle. True when
+ * it handled the key.
  */
 export function listTab(editor: Editor, e: KeyboardEvent): boolean {
 	if (e.key !== 'Tab' || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || e.isComposing) return false;
@@ -91,10 +92,12 @@ export function listTab(editor: Editor, e: KeyboardEvent): boolean {
 	const items = leaves.map((l) => l.closest('li')).filter((li): li is HTMLLIElement => !!li && root.contains(li) && /^(UL|OL)$/.test(li.parentElement?.tagName ?? ''));
 	if (!items.length || items.length !== leaves.length) return false;
 	const first = items[0];
-	if (e.shiftKey ? first.parentElement?.parentElement?.tagName !== 'LI' : first.previousElementSibling?.tagName !== 'LI') return false;
 	e.preventDefault();
-	if (e.shiftKey) indent(editor, -1);
-	else indent(editor, 1);
+	if (!e.shiftKey && first.previousElementSibling?.tagName !== 'LI') {
+		editor.announce('The first item can\'t move in');
+		return true;
+	}
+	indent(editor, e.shiftKey ? -1 : 1);
 	editor.announce(e.shiftKey ? 'Item moved out a level' : 'Item moved in a level');
 	return true;
 }

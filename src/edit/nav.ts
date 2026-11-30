@@ -18,6 +18,7 @@
  * ui/canvas.ts, which re-exports them.
  */
 import { pathOf, resolveCaret, type Pos } from './position';
+import { pointAt } from './structural';
 
 /** The empty page's typing area (ui/canvas.ts PENDING_COL): never given typing lines. */
 const PENDING_COL = 'bf-pending';
@@ -166,47 +167,46 @@ export class CaretNav {
 		// The last ArrowDown's check first, so a key typed straight after goes where it left the caret
 		this.pendingDown?.();
 		this.navKey = isNavKey(e.key);
-		if (e.key === 'ArrowDown' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) this.downPastBlocks();
-		if (e.key === 'ArrowUp' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) this.upPastTable();
+		const plain = !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !e.defaultPrevented;
+		if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && plain && this.cellVertical(e.key === 'ArrowDown')) {
+			e.preventDefault();
+			return;
+		}
+		if (e.key === 'ArrowDown' && plain) this.downPastBlocks();
 	}
 
 	/**
-	 * ArrowUp from the first line of a table that starts the column: Chrome
-	 * puts the caret before the table, Firefox can't leave the cell. When the
-	 * caret hasn't left that line, it goes before the table (a point between
-	 * blocks: typing or pasting there makes a line, ensureCaretBlock).
+	 * ArrowDown (ArrowUp) on the last (first) line of a table cell: the cell
+	 * below (above) in the same column, at the caret's x where it can, or out
+	 * of the table from the last (first) row (before a table that starts the
+	 * column: a point between blocks, where typing makes a line). Chrome and
+	 * Safari go to the next cell of the row instead, and Firefox can't leave
+	 * a table that starts the column. Returns true when it moved the caret.
 	 */
-	private upPastTable(): void {
+	private cellVertical(down: boolean): boolean {
 		const host = this.host;
 		const sel = host.doc.getSelection();
-		if (!sel?.rangeCount || !sel.isCollapsed) return;
+		if (!sel?.rangeCount || !sel.isCollapsed) return false;
 		const r = sel.getRangeAt(0);
 		const colId = host.colOf(r.startContainer);
 		const content = colId ? host.content(colId) : null;
-		if (!content || colId === PENDING_COL) return;
-		let block: Node | null = r.startContainer;
-		while (block && block.parentNode !== content) block = block.parentNode;
-		if (!block || block.nodeType !== 1 || !(block as Element).matches('table')) return;
-		for (let n = block.previousSibling; n; n = n.previousSibling) if (significant(n)) return;
-		const node = r.startContainer;
-		const offset = r.startOffset;
-		const top = r.getBoundingClientRect().top;
-		const table = block as Element;
-		host.win.setTimeout(() => {
-			const now = host.doc.getSelection();
-			if (!now?.rangeCount || !now.isCollapsed) return;
-			const nr = now.getRangeAt(0);
-			if (!table.contains(nr.startContainer)) return;
-			const same = nr.startContainer === node && nr.startOffset === offset;
-			const rect = nr.getBoundingClientRect();
-			// Still on the line it was on (or a line below: nowhere above to go in the table)
-			if (!same && !(rect.top >= top - 2 && (rect.top || rect.bottom))) return;
-			const before = host.doc.createRange();
-			before.setStart(content, Array.prototype.indexOf.call(content.childNodes, table));
-			now.removeAllRanges();
-			now.addRange(before);
-			host.saveSelection();
-		}, 0);
+		if (!content || colId === PENDING_COL) return false;
+		const start = r.startContainer.nodeType === 1 ? (r.startContainer as Element) : r.startContainer.parentElement;
+		const cell = start?.closest('td, th');
+		const row = cell?.parentElement;
+		const table = row?.closest('table') as HTMLTableElement | null | undefined;
+		if (!cell || !row || !table || !content.contains(table)) return false;
+		const at = caretRect(r);
+		if (!onEdgeLine(r, cell, at, down)) return false;
+		const x = at ? at.left : cell.getBoundingClientRect().left;
+		const rows = Array.from(table.rows);
+		const next = rows[rows.indexOf(row as HTMLTableRowElement) + (down ? 1 : -1)];
+		const to = next ? caretInCell(cellAtX(next, x), x, down) : outOfTable(content, table, down);
+		if (!to) return false;
+		sel.removeAllRanges();
+		sel.addRange(to);
+		host.saveSelection();
+		return true;
 	}
 
 	/** Keyup on the canvas document: a navigation key's caret goes into a block. */
@@ -337,6 +337,91 @@ export class CaretNav {
 		this.pendingDown = check;
 		host.win.setTimeout(() => this.pendingDown === check && check(), 0);
 	}
+}
+
+/** The caret's box: the collapsed range's, else the character or element beside it (null in an empty block). */
+function caretRect(r: Range): DOMRect | null {
+	const b = r.getBoundingClientRect();
+	if (b.height) return b;
+	const t = r.cloneRange();
+	const n = r.startContainer;
+	const o = r.startOffset;
+	if (n.nodeType === 3) {
+		if (o) t.setStart(n, o - 1);
+		else if ((n as Text).length) t.setEnd(n, 1);
+	} else {
+		const c = n.childNodes[o] ?? n.childNodes[o - 1];
+		if (c) t.selectNode(c);
+	}
+	const rc = t.getBoundingClientRect();
+	return rc.height ? rc : null;
+}
+
+/** Whether no line of the cell's content lies below (above) the caret's line. */
+function onEdgeLine(r: Range, cell: Element, at: DOMRect | null, down: boolean): boolean {
+	if (!at) return true;
+	const rest = r.cloneRange();
+	if (down) rest.setEnd(cell, cell.childNodes.length);
+	else rest.setStart(cell, 0);
+	for (const rc of Array.from(rest.getClientRects())) {
+		if (!rc.height) continue;
+		if (down ? rc.top >= at.bottom - 1 : rc.bottom <= at.top + 1) return false;
+	}
+	return true;
+}
+
+/** The cell of a row under x (the nearest one when none spans it). */
+function cellAtX(row: HTMLTableRowElement, x: number): Element {
+	const cells = Array.from(row.cells);
+	let best = cells[0];
+	let gap = Infinity;
+	for (const c of cells) {
+		const b = c.getBoundingClientRect();
+		const d = x < b.left ? b.left - x : x > b.right ? x - b.right : 0;
+		if (d < gap) [best, gap] = [c, d];
+	}
+	return best;
+}
+
+/** A caret in a cell on its first (last) line, at x when the browser can say where that is. */
+function caretInCell(cell: Element | undefined, x: number, top: boolean): Range | null {
+	if (!cell) return null;
+	const edge = edgeSpot(cell, top);
+	const line = edge && caretRect(edge);
+	const at = line && pointAt(cell.ownerDocument, x, line.top + line.height / 2);
+	if (at && cell.contains(at.node) && (at.node.nodeType === 3 || at.node !== cell)) {
+		const r = cell.ownerDocument.createRange();
+		r.setStart(at.node, at.offset);
+		return r;
+	}
+	if (edge) return edge;
+	const r = cell.ownerDocument.createRange();
+	r.selectNodeContents(cell);
+	r.collapse(top);
+	return r;
+}
+
+/**
+ * Out of a table from its last (first) row: the text after (before) it, past
+ * rules and embeds; a typing line after a table that ends the column, or the
+ * place before one that starts it (typing there makes a line). Null for a
+ * table inside another block with nothing beside it (the browser's own).
+ */
+function outOfTable(content: Element, table: Element, down: boolean): Range | null {
+	for (let n = down ? table.nextSibling : table.previousSibling; n; n = down ? n.nextSibling : n.previousSibling) {
+		if (!significant(n)) continue;
+		// (bare text beside it, legacy content: the browser's own)
+		if (n.nodeType === 3) return null;
+		const el = n as Element;
+		if (el.matches(NO_TEXT) && !el.matches('table')) continue;
+		const spot = edgeSpot(el, down);
+		if (spot) return spot;
+	}
+	if (table.parentElement !== content) return null;
+	if (down) return edgeCaret(content, false);
+	const r = content.ownerDocument!.createRange();
+	r.setStart(content, Array.prototype.indexOf.call(content.childNodes, table));
+	return r;
 }
 
 const isNavKey = (key: string) => /^(Arrow|Page|Home$|End$)/.test(key);

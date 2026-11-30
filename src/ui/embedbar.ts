@@ -504,17 +504,17 @@ function atEdge(el: Element, r: Range, start: boolean): boolean {
 	return !all.toString() && !all.cloneContents().querySelector('img, iframe, video, audio, table, hr, svg');
 }
 
-/** The unit just before (or after) a caret at the edge of its block, if any. */
-function unitBeside(r: Range, back: boolean): HTMLElement | null {
+/** The unit (or other block matching `sel`, a divider) just before (or after) a caret at the edge of its block, if any. */
+export function unitBeside(r: Range, back: boolean, sel = UNIT): HTMLElement | null {
 	const sc = r.startContainer;
 	if (sc.nodeType === 1 && (sc as Element).hasAttribute('data-bf-content')) {
 		const n = sc.childNodes[back ? r.startOffset - 1 : r.startOffset] as Element | undefined;
-		return n?.matches?.(UNIT) ? (n as HTMLElement) : null;
+		return n?.matches?.(sel) ? (n as HTMLElement) : null;
 	}
 	for (let el = sc.nodeType === 1 ? (sc as Element) : sc.parentElement; el && !el.hasAttribute('data-bf-content'); el = el.parentElement) {
 		if (!atEdge(el, r, back)) return null;
 		const sib = back ? el.previousElementSibling : el.nextElementSibling;
-		if (sib) return sib.matches(UNIT) ? (sib as HTMLElement) : null;
+		if (sib) return sib.matches(sel) ? (sib as HTMLElement) : null;
 	}
 	return null;
 }

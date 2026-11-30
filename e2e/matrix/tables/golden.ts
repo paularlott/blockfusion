@@ -243,14 +243,15 @@ export const GOLDEN: Golden[] = [
 		['quote|p', '<blockquote><p>one</p></blockquote><p>|two</p>', '<blockquote><p>one|</p></blockquote><p>two</p>', '<blockquote><p>one|two</p></blockquote>', '<blockquote><p>one|two</p></blockquote>'],
 		['p|table', `<p>one</p>${table('|a')}`, `<p>one|</p>${table('a')}`, `<p>one</p>${table('|a')}`, `<p>one</p>${table('|a')}`],
 		['table|p', `${table('a')}<p>|two</p>`, `${table('a|')}<p>two</p>`, `${table('a|')}<p>two</p>`, `${table('a|')}<p>two</p>`],
-		// (The divider goes at once, the caret to the end of the block before: the divider's own keys)
-		['p|hr', '<p>one</p><hr><p>|two</p>', '<p>one|</p><hr><p>two</p>', '<p>one|</p><p>two</p>', '<p>one|</p><p>two</p>'],
 		['cell', table('a', '|b'), table('a|', 'b'), table('a', '|b'), table('a|', 'b')],
 		['caption', '<table class="table"><caption>|Cap</caption><tbody><tr><td>a</td></tr></tbody></table><p>x</p>', '<p>x</p><table class="table"><caption>Cap|</caption><tbody><tr><td>a</td></tr></tbody></table>', '<table class="table"><caption>|Cap</caption><tbody><tr><td>a</td></tr></tbody></table><p>x</p>', '<p>x</p><table class="table"><caption>Cap|</caption><tbody><tr><td>a</td></tr></tbody></table>'],
 	] as const).flatMap(([pair, bs, del, wantBs, wantDel]): Golden[] => [
 		{ id: `P5-B ${pair}`, bug: `Backspace at a ${pair} boundary`, context: 'custom', selection: 'custom', html: bs, op: 'backspace', expect: wantBs },
 		{ id: `P5-D ${pair}`, bug: `Delete at a ${pair} boundary`, context: 'custom', selection: 'custom', html: del, op: 'delete', expect: wantDel },
 	]),
+	// A divider beside the caret is selected first, as an embed is (BUG-5); a second press deletes it (P5-R7)
+	{ id: 'P5-B p|hr', bug: 'Backspace after a divider selects it, nothing deleted', context: 'custom', selection: 'custom', html: '<p>one</p><hr><p>|two</p>', op: 'backspace', expect: '<p>one</p><hr><p>two</p>', skipOracles: { pressed: 'a divider selected' } },
+	{ id: 'P5-D p|hr', bug: 'Delete before a divider selects it, nothing deleted', context: 'custom', selection: 'custom', html: '<p>one|</p><hr><p>two</p>', op: 'delete', expect: '<p>one</p><hr><p>two</p>', skipOracles: { pressed: 'a divider selected' } },
 	{ id: 'P5-B embed', bug: 'Backspace after an embed selects it, nothing deleted', context: 'custom', selection: 'custom', html: `<p>one</p>${EMBED}<p>|two</p>`, op: 'backspace', expect: `<p>one</p>${EMBED_SAVED}<p>two</p>`, skipOracles: { pressed: 'an embed selected' } },
 	{ id: 'P5-B typing line', bug: 'Backspace in an empty typing line after a table goes back into the table', context: 'after-table', selection: 'end', op: 'arrow-down-backspace', expect: `${BEFORE}${table('one|')}` },
 	{ id: 'P5-B li start', bug: 'Backspace at the start of a nested item outdents it', context: 'custom', selection: 'custom', html: '<ul><li>outer<ul><li>|inner one</li><li>inner two</li></ul></li></ul>', op: 'backspace', expect: '<ul><li>outer</li><li>|inner one<ul><li>inner two</li></ul></li></ul>' },

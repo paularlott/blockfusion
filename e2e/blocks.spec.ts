@@ -29,23 +29,23 @@ test.describe('Tab in a list', () => {
 		expect(await colHtml(page)).toBe('<ul><li>one</li><li>tw#o</li><li>three</li></ul>');
 	});
 
-	test('Tab in the first item and Shift+Tab at the top level leave the key alone (no focus trap)', async ({ page }) => {
+	test('Tab in the first item does nothing and keeps focus; Shift+Tab at the top level takes the item out of the list', async ({ page }) => {
 		await load(page, '<ol><li>fi|rst</li><li>second</li></ol>');
 		const before = await colHtml(page);
 		const prevented = await page.evaluate(() => {
 			const ed = (window as any).ed;
 			const d = ed.canvas.doc as Document;
 			const target = d.querySelector('[data-bf-content]')!;
-			const out: boolean[] = [];
-			for (const shiftKey of [false, true]) {
-				const e = new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true });
-				target.dispatchEvent(e);
-				out.push(e.defaultPrevented);
-			}
-			return out;
+			const e = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+			target.dispatchEvent(e);
+			return e.defaultPrevented;
 		});
-		expect(prevented).toEqual([false, false]);
+		// (Escape still leaves the text for the column's handle: no focus trap)
+		expect(prevented).toBe(true);
 		expect(await colHtml(page)).toBe(before);
+		await page.keyboard.press('Shift+Tab');
+		await settle(page);
+		expect(await colHtml(page)).toBe('<p>first</p><ol><li>second</li></ol>');
 	});
 
 	test('Tab over two items nests both, one undo step', async ({ page }) => {
