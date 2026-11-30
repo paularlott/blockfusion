@@ -141,6 +141,14 @@ All notable changes to BlockFusion are recorded here. The format follows
   of the column in Safari) lifts it out; Enter on a selected inline image moves past it instead of
   deleting it; typing in an empty `<p></p>` uses it; and ↑/↓ in a table go to the cell above or
   below, not the next cell in the row.
+- Clipboard and paste: text cut or dragged from inside bold, italic or a link keeps that formatting
+  when pasted or dropped; copies keep links and image sources as written (a link to `#top` no
+  longer pastes as the page's full address), as the editor now writes every copy itself; a list
+  pasted into a list item adds its items to that list instead of nesting a new one; paragraphs
+  pasted into a table cell or list item of plain text become lines in it, as Enter makes them there;
+  text pasted into a code block keeps its lines as new lines (and its indentation); an image cut and
+  pasted back keeps the spaces either side; and Replace and Replace all give the paragraphs they
+  change the same tidy tags as any other edit (`<b>` to `<strong>`), leaving the others as written.
 - Block commands are the editor's own, the same in every browser: Paragraph, Heading 1-6 and
   Preformatted keep the block's attributes (a right-to-left paragraph made a heading keeps
   `dir="rtl"`); a bulleted or numbered list on a paragraph with line breaks keeps it as one item in

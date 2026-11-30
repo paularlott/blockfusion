@@ -165,8 +165,15 @@ rows('insertFragment', (tr) => insertFragment(tr, frag('<p>one</p><p>two <b>bold
 	['<p>|<br></p>', '<p>one</p><p>two <strong>bold|</strong></p>'],
 	['<h2>ab|</h2>', '<h2>abone</h2><p>two <strong>bold|</strong></p>'],
 	['<table><caption>Ca|p</caption><tbody><tr><td>a</td></tr></tbody></table>', '<table><caption>Caone<br>two <strong>bold|</strong>p</caption><tbody><tr><td>a</td></tr></tbody></table>'],
-	['<table><tbody><tr><td>ce|ll</td></tr></tbody></table>', '<table><tbody><tr><td>ceone<p>two <strong>bold|</strong>ll</p></td></tr></tbody></table>'],
-	['<ul><li>it|em</li></ul>', '<ul><li>itone<p>two <strong>bold|</strong>em</p></li></ul>'],
+	// BUG-10: paragraphs into a cell, item or definition of text become its lines (as Enter makes them there)
+	['<table><tbody><tr><td>ce|ll</td></tr></tbody></table>', '<table><tbody><tr><td>ceone<br>two <strong>bold|</strong>ll</td></tr></tbody></table>'],
+	['<table><tbody><tr><td>|</td></tr></tbody></table>', '<table><tbody><tr><td>one<br>two <strong>bold|</strong></td></tr></tbody></table>'],
+	['<ul><li>it|em</li></ul>', '<ul><li>itone<br>two <strong>bold|</strong>em</li></ul>'],
+	['<dl><dt>t</dt><dd>de|f</dd></dl>', '<dl><dt>t</dt><dd>deone<br>two <strong>bold|</strong>f</dd></dl>'],
+	// A cell holding paragraphs: the paragraph splits as anywhere
+	['<table><tbody><tr><td><p>ce|ll</p></td></tr></tbody></table>', '<table><tbody><tr><td><p>ceone</p><p>two <strong>bold|</strong>ll</p></td></tr></tbody></table>'],
+	// BUG-11: a code block takes the lines as new lines
+	['<pre>co|de</pre>', '<pre>coone\ntwo <strong>bold|</strong>de</pre>'],
 	['|<table><tbody><tr><td>a</td></tr></tbody></table>', '<p>one</p><p>two <strong>bold|</strong></p><table><tbody><tr><td>a</td></tr></tbody></table>'],
 	['<p>a[b</p><p>c]d</p>', '<p>aone</p><p>two <strong>bold|</strong>d</p>'],
 ]);
@@ -179,6 +186,23 @@ rows('insertFragment: inline', (tr) => insertFragment(tr, frag('some <b>bold</b>
 rows('insertFragment: one paragraph is inline', (tr) => insertFragment(tr, frag('<p>Pasted <b>line</b></p>')), [
 	['<table><tbody><tr><td>ce|ll</td></tr></tbody></table>', '<table><tbody><tr><td>cePasted <strong>line|</strong>ll</td></tr></tbody></table>'],
 	['|<table><tbody><tr><td>a</td></tr></tbody></table>', '<p>Pasted <strong>line|</strong></p><table><tbody><tr><td>a</td></tr></tbody></table>'],
+]);
+
+// BUG-9: a list into a list item of text: its items join the list
+rows('insertFragment: a list into a list item', (tr) => insertFragment(tr, frag('<ul><li>X</li><li>Y</li></ul>')), [
+	['<ul><li>ab|</li></ul>', '<ul><li>abX</li><li>Y|</li></ul>'],
+	['<ul><li>ab|cd</li><li>e</li></ul>', '<ul><li>abX</li><li>Y|cd</li><li>e</li></ul>'],
+	['<ol><li>|<br></li></ol>', '<ol><li>X</li><li>Y|</li></ol>'],
+	// The item's own sub-list goes with the last pasted item, as Enter takes it
+	['<ul><li>a</li><li>b|<ul><li>n</li></ul></li></ul>', '<ul><li>a</li><li>bX</li><li>Y|<ul><li>n</li></ul></li></ul>'],
+]);
+
+rows('insertFragment: a nested list into a list item', (tr) => insertFragment(tr, frag('<ol><li>X<ul><li>n</li></ul></li><li>Y<ul><li>m</li></ul></li></ol>')), [
+	['<ul><li>ab|cd</li></ul>', '<ul><li>abX<ul><li>n</li></ul></li><li>Y<ul><li>m|cd</li></ul></li></ul>'],
+]);
+
+rows('insertFragment: one item into a list item', (tr) => insertFragment(tr, frag('<ul><li><p>X</p></li></ul>')), [
+	['<ul><li>ab|cd</li></ul>', '<ul><li>abX|cd</li></ul>'],
 ]);
 
 rows('insertFragment: a table', (tr) => insertFragment(tr, frag('<table><tbody><tr><td>t</td></tr></tbody></table>')), [

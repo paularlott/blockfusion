@@ -12,8 +12,9 @@ import type { Editor } from '../editor';
 import { cleanPasteResult, textToHtml, textToTable } from '../paste/clean';
 import { markNewTables, styleNewTables } from '../commands/table';
 import { PENDING_COL, dropTypingLines, stripUiAttrs } from '../ui/canvas';
-import { deleteInline, deleteRange, holderOf, iconBeside, insertFragment, insertLineBreak, insertText, joinBackward, joinForward, splitBlock, atHolderEdge } from './dom';
+import { deleteInline, deleteRange, holderOf, iconBeside, insertFragment, insertionPoint, insertLineBreak, insertText, joinBackward, joinForward, splitBlock, atHolderEdge } from './dom';
 import { isCollapsed, isNodeSel, posFromDom, resolveSel, readSel, type Pos, type Sel } from './position';
+import { isAtom, keepsWhitespace, roleOf } from './schema';
 import type { EditOptions, Tr } from './transaction';
 import { isComposing, keepSpaceVisible, nativeDeleteOk } from './typing';
 
@@ -107,7 +108,7 @@ export function installStructuralInput(editor: Editor): void {
 			if (!t) return false;
 			const text = e.data ?? e.dataTransfer?.getData('text/plain') ?? '';
 			e.preventDefault();
-			if (text) pasteText(editor, text, 'Paste');
+			if (text) editor.edit('Paste', (tr) => pasteTextIn(tr, editor, text));
 			return true;
 		},
 	);
@@ -210,10 +211,24 @@ const sameHolder = (a: Pos, b: Pos) => !a.gap && a.block.length === b.block.leng
 /* Clipboard                                                           */
 /* ------------------------------------------------------------------ */
 
-/** A range of the canvas as the clipboard gets it: the content as saved (editor-only markup off). */
+/**
+ * A range of the canvas as the clipboard gets it: the content as saved
+ * (editor-only markup off, links and image sources as the author wrote
+ * them). A range wholly inside inline elements (a bold word, part of a
+ * link) carries them, up to its block, as the browsers' own copy does.
+ */
 export function serialiseRange(range: Range): string {
 	const box = range.startContainer.ownerDocument!.createElement('div');
-	box.append(range.cloneContents());
+	let content: Node = range.cloneContents();
+	const common = range.commonAncestorContainer;
+	for (let el = isText(common) ? common.parentElement : (common as Element); el; el = el.parentElement) {
+		const role = roleOf(el);
+		if (role !== 'mark' && role !== 'opaque') break;
+		const wrap = el.cloneNode(false) as Element;
+		wrap.append(content);
+		content = wrap;
+	}
+	box.append(content);
 	for (const m of Array.from(box.querySelectorAll('.bf-dictation'))) m.remove();
 	dropTypingLines(box);
 	stripUiAttrs(box);
@@ -242,20 +257,36 @@ export function cutSelection(editor: Editor, e: ClipboardEvent): void {
 	}
 	e.preventDefault();
 	editor.canvas.saveSelection();
-	editor.edit('Cut', (tr) => void deleteRange(tr));
+	// A selected image (or other inline atom): the spaces either side stay, so pasting it back gives
+	// what was there. Cut text closes up a doubled space, as deleting it does.
+	const one = range.startContainer === range.endContainer && range.endOffset - range.startOffset === 1 ? range.startContainer.childNodes[range.startOffset] : null;
+	const keepSpaces = !!one && one.nodeType === 1 && isAtom(one);
+	editor.edit('Cut', (tr) => void deleteRange(tr, undefined, undefined, { keepSpaces }));
 	after(editor);
 }
 
-/** Plain text at the caret: one line as text (with the stored marks), several as paragraphs (or a table of tab-separated rows). */
-function pasteText(editor: Editor, text: string, label: string): boolean {
-	return editor.edit(label, (tr) => {
-		if (!/\n/.test(text.replace(/\n+$/, ''))) {
-			insertText(tr, text.replace(/\n+$/, ''));
-			return;
-		}
-		insertFragment(tr, parse(tr.doc, markNewTables(textToTable(text) ?? textToHtml(text))));
-		styleNewTables(tr.root, editor.converter);
-	});
+/** Whether the caret (after the selection is deleted) is in a block that keeps white space (a code block). */
+function inPre(tr: Tr): boolean {
+	const holder = holderOf(tr.root, insertionPoint(tr));
+	return !!holder && keepsWhitespace(holder, tr.root);
+}
+
+/**
+ * Plain text at the caret: one line as text (with the stored marks),
+ * several as paragraphs (or a table of tab-separated rows). In a code
+ * block the text goes in as it is, its lines as new lines.
+ */
+function pasteTextIn(tr: Tr, editor: Editor, text: string): void {
+	if (inPre(tr)) {
+		insertText(tr, text);
+		return;
+	}
+	if (!/\n/.test(text.replace(/\n+$/, ''))) {
+		insertText(tr, text.replace(/\n+$/, ''));
+		return;
+	}
+	insertFragment(tr, parse(tr.doc, markNewTables(textToTable(text) ?? textToHtml(text))));
+	styleNewTables(tr.root, editor.converter);
 }
 
 function parse(doc: Document, html: string): DocumentFragment {
@@ -280,12 +311,13 @@ export function pasteTransfer(editor: Editor, data: DataTransfer, label: string)
 	}
 	// Nothing usable (an empty clipboard): leave the text as it is
 	if (!cleaned?.html && !text) return;
-	if (cleaned && (cleaned.html || !text)) {
-		editor.edit(label, (tr) => {
+	editor.edit(label, (tr) => {
+		// Into a code block the plain text goes when there is some: a copy from a code editor or a page comes as lines
+		if (cleaned && (cleaned.html || !text) && !(text && inPre(tr))) {
 			insertFragment(tr, parse(tr.doc, markNewTables(cleaned.html)));
 			styleNewTables(tr.root, editor.converter);
-		});
-	} else pasteText(editor, text, label);
+		} else pasteTextIn(tr, editor, text);
+	});
 	after(editor);
 	const n = cleaned?.droppedImages ?? 0;
 	if (n)

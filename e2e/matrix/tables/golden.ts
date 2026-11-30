@@ -186,7 +186,7 @@ export const GOLDEN: Golden[] = [
 	{ id: 'M-merge-arrowed', bug: 'a block only arrowed through keeps its adjacent <strong>', context: 'custom', selection: 'custom', html: '<p>x|</p><p><strong>a</strong><strong>b</strong></p><p>end</p>', op: 'arrow-down', expect: '<p>x</p><p><strong>a</strong><strong>b</strong></p><p>end</p>' },
 	// Paste into a definition stays in it (found by T2 after P3)
 	{ id: 'M-dd-paste-inline', bug: 'paste of inline HTML into a <dd> landed in the <dl>', context: 'dl', selection: 'end', op: 'paste-inline', expect: N('<dl><dt>term</dt><dd>definitionsome <strong>bold</strong> text|</dd></dl>') },
-	{ id: 'M-dd-paste-blocks', bug: 'paste of HTML blocks into a <dd> landed in the <dl>', context: 'dl', selection: 'end', op: 'paste-blocks', expect: N('<dl><dt>term</dt><dd>definitionone<p>two <strong>bold|</strong></p></dd></dl>') },
+	{ id: 'M-dd-paste-blocks', bug: 'paste of HTML blocks into a <dd> landed in the <dl>', context: 'dl', selection: 'end', op: 'paste-blocks', expect: N('<dl><dt>term</dt><dd>definitionone<br>two <strong>bold|</strong></dd></dl>') },
 	// P3: links
 	{ id: 'L-add', bug: 'link over a word', context: 'p', selection: 'word', op: 'link-add', expect: N('<p>alpha <a href="#n">beta</a> gamma</p>') },
 	{ id: 'L-add-caret', bug: 'link at a caret: its address as its text', context: 'p', selection: 'mid', op: 'link-add', expect: N('<p>alpha be<a href="#n">#n</a>|ta gamma</p>') },
@@ -273,8 +273,8 @@ export const GOLDEN: Golden[] = [
 	{ id: 'P5-P8', bug: 'inline HTML into the middle of a paragraph', context: 'p', selection: 'mid', op: 'paste-inline', expect: N('<p>alpha besome <strong>bold</strong> text|ta gamma</p>') },
 	{ id: 'P5-P9', bug: 'HTML blocks into the middle of a paragraph: first and last joined', context: 'p', selection: 'mid', op: 'paste-blocks', expect: N('<p>alpha beone</p><p>two <strong>bold|</strong>ta gamma</p>') },
 	{ id: 'P5-P10', bug: 'HTML blocks into an empty column', context: 'empty-col', selection: 'empty', op: 'paste-blocks', expect: '<p>one</p><p>two <strong>bold|</strong></p>' },
-	{ id: 'P5-P11', bug: 'HTML blocks into a list item', context: 'ul', selection: 'end', op: 'paste-blocks', expect: N('<ul><li>one</li><li>two</li><li>threeone<p>two <strong>bold|</strong></p></li></ul>') },
-	{ id: 'P5-P12', bug: 'HTML blocks into a cell', context: 'td-bare', selection: 'end', op: 'paste-blocks', expect: N(table('cell one', 'cell twoone<p>two <strong>bold|</strong></p>')) },
+	{ id: 'P5-P11', bug: 'HTML blocks into a list item: lines (BUG-10)', context: 'ul', selection: 'end', op: 'paste-blocks', expect: N('<ul><li>one</li><li>two</li><li>threeone<br>two <strong>bold|</strong></li></ul>') },
+	{ id: 'P5-P12', bug: 'HTML blocks into a cell: lines (BUG-10)', context: 'td-bare', selection: 'end', op: 'paste-blocks', expect: N(table('cell one', 'cell twoone<br>two <strong>bold|</strong>')) },
 	{ id: 'P5-P13', bug: 'HTML blocks into a caption: lines', context: 'caption', selection: 'end', op: 'paste-blocks', expect: N('<table class="table"><caption>Captionone<br>two <strong>bold|</strong></caption><tbody><tr><td>a</td></tr></tbody></table>') },
 	{ id: 'P5-P14', bug: 'HTML blocks over a range across blocks', context: 'mixed', selection: 'p-h2', op: 'paste-blocks', expect: '<p>paone</p><p>two <strong>bold|</strong>ad two</p><ul><li>item three</li></ul><blockquote><p>quote four</p></blockquote><p>para five</p>' },
 	{ id: 'P5-P15', bug: 'a paste from Word into an empty column', context: 'empty-col', selection: 'empty', op: 'paste-word', expect: '<p><strong>Heading text</strong></p><ul><li>First point</li><li>Second point|</li></ul>' },

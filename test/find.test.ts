@@ -91,6 +91,14 @@ describe('replacing', () => {
 		expect(replaceInHtml('<p>cat cat</p>', 'cat', 'cats').html).toBe('<p>cats cats</p>');
 	});
 
+	it('BUG-20 the blocks a replacement changed are normalised as edited blocks; the others stay as written', () => {
+		expect(replaceInHtml('<p><b>keep</b> cat</p><p><b>other</b> <i>dog</i></p>', 'cat', 'dog').html).toBe('<p><strong>keep</strong> dog</p><p><b>other</b> <i>dog</i></p>');
+		expect(replaceInHtml('<ul><li><i>a</i> cat</li><li><b>b</b></li></ul>', 'cat', '').html).toBe('<ul><li><em>a</em> </li><li><b>b</b></li></ul>');
+		expect(replaceInHtml('<p><b>x</b><b>cat</b></p>', 'cat', 'dog').html).toBe('<p><strong>xdog</strong></p>');
+		// Text removed from the column itself: no block was edited
+		expect(replaceInHtml('<p><b>x</b></p>cat', 'cat', '').html).toBe('<p><b>x</b></p>');
+	});
+
 	it('the replacement is text, never markup', () => {
 		expect(replaceInHtml('<p>x</p>', 'x', '<b>y</b>').html).toBe('<p>&lt;b&gt;y&lt;/b&gt;</p>');
 	});

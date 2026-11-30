@@ -35,10 +35,10 @@ import type {
 import { dividerClick, dividerKey, dividerSelectionChanged } from './commands/divider';
 import { fluidImage, insertImage } from './commands/image';
 import { dropStaleMarks, installMarkInput, marksChanged } from './commands/marks';
-import { Canvas, PENDING_COL, dropTypingLines, endsWithoutText, isEmptyContent, stripUiAttrs, textOffsetOf } from './ui/canvas';
+import { Canvas, PENDING_COL, endsWithoutText, isEmptyContent, textOffsetOf } from './ui/canvas';
 import { ensureCaretBlock } from './edit/nav';
 import { InputRouter } from './edit/input';
-import { backspaceAtColumnStart, cutSelection, dropFromCanvas, installStructuralInput, pasteTransfer } from './edit/structural';
+import { backspaceAtColumnStart, cutSelection, dropFromCanvas, installStructuralInput, pasteTransfer, serialiseRange } from './edit/structural';
 import { compositionEnd, compositionStart, insertContentAt, insertPlainText, installTypingInput, isComposing, savedForm, spaceCtx } from './edit/typing';
 import type { StoredMarks } from './edit/marks';
 import { elementAt, isCollapsed, resolveSel, writeSel, type Sel } from './edit/position';
@@ -1596,31 +1596,24 @@ export class Editor {
 	}
 
 	/**
-	 * Copy or cut from a column: when the selection holds editor-only markup
-	 * (an embed's editing attributes, a typing line, a selected image's mark),
-	 * the clipboard gets the content as it is saved instead of the browser's
-	 * copy of the canvas. Otherwise the browser copies as usual.
+	 * Copy or cut from a column: the clipboard gets the content as it is
+	 * saved (src/edit/structural.ts `serialiseRange`), not the browser's copy
+	 * of the canvas: editor-only markup off, and links and image sources as
+	 * the author wrote them (the browsers write them resolved, so a link to
+	 * "#top" would paste as this page's address). A plugin that wrote the
+	 * clipboard already (the table plugin, for styled cells) wins.
 	 */
 	onCanvasCopy(e: ClipboardEvent): void {
 		if (e.type === 'cut') return cutSelection(this, e);
 		if (e.defaultPrevented || !e.clipboardData) return;
 		const sel = this.canvas.doc.getSelection();
-		if (!sel?.rangeCount || sel.isCollapsed) return;
+		// Several ranges (Firefox's selection of table cells): the browser's copy
+		if (!sel || sel.rangeCount !== 1 || sel.isCollapsed) return;
 		const range = sel.getRangeAt(0);
 		const colId = this.canvas.colOf(range.commonAncestorContainer);
 		if (!colId || colId === PENDING_COL) return;
-		const box = this.canvas.doc.createElement('div');
-		box.append(range.cloneContents());
-		if (!box.querySelector('[data-bf-ui], .bf-selected, .bf-dictation')) return;
-		for (const m of Array.from(box.querySelectorAll('.bf-dictation'))) m.remove();
-		dropTypingLines(box);
-		stripUiAttrs(box);
-		for (const el of Array.from(box.querySelectorAll('.bf-selected'))) {
-			el.classList.remove('bf-selected');
-			if (!el.getAttribute('class')) el.removeAttribute('class');
-		}
 		e.preventDefault();
-		e.clipboardData.setData('text/html', box.innerHTML);
+		e.clipboardData.setData('text/html', serialiseRange(range));
 		e.clipboardData.setData('text/plain', sel.toString());
 	}
 

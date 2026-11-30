@@ -88,3 +88,61 @@ describe('structural input', () => {
 		expect(e.defaultPrevented).toBe(false);
 	});
 });
+
+/** Select from `offset` characters into the first text holding `text` to `end` characters into it. */
+function select(root: HTMLElement, text: string, from: number, to: number): void {
+	const d = root.ownerDocument;
+	const w = d.createTreeWalker(root, 4);
+	for (let n = w.nextNode(); n; n = w.nextNode()) {
+		if (!n.textContent!.includes(text)) continue;
+		root.focus();
+		const at = n.textContent!.indexOf(text);
+		d.getSelection()!.setBaseAndExtent(n, at + from, n, at + to);
+		return;
+	}
+	throw new Error(`no text ${text}`);
+}
+
+/** A clipboard event (copy, cut, paste) at the selection, with a clipboard that keeps what is written to it. */
+function clip(root: HTMLElement, type: 'copy' | 'cut' | 'paste', data: Record<string, string> = {}): { event: Event; data: Record<string, string> } {
+	const d = root.ownerDocument;
+	const win = d.defaultView as unknown as typeof globalThis;
+	const event = new win.Event(type, { bubbles: true, cancelable: true });
+	Object.defineProperty(event, 'clipboardData', {
+		value: { getData: (t: string) => data[t] ?? '', setData: (t: string, v: string) => void (data[t] = v), types: Object.keys(data), files: [], items: [] },
+	});
+	const n = d.getSelection()!.focusNode!;
+	(n.nodeType === 1 ? (n as Element) : n.parentElement!).dispatchEvent(event);
+	return { event, data };
+}
+
+describe('clipboard', () => {
+	it('BUG-17 copy writes the content as saved: links as the author wrote them, the marks around the selection kept', async () => {
+		const { root } = await editor('<p><strong><a href="#l">link</a></strong> y</p>');
+		select(root, 'link', 2, 4);
+		const { event, data } = clip(root, 'copy');
+		expect(event.defaultPrevented).toBe(true);
+		expect(data['text/html']).toBe('<strong><a href="#l">nk</a></strong>');
+		expect(data['text/plain']).toBe('nk');
+	});
+
+	it('BUG-2 cut of text inside marks carries them', async () => {
+		const { ed, root } = await editor('<p>x <strong><em>bold</em></strong> y</p>');
+		select(root, 'bold', 0, 4);
+		const { data } = clip(root, 'cut');
+		expect(data['text/html']).toBe('<strong><em>bold</em></strong>');
+		expect(ed.doc.rows[0].cols[0].html).toBe('<p>x  y</p>');
+		clip(root, 'paste', data);
+		expect(ed.doc.rows[0].cols[0].html).toBe('<p>x <strong><em>bold</em></strong> y</p>');
+	});
+
+	it('BUG-11 plain text pasted into a code block goes in as lines, the HTML of the copy ignored', async () => {
+		const { ed, root } = await editor('<pre>ab</pre><pre>cd</pre>');
+		caret(root, 'ab', 2);
+		clip(root, 'paste', { 'text/plain': 'x\n  y' });
+		expect(ed.doc.rows[0].cols[0].html).toBe('<pre>abx\n  y</pre><pre>cd</pre>');
+		caret(root, 'cd', 2);
+		clip(root, 'paste', { 'text/html': '<p>x</p><p>y</p>', 'text/plain': 'x\ny' });
+		expect(ed.doc.rows[0].cols[0].html).toBe('<pre>abx\n  y</pre><pre>cdx\ny</pre>');
+	});
+});
