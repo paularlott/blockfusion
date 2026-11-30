@@ -1532,10 +1532,12 @@ select.bf-input {
 .bf-tablebar-btn {
 	padding-inline: 8px;
 }
-.bf-tablebar-icon {
+.bf-tablebar-icon,
+.bf-bar-icon {
 	padding-inline: 6px;
 }
-.bf-tablebar-sep {
+.bf-tablebar-sep,
+.bf-bar-sep {
 	align-self: stretch;
 	width: 1px;
 	margin: 4px 4px;

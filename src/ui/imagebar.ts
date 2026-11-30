@@ -26,7 +26,7 @@ import {
 	type ImageSize,
 } from '../commands/image';
 import type { Editor } from '../editor';
-import { imageDialog, replaceImage } from './dialogs/image';
+import { imageDialog } from './dialogs/image';
 import { h } from './dom';
 import { icon } from './icons';
 import { openMenu, type MenuItem } from './menu';
@@ -68,8 +68,9 @@ export class ImageBar {
 			b.append(h('span', { className: 'bf-imagebar-value' }));
 			b.insertAdjacentHTML('beforeend', icon('chevron').replace('class="bf-icon"', 'class="bf-icon bf-chevron"'));
 		}
-		const replace = btn('Replace…', () => this.img && void replaceImage(this.editor, this.img), { 'aria-haspopup': 'dialog' });
-		const remove = btn('Remove', () => this.remove(), {}, 'bf-imagebar-danger');
+		// Remove: the bin, on its own at the end, as on the table bar
+		const remove = btn('', () => this.remove(), { 'aria-label': 'Remove image', 'data-tip': 'Remove image' }, 'bf-imagebar-danger bf-bar-icon');
+		remove.innerHTML = icon('trash');
 		for (const b of [this.alignBtn, this.sizeBtn]) {
 			b.addEventListener('keydown', (e) => {
 				if (e.key === 'ArrowDown') {
@@ -84,7 +85,7 @@ export class ImageBar {
 			edit,
 			this.alignBtn,
 			this.sizeBtn,
-			replace,
+			h('div', { className: 'bf-bar-sep', role: 'separator', 'aria-orientation': 'vertical' }),
 			remove,
 		);
 		this.setActive(0);
@@ -388,6 +389,7 @@ export class ImageBar {
 	/* ------------------------------------------------------- placement */
 
 	private show(): void {
+		this.editor.toolbar?.addTipArea(this.el);
 		this.el.hidden = false;
 		this.handleBox.hidden = false;
 		this.place();

@@ -65,8 +65,18 @@ export class EmbedTools {
 				this.ratioBtn.click();
 			}
 		});
-		const remove = btn('Remove', () => this.remove(), {}, 'bf-imagebar-danger');
-		this.el = h('div', { className: 'bf-embedbar', role: 'toolbar', 'aria-label': 'Embed', 'aria-orientation': 'horizontal', hidden: true }, editBtn, this.ratioBtn, remove);
+		// Remove: the bin, on its own at the end, as on the table and image bars
+		const remove = btn('', () => this.remove(), { 'aria-label': 'Remove video', 'data-tip': 'Remove video' }, 'bf-imagebar-danger bf-bar-icon');
+		remove.innerHTML = icon('trash');
+		this.el = h(
+			'div',
+			{ className: 'bf-embedbar', role: 'toolbar', 'aria-label': 'Embed', 'aria-orientation': 'horizontal', hidden: true },
+			editBtn,
+			this.ratioBtn,
+			h('div', { className: 'bf-bar-sep', role: 'separator', 'aria-orientation': 'vertical' }),
+			remove,
+		);
+		editor.toolbar.addTipArea(this.el);
 		this.setActive(0);
 		this.el.addEventListener('keydown', (e) => this.onBarKey(e));
 		this.el.addEventListener('focusin', (e) => {
