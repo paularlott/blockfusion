@@ -54,6 +54,13 @@ All notable changes to BlockFusion are recorded here. The format follows
 
 ### Changed
 
+- **Rewritten editing core.** Text editing no longer relies on the browser's editing commands:
+  formatting, block types, lists, quotes, alignment, links, Enter, deletes, cut, paste, drop and
+  inserts are all done by the editor, so Chrome, Edge, Firefox and Safari give the same HTML for the
+  same edit, each edit is one undo step that puts back the whole selection, and the toolbar's state
+  always matches the text. Content you don't edit is saved exactly as it was loaded, down to an
+  author's `<b>`, no-break spaces, empty paragraphs and line breaks; only the blocks you change are
+  tidied. Typing stays fast on long pages. The details follow.
 - Typing, Enter and Backspace on a long page cost about the same as on a short one: a column is
   read back block by block with each unchanged block's HTML cached, a text undo step holds only the
   changed column's HTML (no copy of the whole page), the canvas places its row and column controls

@@ -11,16 +11,10 @@ test('bundle stays within its size budget', async ({}, info) => {
 	// characters and link styles, skins and drafts (75KB before them); 120: table and cell styling;
 	// 121: the editing fixes (typing lines, quotes, ArrowDown past blocks, clean copies, spaces);
 	// 123: inline styles turned off while typing, alignment and quotes done by the editor;
-	// 137: the new editing core (src/edit: schema, positions, normaliser, transactions) beside
-	// the legacy code it replaces, until P8 removes that and sets the budget again;
-	// 143: the inline model and stored marks wired in (runs.ts was tree-shaken before P3).
-	// 151: the block transforms (blocks.ts) and structural input (dom.ts, structural.ts) in use beside the legacy code;
-	// 157: P3, P4 and P5 together (marks, blocks, structural input) beside the legacy code; P8 removes that and resets it.
-	// 158: P7's block cache, text history entries and grouping rules.
-	// 160: P6 typing, input methods and spaces (src/edit/typing.ts) beside the legacy code.
-	// 161: P6 and P7 together (160.5KB); P8 removes the legacy code and resets it.
+	// 137-161: the new editing core (src/edit) built beside the legacy execCommand code (160.5KB at its largest);
+	// 154: the rewritten editing core alone, the legacy code and phase flags removed (152.5KB).
 	// CSS 9: the glass skin's chips, rims and sheen (8.2KB with them)
-	expect(gz('dist/blockfusion.js')).toBeLessThan(161 * 1024);
+	expect(gz('dist/blockfusion.js')).toBeLessThan(154 * 1024);
 	expect(gz('dist/blockfusion.css')).toBeLessThan(9 * 1024);
 	expect(gz('dist/blockfusion-assistant.js')).toBeLessThan(24 * 1024);
 });

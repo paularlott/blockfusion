@@ -33,9 +33,12 @@ src/
   converters/   generic grid converter, the eight frameworks, class mapping, detection
   history/      undo/redo with typing merge
   paste/        paste cleaning
-  commands/     text commands (inline.ts marks and styles, block.ts block types, lists, quotes and
-                alignment, link.ts, image.ts, normalise-legacy.ts the clean-up around browser edits;
-                text.ts their shared helpers) and structure commands
+  edit/         the editing core: schema, normaliser, positions, transactions, inline runs and
+                stored marks, block transforms, structural primitives, the InputRouter, typing and
+                input methods, caret navigation, the column serialiser (see ARCHITECTURE.md)
+  commands/     the toolbar's commands on the editing core (marks.ts and inline.ts formatting,
+                block.ts block types, lists, quotes and alignment, link.ts, image.ts, divider,
+                tables, embeds) and structure commands
   plugins/      built-in plugins (formatting, insert, blocks, structure, source, checker, help, history, drafts,
                 dictation, read aloud, site theme) and the assistant's UI
   assistant/    assistant bundle: completionsAssistant, page tools, formatting marks, sanitising
@@ -84,14 +87,13 @@ read the real clipboard. Check a real paste from Word by hand.
 
 ### Editing tests
 
-The rich-text editing core has its own safety net, built before it is
-reworked (the plan's phase P0):
+The rich-text editing core (`src/edit`) has its own safety net:
 
 - **Regression specs**, `e2e/regressions/r1..r5-*.spec.ts`: one test per bug
   found in the five rounds of testing, named by its id (`R5-3`), with the
-  exact column HTML expected, the same in every browser. A bug still open is
-  `test.fail()` with its id, so it turns red when fixed and the marker comes
-  off. `e2e/editing.ts` has the helpers (fixtures with the selection written
+  exact column HTML expected, the same in every browser. All pass; a bug found
+  later goes in as `test.fail()` with its id until it is fixed.
+  `e2e/editing.ts` has the helpers (fixtures with the selection written
   in, the column's saved HTML, paste, undo all).
 - **Selection markers**: fixtures and expectations carry the selection as
   `|` (caret), `[` (anchor) and `]` (focus), stored marks as a trailing
@@ -170,7 +172,9 @@ Undo afterwards taking back exactly what was typed:
 
 ## Known limitations
 
-- Rich text editing uses the browser's editing commands (`document.execCommand`). They work in every current browser but are formally deprecated, and the markup they produce varies slightly between browsers. The editor tidies the common differences.
+- **Input methods and phone keyboards are checked by hand.** The browser tests compose through the DevTools Protocol in Chromium only, and the `phone` project does not emulate a real keyboard: Japanese, Chinese and Korean input methods, dead keys, autocorrect and Android keyboards (whose edits can't be cancelled) need the manual checks above before a release.
+- **WebKit lays out the whole canvas on Enter.** On a very long page (1,000 rows) Enter in WebKit costs 70 to 130 ms however little changed, because WebKit lays out the whole canvas again whenever its auto height changes. Typing is not affected, and other browsers stay under 10 ms.
+- **Empty table cells.** A cell holding only a line break is saved empty (`<td></td>`), even in a block that wasn't edited: the editor can't tell an author's `<td><br></td>` from the placeholder that holds the caret.
 - **Offsets, push and pull.** These classes (e.g. `span-s-push6`, `col-md-offset-2`) are kept as plain classes. They round-trip within one framework but aren't translated between frameworks.
 - **Missing breakpoints.** A span at a breakpoint the target framework lacks (an `xl` span going to Bootstrap 3) is left out, so the next smaller span applies there.
 - **Grid size changes round.** Converting 24 column content to a 12 column grid halves the spans; odd spans round, so a 5 + 19 split becomes 3 + 10, which adds up to 13 and wraps. Check such rows after converting.
