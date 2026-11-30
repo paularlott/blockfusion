@@ -1056,8 +1056,14 @@ export function insertFragment(tr: Tr, frag: DocumentFragment, opts: { plain?: b
 	if (!holder) return p;
 	const { inline, blocks, nodes } = blocksOf(doc, frag);
 	const single = !inline && blocks.length === 1 && tag(blocks[0]) === 'p' && !blocks[0].attributes.length;
-	if (inline || single || UNSPLITTABLE_TAGS.has(tag(holder))) {
-		const list = inline ? nodes : single ? Array.from(blocks[0].childNodes) : flatten(doc, blocks);
+	// A code block takes text: lines become new lines in it
+	const pre = roleOf(holder) === 'leaf' && keepsWhitespace(holder, root);
+	// A cell, list item or definition of text: pasted paragraphs become its lines (as Enter makes them there)
+	const item = roleOf(holder) === 'leaf' && (CELL.has(tag(holder)) || tag(holder) === 'li' || tag(holder) === 'dd');
+	const lines = item && !inline && blocks.every((b) => tag(b) === 'p');
+	if (inline || single || pre || lines || UNSPLITTABLE_TAGS.has(tag(holder))) {
+		let list = inline ? nodes : single ? Array.from(blocks[0].childNodes) : flatten(doc, blocks);
+		if (pre) list = list.map((n) => breaksToNewlines(doc, n));
 		const from = p;
 		let end = insertInline(tr, p, list);
 		// At the end of what was pasted: typing goes on in its formatting (as every browser types there)
@@ -1066,8 +1072,10 @@ export function insertFragment(tr: Tr, frag: DocumentFragment, opts: { plain?: b
 		if (opts.plain) markHooks.plainText?.(tr, from, end);
 		return end;
 	}
+	// A list into a list item's text (its own sub-list after it goes with the text after the caret): its items join the list
+	if (tag(holder) === 'li' && blocks.every((b) => tag(b) === 'ul' || tag(b) === 'ol')) return intoList(tr, holder, p, blocks);
 	// A cell, list item or definition of text: the blocks go into it after its text
-	if (roleOf(holder) === 'leaf' && (CELL.has(tag(holder)) || tag(holder) === 'li' || tag(holder) === 'dd')) return intoItem(tr, holder, p, blocks);
+	if (item) return intoItem(tr, holder, p, blocks);
 	// A quote or column of text: its text in a paragraph first (blocks go beside it)
 	if (roleOf(holder) !== 'leaf' || tag(holder) === 'blockquote') {
 		const pt = domFromPos(root, p)!;
@@ -1136,21 +1144,84 @@ export function insertFragment(tr: Tr, frag: DocumentFragment, opts: { plain?: b
 	return caret;
 }
 
+/** A node with its line breaks as new line characters (for a code block). */
+function breaksToNewlines(doc: Document, n: Node): Node {
+	if (isEl(n) && tag(n) === 'br') return doc.createTextNode('\n');
+	if (isEl(n)) for (const br of Array.from(n.querySelectorAll('br'))) br.replaceWith(doc.createTextNode('\n'));
+	return n;
+}
+
+/** The text after a position to the end of its holder, taken out. */
+function takeRest(tr: Tr, holder: Element, p: Pos): DocumentFragment {
+	const pt = domFromPos(tr.root, p)!;
+	const r = tr.doc.createRange();
+	r.setStart(pt.node, pt.offset);
+	r.setEnd(holder, holder.childNodes.length);
+	return r.extractContents();
+}
+
 /**
- * Blocks pasted into a cell or list item of text: they go into it (the cell
- * is never split). The text before the caret stays bare, the first pasted
+ * Lists pasted into a list item's text: the first pasted item joins the
+ * item at the caret, the others follow it as items of its list (their own
+ * sub-lists kept), and what follows the caret in the item (text, and the
+ * item's sub-list) goes after the last pasted line, as Enter would take it.
+ */
+function intoList(tr: Tr, holder: Element, p: Pos, lists: Element[]): Pos {
+	const doc = tr.doc;
+	const root = tr.root;
+	const items = lists.flatMap((l) => Array.from(l.children).filter((c) => tag(c) === 'li'));
+	if (!items.length) return intoItem(tr, holder, p, lists);
+	const box = doc.createElement('div');
+	box.append(takeRest(tr, holder, p));
+	const afterHas = hasContent(box, { anchors: true });
+	if (!hasContent(holder, { anchors: true })) holder.replaceChildren();
+	// The first item's content (a paragraph in it unwrapped) joins the item at the caret
+	const first = items[0];
+	const lead = first.firstElementChild;
+	if (lead && lead === first.firstChild && tag(lead) === 'p' && !lead.attributes.length) lead.replaceWith(...Array.from(lead.childNodes));
+	holder.append(...Array.from(first.childNodes));
+	let anchor = holder;
+	for (const li of items.slice(1)) {
+		anchor.after(li);
+		tr.created(li);
+		anchor = li;
+	}
+	tr.touch(holder);
+	// The last pasted line: the last item, or the last item of its sub-lists
+	let last: Element = anchor;
+	for (;;) {
+		const sub = last.lastElementChild;
+		const deeper = sub && (tag(sub) === 'ul' || tag(sub) === 'ol') ? sub.lastElementChild : null;
+		if (!deeper || tag(deeper) !== 'li') break;
+		last = deeper;
+	}
+	let line: Element | null = roleOf(last) === 'leaf' ? last : last.lastElementChild && roleOf(last.lastElementChild) === 'leaf' ? last.lastElementChild : null;
+	if (!line) {
+		line = doc.createElement('li');
+		anchor.after(line);
+		tr.created(line);
+	}
+	const caret = rangeAt(doc, { node: line, offset: line.childNodes.length });
+	if (afterHas) line.append(...Array.from(box.childNodes));
+	tr.touch(line);
+	let out = posOfRange(root, caret);
+	if (out.offset > 0 && !out.gap) out = { ...out, side: -1 };
+	setCaret(tr, out);
+	return out;
+}
+
+/**
+ * Blocks pasted into a cell or list item of text (paragraphs alone become
+ * its lines instead, see insertFragment): they go into it (the cell is
+ * never split). The text before the caret stays bare, the first pasted
  * paragraph joins it, the text after the caret joins the last pasted
  * paragraph (or goes in a paragraph of its own after a table or list).
  */
 function intoItem(tr: Tr, holder: Element, p: Pos, blocks: Element[]): Pos {
 	const doc = tr.doc;
 	const root = tr.root;
-	const pt = domFromPos(root, p)!;
-	const r = doc.createRange();
-	r.setStart(pt.node, pt.offset);
-	r.setEnd(holder, holder.childNodes.length);
 	const box = doc.createElement('div');
-	box.append(r.extractContents());
+	box.append(takeRest(tr, holder, p));
 	const afterHas = hasContent(box, { anchors: true });
 	if (!hasContent(holder, { anchors: true })) holder.replaceChildren();
 	const mergeable = (b: Element) => tag(b) === 'p' && !b.attributes.length;
