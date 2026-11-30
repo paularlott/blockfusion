@@ -8,6 +8,7 @@
  * closes and focus goes back to the text.
  */
 import { addRecent, charGroups, recentChars, searchGroups, type CharGroup } from '../../commands/specialchars';
+import { authorSpaces } from '../../commands/text';
 import type { Editor } from '../../editor';
 import type { NamedValue } from '../../types';
 import { field, input, openDialog } from '../dialog';
@@ -45,6 +46,8 @@ export function insertChar(editor: Editor, ch: NamedValue): boolean {
 		const r = sel.getRangeAt(0);
 		r.deleteContents();
 		const text = d.createTextNode(ch.value);
+		// The author's own: never made an ordinary space (see tidyEdgeSpaces)
+		authorSpaces.add(text);
 		r.insertNode(text);
 		const caret = d.createRange();
 		caret.setStartAfter(text);

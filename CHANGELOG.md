@@ -77,8 +77,11 @@ All notable changes to BlockFusion are recorded here. The format follows
 
 - Clicks, arrow keys and focus no longer add empty paragraphs to the saved page. Where the caret has
   no block to type in (beside a table, divider or embed), the editor gives it a typing line that is
-  only saved once it is typed in, wherever it is; between two such blocks, or before one that starts
-  a column, the line is made only when you type. Clicking a divider no longer moves it.
+  only saved while it holds text (typed in and emptied again, it isn't saved either), wherever it
+  is; between two such blocks, or before one that starts a column, the line is made only when you
+  type or paste. Clicking a divider no longer moves it. ArrowDown from the last line before a table,
+  divider or embed reaches the text after it (or a typing line when it ends the column) in every
+  browser, and the caret never stays inside an embed (Firefox lost what was typed there).
 - Typing over a selected divider replaces it with a paragraph holding the text (one undo step), as
   a paste does; Enter on a selected divider goes on to the text after it. Typing never leaves loose
   text in the column.
@@ -86,8 +89,21 @@ All notable changes to BlockFusion are recorded here. The format follows
   keeps the style on both halves.
 - Typing and Enter in a very long column are as fast as before the span tidying: only the blocks
   around the caret are looked at, and the canvas grows to fit its content in the same frame again.
-- Firefox no longer makes `<div>` lines after Enter at the end of a list or a heading; bare `<div>`
-  lines made by editing become paragraphs.
+- Firefox no longer makes `<div>` lines after Enter at the end of a list or a heading. The author's
+  own `<div>` lines are saved as they are.
+- A new line made a list (or a numbered list) keeps what is typed next in the list, and a command
+  run straight after a key or a click acts where the caret is now.
+- A quote keeps its lines in one quote, as paragraphs (`<blockquote><p>…</p><p>…</p></blockquote>`),
+  in every browser, and Enter on an empty line of a quote leaves it, as it leaves a list.
+- Pasted HTML no longer brings the paragraph's computed styles with it (Safari), and a copy that
+  holds an embed or a typing line puts the content as it is saved on the clipboard, without the
+  editor's markers.
+- Alignment is saved as `style="text-align: center"` in every browser (Firefox wrote
+  `align="center"`).
+- A space typed next to a link or bold text, or at the end of a heading, is saved as an ordinary
+  space rather than `&nbsp;`; a non-breaking space inserted as a special character is kept.
+- Embeds no longer ask for `allow-presentation` in their sandbox, which Safari rejected with a
+  warning for every embed.
 - Typing, including with an input method, in another cell, caption or paragraph starts a new undo
   step.
 - Foundation 5 tables read as striped (Foundation 5 stripes every table), so converting them keeps

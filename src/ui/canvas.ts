@@ -117,6 +117,9 @@ export class Canvas {
 		});
 		d.addEventListener('click', (e) => ed.onCanvasClick(e));
 		d.addEventListener('paste', (e) => ed.onCanvasPaste(e));
+		// On the window, so a plugin's own copy (styled table cells) on the document goes first
+		this.win.addEventListener('copy', (e) => ed.onCanvasCopy(e));
+		this.win.addEventListener('cut', (e) => ed.onCanvasCopy(e));
 		d.addEventListener('dragover', (e) => ed.onCanvasDragOver(e));
 		d.addEventListener('dragleave', (e) => {
 			(e.target as HTMLElement).closest?.('.bf-drop-target')?.classList.remove('bf-drop-target');
@@ -129,6 +132,18 @@ export class Canvas {
 		d.addEventListener('pointerdown', (e) => ed.onCanvasPointerDown(e));
 		// A caret the pointer leaves between blocks goes into one when the press ends
 		d.addEventListener('pointerdown', () => (this.pointerHeld = true), true);
+		// Only a caret the author moved (arrow keys and the like) is put into a block on
+		// selectionchange, never one a command leaves for a moment (see caretIntoBlock)
+		d.addEventListener(
+			'keydown',
+			(e) => {
+				// The last ArrowDown's check first, so a key typed straight after goes where it left the caret
+				this.pendingDown?.();
+				this.navKey = /^(Arrow|Page|Home$|End$)/.test(e.key);
+				if (e.key === 'ArrowDown' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) this.downPastBlocks();
+			},
+			true,
+		);
 		d.addEventListener('pointerup', () => {
 			this.pointerHeld = false;
 			this.caretIntoBlock();
@@ -583,9 +598,13 @@ export class Canvas {
 	/* --------------------------------------------------------- selection */
 
 	private pointerHeld = false;
+	private navKey = false;
 
 	private onSelectionChange(): void {
-		if (!this.pointerHeld) this.caretIntoBlock();
+		if (this.navKey && !this.pointerHeld) {
+			this.navKey = false;
+			this.caretIntoBlock();
+		}
 		this.saveSelection();
 		this.editor.onCanvasSelection();
 	}
@@ -606,6 +625,20 @@ export class Canvas {
 		const r = sel.getRangeAt(0);
 		let content = r.startContainer as Element;
 		let at = r.startOffset;
+		// Inside an embed (Firefox, an arrow key onto one): typing there is lost. After it instead.
+		const unit = (content.nodeType === 1 ? content : content.parentElement)?.closest?.('[data-bf-embed]');
+		if (unit?.parentElement && this.colOf(unit)) {
+			at = Array.prototype.indexOf.call(unit.parentElement.childNodes, unit) + 1;
+			content = unit.parentElement;
+			if (!content.hasAttribute('data-bf-content')) {
+				const after = this.doc.createRange();
+				after.setStart(content, at);
+				sel.removeAllRanges();
+				sel.addRange(after);
+				this.savedRange = after.cloneRange();
+				return 'moved';
+			}
+		}
 		// In the white space between two blocks (Firefox, and Chrome after a table),
 		// in a table but outside its cells (Firefox, an arrow key out of the last row),
 		// or in a rule (Firefox, a click just above one)
@@ -641,6 +674,58 @@ export class Canvas {
 		this.savedRange = to.cloneRange();
 		return made ? 'line' : 'moved';
 	}
+
+	/**
+	 * ArrowDown from the last line before a table, rule or embed: browsers
+	 * can't always go past one (Chrome stays on the line when it ends the
+	 * column, Firefox goes into an embed). When the caret hasn't left the line,
+	 * it goes on to the text after them, or a typing line when they end the
+	 * column.
+	 */
+	private downPastBlocks(): void {
+		const sel = this.doc.getSelection();
+		if (!sel?.rangeCount || !sel.isCollapsed) return;
+		const r = sel.getRangeAt(0);
+		const colId = this.colOf(r.startContainer);
+		const content = colId ? this.content(colId) : null;
+		if (!content || colId === PENDING_COL) return;
+		let block: Node | null = r.startContainer;
+		while (block && block.parentNode !== content) block = block.parentNode;
+		if (!block || block.nodeType !== 1 || (block as Element).matches(NO_TEXT)) return;
+		let next = block.nextSibling;
+		while (next && !significant(next)) next = next.nextSibling;
+		if (!next || next.nodeType !== 1 || !(next as Element).matches(NO_TEXT)) return;
+		const node = r.startContainer;
+		const offset = r.startOffset;
+		const top = r.getBoundingClientRect().top;
+		const check = () => {
+			this.pendingDown = null;
+			const now = this.doc.getSelection();
+			if (!now?.rangeCount || !now.isCollapsed) return;
+			const nr = now.getRangeAt(0);
+			const same = nr.startContainer === node && nr.startOffset === offset;
+			const inBlock = (block as Element).contains(nr.startContainer);
+			const sameLine = inBlock && Math.abs(nr.getBoundingClientRect().top - top) < 2;
+			// Where it went: into the blocks with no text, or between blocks, is stuck too
+			let at: Node | null = nr.startContainer;
+			while (at && at.parentNode !== content) at = at.parentNode;
+			const stuck = nr.startContainer === content || !at || (at.nodeType === 1 ? (at as Element).matches(NO_TEXT) && !(at as Element).matches('table') : !significant(at));
+			if (!same && !sameLine && !stuck) return;
+			// The first text after the blocks with none, else a typing line at the end
+			let n: Node | null = next;
+			while (n && (!significant(n) || (n.nodeType === 1 && (n as Element).matches(NO_TEXT) && !(n as Element).matches('table')))) n = n.nextSibling;
+			const to = n && n.nodeType === 1 ? edgeSpot(n as Element, true) : null;
+			const range = to ?? edgeCaret(content, false);
+			now.removeAllRanges();
+			now.addRange(range);
+			this.savedRange = range.cloneRange();
+		};
+		this.pendingDown = check;
+		this.win.setTimeout(() => this.pendingDown === check && check(), 0);
+	}
+
+	/** A check from downPastBlocks still to run (the next key runs it first). */
+	private pendingDown: (() => void) | null = null;
 
 	/**
 	 * The author is about to type (a key, Enter, a paste): make sure it goes
@@ -680,6 +765,9 @@ export class Canvas {
 
 	/** Column holding the saved selection, if it is still in the canvas. */
 	get selectionCol(): string | null {
+		// With the caret in a column now, its live selection is the one to use: selectionchange
+		// comes later, so a command run straight after a key or a click would find an old one
+		if (this.doc && this.iframe.ownerDocument.activeElement === this.iframe && this.doc.activeElement?.hasAttribute('data-bf-content')) this.saveSelection();
 		const r = this.savedRange;
 		if (!r || !r.commonAncestorContainer.isConnected) return null;
 		return this.colOf(r.commonAncestorContainer);
@@ -1127,7 +1215,11 @@ export function edgeCaret(content: Element, atStart: boolean): Range {
 	return r;
 }
 
-/** Marks a typing line: an empty paragraph the editor made for the caret, not saved while it stays empty. */
+/**
+ * Marks a typing line: a paragraph the editor made for the caret, not saved
+ * while it is empty (also when it is typed in and emptied again). The mark is
+ * listed in data-bf-ui, so it never reaches the saved HTML.
+ */
 export const TYPING_LINE = 'data-bf-typing';
 
 /** A typing line: an empty paragraph marked as the editor's (see TYPING_LINE), its mark listed in data-bf-ui so saving takes it off. */
@@ -1137,15 +1229,6 @@ export function typingLine(doc: Document): HTMLElement {
 	p.setAttribute('data-bf-ui', TYPING_LINE);
 	p.append(doc.createElement('br'));
 	return p;
-}
-
-/** Typing lines that have been typed in become ordinary paragraphs. */
-export function settleTypingLines(root: Element): void {
-	for (const el of Array.from(root.querySelectorAll(`[${TYPING_LINE}]`))) {
-		if (isEmptyContent(el)) continue;
-		el.removeAttribute(TYPING_LINE);
-		el.removeAttribute('data-bf-ui');
-	}
 }
 
 /** Take out the typing lines still empty (for saving), wherever they are. */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { captionAt, insertCaptionText } from '../src/commands/table';
-import { bareDivsToParagraphs, snapshotSpans, tidySpans, trailingBreaks } from '../src/commands/text';
-import { caretPosOf, dropTypingLines, edgeCaret, endsWithoutText, rangeAtCaretPos, settleTypingLines, typingLine } from '../src/ui/canvas';
+import { snapshotSpans, tidySpans, trailingBreaks } from '../src/commands/text';
+import { caretPosOf, dropTypingLines, edgeCaret, endsWithoutText, rangeAtCaretPos, typingLine } from '../src/ui/canvas';
 
 const LINE = '<p data-bf-typing="" data-bf-ui="data-bf-typing">';
 
@@ -182,10 +182,15 @@ describe('typing lines', () => {
 		const copy = el.cloneNode(true) as HTMLElement;
 		dropTypingLines(copy);
 		expect(copy.innerHTML).toBe('<hr><table><tbody><tr><td>a</td></tr></tbody></table><hr>');
+		// Typed in it is kept; emptied again it goes again
 		el.lastElementChild!.textContent = 'After';
-		settleTypingLines(el);
-		expect(el.lastElementChild!.outerHTML).toBe('<p>After</p>');
-		expect(el.querySelectorAll('[data-bf-typing]').length).toBe(2);
+		const kept = el.cloneNode(true) as HTMLElement;
+		dropTypingLines(kept);
+		expect(kept.lastElementChild!.textContent).toBe('After');
+		el.lastElementChild!.innerHTML = '<br>';
+		const again = el.cloneNode(true) as HTMLElement;
+		dropTypingLines(again);
+		expect(again.innerHTML).toBe('<hr><table><tbody><tr><td>a</td></tr></tbody></table><hr>');
 	});
 
 	it('are not saved by the editor until typed in, and an author\'s empty paragraph is', async () => {
@@ -217,20 +222,44 @@ describe('typing lines', () => {
 	});
 });
 
-describe('bareDivsToParagraphs', () => {
-	it('makes bare text divs paragraphs and leaves the author\'s divs alone', () => {
-		const el = box('<ul><li>a</li></ul><div>para</div><div class="lead">kept</div><div><p>box</p></div><blockquote><div>q</div></blockquote><div data-x="1">attr</div>');
-		bareDivsToParagraphs(el);
-		expect(el.innerHTML).toBe('<ul><li>a</li></ul><p>para</p><div class="lead">kept</div><div><p>box</p></div><blockquote><p>q</p></blockquote><div data-x="1">attr</div>');
-	});
-	it('keeps a caret that was in the div', () => {
-		const el = box('<div><br></div>');
+describe('spaces around inline elements', () => {
+	it('makes a typed non-breaking space between a word and a link an ordinary space, keeping the caret', async () => {
+		const { tidyEdgeSpaces } = await import('../src/commands/text');
+		const el = box('<p>a <a href="#">link</a> and</p>');
+		const t = el.querySelector('p')!.firstChild as Text;
 		const r = document.createRange();
-		r.setStart(el.firstChild!, 0);
+		r.setStart(t, 2);
 		getSelection()!.removeAllRanges();
 		getSelection()!.addRange(r);
-		bareDivsToParagraphs(el);
-		expect(getSelection()!.anchorNode).toBe(el.querySelector('p'));
+		tidyEdgeSpaces([el.querySelector('p')!]);
+		expect(el.innerHTML).toBe('<p>a <a href="#">link</a> and</p>');
+		expect(getSelection()!.anchorNode).toBe(t);
+		expect(getSelection()!.anchorOffset).toBe(2);
 		getSelection()!.removeAllRanges();
+	});
+	it('keeps double spaces, spaces in pre, and a non-breaking space the author inserted', async () => {
+		const { authorSpaces, tidyEdgeSpaces } = await import('../src/commands/text');
+		const el = box('<p>a  <a href="#">x</a></p><pre>b <b>y</b></pre><p>Fig.<a href="#">3</a></p>');
+		const mine = document.createTextNode(' ');
+		authorSpaces.add(mine);
+		el.querySelectorAll('p')[1].firstChild!.after(mine);
+		tidyEdgeSpaces(Array.from(el.children));
+		expect(el.innerHTML).toBe('<p>a  <a href="#">x</a></p><pre>b <b>y</b></pre><p>Fig. <a href="#">3</a></p>'.replace(/ /g, '&nbsp;'));
+	});
+	it('saves a space typed at the end of a block as an ordinary one', async () => {
+		const { trailingSpaces } = await import('../src/commands/text');
+		const el = box('<h3>Right column </h3><p>two  </p><p> </p>');
+		trailingSpaces(el);
+		expect(el.innerHTML).toBe('<h3>Right column </h3><p>two&nbsp;&nbsp;</p><p>&nbsp;</p>');
+	});
+});
+
+describe('tidySpans on pasted formatting', () => {
+	it('takes copied styles off a pasted <strong> without unwrapping it', () => {
+		const el = box('<p>Start</p>');
+		const snap = snapshotSpans(el, true);
+		el.querySelector('p')!.innerHTML = 'Start <strong style="font-family: var(--x);">bold</strong>';
+		tidySpans(el, snap, { whole: true });
+		expect(el.innerHTML).toBe('<p>Start <strong>bold</strong></p>');
 	});
 });

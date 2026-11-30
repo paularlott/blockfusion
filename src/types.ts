@@ -52,7 +52,7 @@ export interface EmbedProvider {
 	ratio?: EmbedRatio;
 	/**
 	 * The iframe's sandbox. Default "allow-scripts allow-same-origin
-	 * allow-popups allow-popups-to-escape-sandbox allow-presentation"; false for none.
+	 * allow-popups allow-popups-to-escape-sandbox"; false for none.
 	 */
 	sandbox?: string | false;
 	/** The iframe's permissions (its allow attribute), e.g. "autoplay; encrypted-media". */

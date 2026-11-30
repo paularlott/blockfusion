@@ -146,3 +146,103 @@ test('typing with the caret between two tables makes a paragraph there', async (
 	await page.keyboard.type('M');
 	await expect.poll(() => saved(page)).toBe(`${T('a')}<p>M</p>${T('b')}`);
 });
+
+/** Paste through a paste event, the data attached as the browser presents it (Firefox ignores a constructed DataTransfer). */
+async function paste(page: Page, data: Record<string, string>) {
+	await page.frameLocator('iframe.bf-canvas').locator('[data-bf-content]').first().evaluate((el, d) => {
+		const e = new ClipboardEvent('paste', { bubbles: true, cancelable: true });
+		Object.defineProperty(e, 'clipboardData', { value: { getData: (t: string) => d[t] ?? '', types: Object.keys(d), files: [] } });
+		el.dispatchEvent(e);
+	}, data);
+}
+
+/** Put the caret in the column before (or after) its child at `index`. */
+async function caretBetween(page: Page, index: number) {
+	await page.frameLocator('iframe.bf-canvas').locator('[data-bf-content]').first().evaluate((el, i) => {
+		const d = el.ownerDocument;
+		const r = d.createRange();
+		r.setStart(el, Array.prototype.indexOf.call(el.childNodes, el.children[i]));
+		(el as HTMLElement).focus();
+		d.getSelection()!.removeAllRanges();
+		d.getSelection()!.addRange(r);
+	}, index);
+}
+
+test('a paste with the caret before a table that starts the column goes in a paragraph before it', async ({ page }) => {
+	await setup(page, {}, ROW(`${T('a')}${T('b')}<p>end</p>`));
+	await caretBetween(page, 0);
+	await paste(page, { 'text/plain': 'Pasted line', 'text/html': '<p>Pasted <b>line</b></p>' });
+	await expect.poll(() => saved(page)).toBe(`<p>Pasted <strong>line</strong></p>${T('a')}${T('b')}<p>end</p>`);
+});
+
+test('a paste between two tables goes in a paragraph between them', async ({ page }) => {
+	await setup(page, {}, ROW(`${T('a')}${T('b')}`));
+	await caretBetween(page, 1);
+	await paste(page, { 'text/plain': 'Middle' });
+	await expect.poll(() => saved(page)).toBe(`${T('a')}<p>Middle</p>${T('b')}`);
+});
+
+test('a typing line typed in and emptied again is not saved', async ({ page, isMobile }) => {
+	test.skip(isMobile, 'Arrow keys need a keyboard');
+	const canvas = await setup(page, {}, ROW(`<p>x</p>${T('a')}`));
+	await canvas.locator('td').click();
+	await page.keyboard.press('End');
+	await page.keyboard.press('ArrowDown');
+	await page.keyboard.type('ab');
+	await expect.poll(() => saved(page)).toBe(`<p>x</p>${T('a')}<p>ab</p>`);
+	await page.keyboard.press('Backspace');
+	await page.keyboard.press('Backspace');
+	await expect.poll(() => saved(page)).toBe(`<p>x</p>${T('a')}`);
+});
+
+for (const [name, end] of [
+	['an embed', EMBED],
+	['a divider', '<hr>'],
+	['a table', T('a')],
+	['a divider and an embed', `<hr>${EMBED}`],
+] as const) {
+	test(`ArrowDown from the last line goes past ${name} that ends the column`, async ({ page, isMobile }) => {
+		test.skip(isMobile, 'Arrow keys need a keyboard');
+		const canvas = await setup(page, {}, ROW(`<p>First line</p>${end}`));
+		await canvas.locator('p').first().click();
+		await page.keyboard.press('ArrowDown');
+		// A table takes the caret into its cell first
+		if (name === 'a table') await page.keyboard.press('ArrowDown');
+		await page.keyboard.type('Z');
+		await expect.poll(() => saved(page)).toBe(`<p>First line</p>${end}<p>Z</p>`.replace(/<iframe[^>]*><\/iframe>/g, '<iframe/>'));
+	});
+}
+
+test('ArrowDown past an embed goes on to the text after it, never into the embed', async ({ page, isMobile }) => {
+	test.skip(isMobile, 'Arrow keys need a keyboard');
+	const canvas = await setup(page, {}, ROW(`<p>First line</p>${EMBED}<p>tail</p>`));
+	await canvas.locator('p').first().click();
+	await page.keyboard.press('ArrowDown');
+	await page.keyboard.type('Z');
+	await expect.poll(() => saved(page)).toMatch(/<p>First line<\/p><div class="ratio ratio-16x9"><iframe\/><\/div><p>(Ztail|tailZ)<\/p>$/);
+});
+
+test('a copy holding an embed or a typing line puts the content as saved on the clipboard', async ({ page }) => {
+	await setup(page, {}, ROW(`<p>Intro</p>${EMBED}<p>End</p>`));
+	const copied = await page.frameLocator('iframe.bf-canvas').locator('[data-bf-content]').first().evaluate((el) => {
+		el.append(el.ownerDocument.createElement('p'));
+		el.lastElementChild!.setAttribute('data-bf-typing', '');
+		el.lastElementChild!.setAttribute('data-bf-ui', 'data-bf-typing');
+		el.lastElementChild!.innerHTML = '<br>';
+		const d = el.ownerDocument;
+		const r = d.createRange();
+		r.selectNodeContents(el);
+		(el as HTMLElement).focus();
+		d.getSelection()!.removeAllRanges();
+		d.getSelection()!.addRange(r);
+		const store: Record<string, string> = {};
+		const e = new ClipboardEvent('copy', { bubbles: true, cancelable: true });
+		Object.defineProperty(e, 'clipboardData', { value: { setData: (t: string, v: string) => (store[t] = v), getData: (t: string) => store[t] ?? '' } });
+		el.dispatchEvent(e);
+		return { prevented: e.defaultPrevented, html: store['text/html'] ?? '' };
+	});
+	expect(copied.prevented).toBe(true);
+	expect(copied.html).toContain('<p>Intro</p>');
+	expect(copied.html).toContain('<iframe');
+	expect(copied.html).not.toMatch(/data-bf|contenteditable|role="img"|aria-label|<p><br><\/p>/);
+});

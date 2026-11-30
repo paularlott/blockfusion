@@ -85,15 +85,29 @@ function within(blocks: Element[], selector: string): HTMLElement[] {
 	return out;
 }
 
+export interface TidyOptions {
+	/** Look at the whole column, not just the blocks around the selection (a paste may span many). */
+	whole?: boolean;
+	/**
+	 * Remove a new property only when it computes to what the parent has: for
+	 * pasted content, whose own styles (a colour from another page) aren't in
+	 * the column yet but must stay.
+	 */
+	inherited?: boolean;
+}
+
+/** Inline elements a browser edit may give copied styles: spans, and (Safari, on paste) the formatting elements. */
+const STYLED_INLINE = ['span', 'strong', 'em', 'b', 'i', 'u', 's', 'a', 'code', 'sub', 'sup', 'mark', 'small'].map((t) => `${t}[style]:not([class])`).join(',');
+
 /** Take note of the inline styles near the selection, before a browser edit. */
-export function snapshotSpans(content: HTMLElement): SpanSnapshot {
+export function snapshotSpans(content: HTMLElement, whole = false): SpanSnapshot {
 	const had = new Map<Element, Set<string>>();
 	const authored = new Set<string>();
-	const near = blocksNear(content);
+	const near = whole ? null : blocksNear(content);
 	const styled = near ? within(near, '[style]') : Array.from(content.querySelectorAll<HTMLElement>('[style]'));
 	for (const el of styled) {
 		const props = Array.from(el.style);
-		if (el.localName === 'span') had.set(el, new Set(props));
+		had.set(el, new Set(props));
 		for (const p of props) authored.add(`${p}:${el.style.getPropertyValue(p)}`);
 	}
 	return { had, authored };
@@ -114,9 +128,10 @@ export function snapshotSpans(content: HTMLElement): SpanSnapshot {
  * no more than a short one. A span left with no style is unwrapped, keeping
  * the selection.
  */
-export function tidySpans(content: HTMLElement, snap: SpanSnapshot): void {
-	const near = blocksNear(content);
-	const spans = near ? within(near, 'span[style]:not([class])') : Array.from(content.querySelectorAll<HTMLElement>('span[style]:not([class])'));
+export function tidySpans(content: HTMLElement, snap: SpanSnapshot, opts: TidyOptions = {}): void {
+	const near = opts.whole ? null : blocksNear(content);
+	const view = content.ownerDocument.defaultView;
+	const spans = near ? within(near, STYLED_INLINE) : Array.from(content.querySelectorAll<HTMLElement>(STYLED_INLINE));
 	if (!spans.length) return;
 	const sel = content.ownerDocument.getSelection();
 	const range = sel?.rangeCount ? sel.getRangeAt(0) : null;
@@ -126,13 +141,19 @@ export function tidySpans(content: HTMLElement, snap: SpanSnapshot): void {
 	for (const span of spans) {
 		if (!span.parentElement) continue;
 		const kept = snap.had.get(span);
-		for (const p of Array.from(span.style)) {
-			if (!kept?.has(p) && !snap.authored.has(`${p}:${span.style.getPropertyValue(p)}`)) span.style.removeProperty(p);
-		}
-		if (!span.style.length) {
+		const added = Array.from(span.style).filter((p) => !kept?.has(p) && !snap.authored.has(`${p}:${span.style.getPropertyValue(p)}`));
+		if (added.length && opts.inherited && view) {
+			// Only what changes nothing: a style that came with pasted text stays
+			const own = view.getComputedStyle(span);
+			const parent = view.getComputedStyle(span.parentElement);
+			for (const p of added) if (own.getPropertyValue(p) === parent.getPropertyValue(p)) span.style.removeProperty(p);
+		} else for (const p of added) span.style.removeProperty(p);
+		if (span.style.length) continue;
+		// A span left with no style goes; other elements (Safari styles a pasted <strong>) keep their meaning
+		if (span.localName === 'span') {
 			span.replaceWith(...Array.from(span.childNodes));
 			unwrapped = true;
-		}
+		} else span.removeAttribute('style');
 	}
 	// Text nodes move out of an unwrapped span unchanged: put a selection held in them back
 	if (unwrapped && saved && sel && saved[0].isConnected && saved[2].isConnected && content.contains(saved[0]) && content.contains(saved[2])) {
@@ -148,38 +169,86 @@ export function tidySpans(content: HTMLElement, snap: SpanSnapshot): void {
 	}
 }
 
-/** Elements that make a div a layout box rather than a line of text. */
-const BLOCK_CHILD = /^(P|DIV|H[1-6]|UL|OL|DL|TABLE|BLOCKQUOTE|PRE|FIGURE|HR|SECTION|ARTICLE|ASIDE|HEADER|FOOTER|NAV|FORM|FIELDSET|DETAILS|ADDRESS)$/;
+const NBSP = '\u00a0';
+const isSpace = (c: string) => /\s/.test(c);
+
+/** Non-breaking spaces the author put in on purpose (Insert › Special character): never tidied. */
+export const authorSpaces = new WeakSet<Node>();
+
+/** The first (or last) character of the text before or after a text node in the same block. */
+function charBeside(block: Element, text: Text, forward: boolean): string | null {
+	const w = block.ownerDocument.createTreeWalker(block, 4 /* text */);
+	w.currentNode = text;
+	for (let n = forward ? w.nextNode() : w.previousNode(); n; n = forward ? w.nextNode() : w.previousNode()) {
+		const d = (n as Text).data;
+		if (d) return forward ? d[0] : d[d.length - 1];
+	}
+	return null;
+}
+
+const SPACE_BLOCK = 'p,h1,h2,h3,h4,h5,h6,li,td,th,caption,dt,dd,figcaption,blockquote,div,summary,address';
 
 /**
- * Firefox can make a line a bare `<div>` (Enter after a list or a heading)
- * even with paragraphs as the separator: such divs, with no attributes and
- * only text in them, straight in the column or a quote, become paragraphs. A
- * div with a class, style or any attribute is the author's (framework
- * markup) and is left alone. The selection is kept.
+ * Browsers type a space at the end of a text node as a non-breaking one
+ * (it would collapse otherwise) and leave it there once an inline element
+ * (a link, bold text) follows: "a&nbsp;<a>link</a>&nbsp;and". Such a space,
+ * between a word in its own text and a word across the element's edge, is
+ * an ordinary space again. Only the blocks given are looked at (those around
+ * the caret), never preformatted text, and never a space the author inserted
+ * as a non-breaking one. The selection is kept.
  */
-export function bareDivsToParagraphs(root: HTMLElement): void {
-	const found = Array.from(root.querySelectorAll<HTMLElement>(':scope > div, blockquote > div')).filter(
-		(d) => !d.attributes.length && !Array.from(d.children).some((c) => BLOCK_CHILD.test(c.tagName)),
-	);
-	if (!found.length) return;
-	const sel = root.ownerDocument.getSelection();
-	const range = sel?.rangeCount && root.contains(sel.getRangeAt(0).commonAncestorContainer) ? sel.getRangeAt(0) : null;
-	const saved = range && ([range.startContainer, range.startOffset, range.endContainer, range.endOffset] as const);
-	const swapped = new Map<Node, Node>();
-	for (const div of found) {
-		const p = root.ownerDocument.createElement('p');
-		while (div.firstChild) p.appendChild(div.firstChild);
-		div.replaceWith(p);
-		swapped.set(div, p);
+export function tidyEdgeSpaces(blocks: Element[]): void {
+	const fixes: Array<[Text, number]> = [];
+	for (const b of blocks) {
+		const w = b.ownerDocument.createTreeWalker(b, 4 /* text */);
+		for (let n = w.nextNode() as Text | null; n; n = w.nextNode() as Text | null) {
+			const d = n.data;
+			if (d.length < 2 || !d.includes(NBSP) || authorSpaces.has(n) || n.parentElement?.closest('pre')) continue;
+			const block = n.parentElement?.closest(SPACE_BLOCK) ?? b;
+			if (d[d.length - 1] === NBSP && !isSpace(d[d.length - 2])) {
+				const next = charBeside(block, n, true);
+				if (next && !isSpace(next)) fixes.push([n, d.length - 1]);
+			}
+			if (d[0] === NBSP && !isSpace(d[1])) {
+				const prev = charBeside(block, n, false);
+				if (prev && !isSpace(prev)) fixes.push([n, 0]);
+			}
+		}
 	}
+	if (!fixes.length) return;
+	const doc = blocks[0].ownerDocument;
+	const sel = doc.getSelection();
+	const r = sel?.rangeCount ? sel.getRangeAt(0) : null;
+	const saved = r && ([r.startContainer, r.startOffset, r.endContainer, r.endOffset] as const);
+	for (const [n, i] of fixes) n.replaceData(i, 1, ' ');
 	if (saved && sel) {
-		const r = root.ownerDocument.createRange();
-		r.setStart(swapped.get(saved[0]) ?? saved[0], saved[1]);
-		r.setEnd(swapped.get(saved[2]) ?? saved[2], saved[3]);
+		const back = doc.createRange();
+		back.setStart(saved[0], saved[1]);
+		back.setEnd(saved[2], saved[3]);
 		sel.removeAllRanges();
-		sel.addRange(r);
+		sel.addRange(back);
 	}
+}
+
+/**
+ * For saving: a non-breaking space a block ends with, after a word (what a
+ * typed space at the end of a line becomes), is an ordinary space.
+ */
+export function trailingSpaces(root: Element): void {
+	for (const b of Array.from(root.querySelectorAll(SPACE_BLOCK))) {
+		if (b.closest('pre')) continue;
+		let last: Text | null = null;
+		const w = b.ownerDocument.createTreeWalker(b, 4 /* text */);
+		for (let n = w.nextNode() as Text | null; n; n = w.nextNode() as Text | null) if (n.data) last = n;
+		if (!last || !b.contains(last) || last.parentElement?.closest(SPACE_BLOCK) !== b) continue;
+		const d = last.data;
+		if (d.length >= 2 && d[d.length - 1] === NBSP && !isSpace(d[d.length - 2])) last.replaceData(d.length - 1, 1, ' ');
+	}
+}
+
+/** The top-level blocks near the selection (see blocksNear), or none. */
+export function blocksAroundSelection(content: HTMLElement): Element[] {
+	return blocksNear(content) ?? [];
 }
 
 /** Run a block command, then take off the span styles it added (see tidySpans). */
@@ -190,7 +259,18 @@ export function blockCommand(d: Document, content: HTMLElement, cmd: string, val
 }
 
 export function exec(editor: Editor, label: string, cmd: string, value?: string): boolean {
-	return editor.runText(label, (d, content) => (BLOCK_COMMANDS.test(cmd) ? blockCommand(d, content, cmd, value) : void d.execCommand(cmd, false, value)));
+	return editor.runText(label, (d, content) => {
+		if (BLOCK_COMMANDS.test(cmd)) return blockCommand(d, content, cmd, value);
+		// Alignment as a style in every browser (Firefox writes align="center" otherwise);
+		// other commands keep writing elements (<b>, not a font-weight span)
+		const css = /^justify/.test(cmd);
+		if (css) d.execCommand('styleWithCSS', false, 'true');
+		try {
+			d.execCommand(cmd, false, value);
+		} finally {
+			if (css) d.execCommand('styleWithCSS', false, 'false');
+		}
+	});
 }
 
 /**
@@ -260,11 +340,25 @@ export function trailingBreaks(root: HTMLElement): void {
 
 export function normaliseContent(root: HTMLElement): void {
 	semanticInline(root);
-	for (const list of Array.from(root.querySelectorAll('p > ul, p > ol'))) {
-		const p = list.parentElement!;
-		const others = Array.from(p.childNodes).filter((n) => n !== list && !(n.nodeType === 3 && !n.textContent!.trim()) && (n as Element).tagName !== 'BR');
-		if (!others.length) p.replaceWith(list);
-		else p.after(list);
+	const lists = Array.from(root.querySelectorAll('p > ul, p > ol'));
+	if (lists.length) {
+		// Moving the list would take a caret in it out to the column: put it back after
+		const sel = root.ownerDocument.getSelection();
+		const r = sel?.rangeCount ? sel.getRangeAt(0) : null;
+		const saved = r && ([r.startContainer, r.startOffset, r.endContainer, r.endOffset] as const);
+		for (const list of lists) {
+			const p = list.parentElement!;
+			const others = Array.from(p.childNodes).filter((n) => n !== list && !(n.nodeType === 3 && !n.textContent!.trim()) && (n as Element).tagName !== 'BR');
+			if (!others.length) p.replaceWith(list);
+			else p.after(list);
+		}
+		if (saved && sel && saved[0].isConnected && saved[2].isConnected && root.contains(saved[0])) {
+			const back = root.ownerDocument.createRange();
+			back.setStart(saved[0], saved[1]);
+			back.setEnd(saved[2], saved[3]);
+			sel.removeAllRanges();
+			sel.addRange(back);
+		}
 	}
 	for (const el of Array.from(root.querySelectorAll('strike'))) {
 		const s = root.ownerDocument.createElement('s');
@@ -336,6 +430,68 @@ export function setBlock(editor: Editor, tag: string, label: string): boolean {
 	return editor.runText(label, (d, content) => blockCommand(d, content, 'formatBlock', `<${tag}>`));
 }
 
+/**
+ * Run a DOM change that moves nodes around, keeping a selection whose ends
+ * are in nodes that stay in the page (moving a node takes a caret in it out to
+ * its old parent).
+ */
+function keepingSelection<T>(root: HTMLElement, fn: () => T): T {
+	const sel = root.ownerDocument.getSelection();
+	const r = sel?.rangeCount ? sel.getRangeAt(0) : null;
+	const saved = r && ([r.startContainer, r.startOffset, r.endContainer, r.endOffset] as const);
+	const out = fn();
+	if (saved && sel && root.contains(saved[0]) && root.contains(saved[2])) {
+		try {
+			const back = root.ownerDocument.createRange();
+			back.setStart(saved[0], saved[1]);
+			back.setEnd(saved[2], saved[3]);
+			sel.removeAllRanges();
+			sel.addRange(back);
+		} catch {
+			/* an offset no longer fits: leave the browser's */
+		}
+	}
+	return out;
+}
+
+/** Blocks a quote takes in as they are (its lines). */
+const QUOTABLE = /^(P|H[1-6]|PRE|UL|OL|DL)$/;
+
+/**
+ * Quote the top-level blocks the selection is in, as they are:
+ * `<blockquote><p>…</p></blockquote>`, the same in every browser (the
+ * browser's own command writes the text straight into the quote, which then
+ * splits into one quote a line on Enter). False when the selection isn't in
+ * plain blocks of the column (a table, say), to leave it to the browser.
+ */
+function quoteBlocks(content: HTMLElement): boolean {
+	const sel = content.ownerDocument.getSelection();
+	if (!sel?.rangeCount) return false;
+	const r = sel.getRangeAt(0);
+	const top = (n: Node, offset: number): Node | null => {
+		if (n === content) return content.childNodes[Math.min(offset, content.childNodes.length - 1)] ?? null;
+		let x: Node | null = n;
+		while (x && x.parentNode !== content) x = x.parentNode;
+		return x;
+	};
+	const a = top(r.startContainer, r.startOffset);
+	const b = top(r.endContainer, r.endOffset);
+	if (!a || !b) return false;
+	const blocks: Node[] = [];
+	for (let n: Node | null = a; n; n = n.nextSibling) {
+		blocks.push(n);
+		if (n === b) break;
+	}
+	if (blocks[blocks.length - 1] !== b) return false;
+	if (!blocks.every((n) => (n.nodeType === 3 ? !n.textContent?.trim() : QUOTABLE.test((n as Element).tagName)))) return false;
+	const bq = content.ownerDocument.createElement('blockquote');
+	keepingSelection(content, () => {
+		(a as ChildNode).before(bq);
+		bq.append(...blocks);
+	});
+	return true;
+}
+
 export function toggleBlockquote(editor: Editor): boolean {
 	const inside = inBlockquote(editor);
 	return editor.runText(inside ? 'Remove quote' : 'Quote', (d, content) => {
@@ -344,16 +500,62 @@ export function toggleBlockquote(editor: Editor): boolean {
 		if (bq && content.contains(bq)) {
 			// Unwrap; loose inline content becomes a paragraph.
 			const hasBlocks = Array.from(bq.children).some((c) => /^(P|H\d|UL|OL|PRE|DIV|TABLE)$/.test(c.tagName));
-			if (!hasBlocks) {
-				const p = d.createElement('p');
-				while (bq.firstChild) p.appendChild(bq.firstChild);
-				bq.replaceWith(p);
-			} else {
-				while (bq.firstChild) bq.parentNode!.insertBefore(bq.firstChild, bq);
-				bq.remove();
-			}
-		} else blockCommand(d, content, 'formatBlock', '<blockquote>');
+			keepingSelection(content, () => {
+				if (!hasBlocks) {
+					const p = d.createElement('p');
+					while (bq.firstChild) p.appendChild(bq.firstChild);
+					bq.replaceWith(p);
+				} else {
+					while (bq.firstChild) bq.parentNode!.insertBefore(bq.firstChild, bq);
+					bq.remove();
+				}
+			});
+		} else if (!quoteBlocks(content)) blockCommand(d, content, 'formatBlock', '<blockquote>');
 	});
+}
+
+/**
+ * Enter on an empty line of a quote leaves the quote: the line goes after it
+ * (lines after it in the quote stay quoted, in a quote of their own), so a
+ * second Enter ends a quote as it ends a list. True when it handled the key.
+ */
+export function quoteEnter(editor: Editor, e: KeyboardEvent): boolean {
+	if (e.key !== 'Enter' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || e.defaultPrevented) return false;
+	const sel = editor.canvas.doc?.getSelection();
+	if (!sel?.rangeCount || !sel.isCollapsed) return false;
+	const el = elementOf(sel.anchorNode);
+	const content = el?.closest<HTMLElement>('[data-bf-content]');
+	const line = el?.closest('p, div, blockquote, h1, h2, h3, h4, h5, h6');
+	const bq = line?.closest('blockquote');
+	if (!content || !line || !bq || !content.contains(bq) || (line !== bq && line.parentElement !== bq)) return false;
+	if ((line.textContent ?? '').trim() || line.querySelector('img, video, audio, iframe, table, hr')) return false;
+	e.preventDefault();
+	editor.canvas.saveSelection();
+	editor.runText('Leave quote', (d) => {
+		let out: Element;
+		if (line === bq) {
+			out = d.createElement('p');
+			out.append(d.createElement('br'));
+			bq.replaceWith(out);
+		} else {
+			const rest: Node[] = [];
+			for (let n = line.nextSibling; n; n = n.nextSibling) rest.push(n);
+			if (rest.some((n) => n.nodeType === 1 || n.textContent?.trim())) {
+				const more = bq.cloneNode(false) as Element;
+				more.append(...rest);
+				bq.after(more);
+			}
+			bq.after(line);
+			if (!Array.from(bq.childNodes).some((n) => n.nodeType === 1 || n.textContent?.trim())) bq.remove();
+			out = line;
+		}
+		const r = d.createRange();
+		r.setStart(out, 0);
+		const s = d.getSelection()!;
+		s.removeAllRanges();
+		s.addRange(r);
+	});
+	return true;
 }
 
 /** The value of an inline style at the caret (from our spans), or null. */

@@ -32,8 +32,8 @@ import type {
 	ToolbarItem,
 } from './types';
 import { dividerClick, dividerKey, dividerSelectionChanged } from './commands/divider';
-import { bareDivsToParagraphs, fluidImage, insertImage, normaliseContent, semanticInline, snapshotSpans, tidySpans, trailingBreaks, type SpanSnapshot } from './commands/text';
-import { Canvas, PENDING_COL, dropTypingLines, endsWithoutText, isEmptyContent, settleTypingLines, stripUiAttrs, textOffsetOf, type CaretPos } from './ui/canvas';
+import { blocksAroundSelection, fluidImage, insertImage, normaliseContent, quoteEnter, tidyEdgeSpaces, trailingSpaces, semanticInline, snapshotSpans, tidySpans, trailingBreaks, type SpanSnapshot } from './commands/text';
+import { Canvas, PENDING_COL, dropTypingLines, endsWithoutText, isEmptyContent, stripUiAttrs, textOffsetOf, type CaretPos } from './ui/canvas';
 import { CanvasDrag } from './ui/drag';
 import { deepActiveElement } from './ui/dialog';
 import { h, isMac } from './ui/dom';
@@ -875,6 +875,7 @@ export class Editor {
 			const content = this.canvas.content(colId)!;
 			fn(this.canvas.doc, content, colId);
 			normaliseContent(content);
+			tidyEdgeSpaces(blocksAroundSelection(content));
 		} finally {
 			this.suppressInput--;
 		}
@@ -907,6 +908,12 @@ export class Editor {
 		}
 		semanticInline(copy);
 		trailingBreaks(copy);
+		trailingSpaces(copy);
+		// "text-align: center; " (Chrome's alignment) saved without the space at the end
+		for (const el of Array.from(copy.querySelectorAll('[style]'))) {
+			const v = el.getAttribute('style')!;
+			if (/\s$/.test(v)) el.setAttribute('style', v.trimEnd());
+		}
 		let html = copy.innerHTML.trim();
 		if (/^(<p>)?(<br>)?(<\/p>)?$/.test(html)) html = '';
 		return this.converter.mapHtml(html, 'in');
@@ -914,11 +921,6 @@ export class Editor {
 
 	private commitCol(colId: string, label: string, before: Doc, mergeKey?: string): void {
 		if (colId === PENDING_COL) return this.startFromPending(mergeKey !== undefined);
-		const live = this.canvas.content(colId);
-		if (live) {
-			settleTypingLines(live);
-			bareDivsToParagraphs(live);
-		}
 		const html = this.readCol(colId);
 		const ref = findCol(this.doc, colId);
 		const was = this.caretBefore?.col === colId ? this.caretBefore.pos : null;
@@ -1105,6 +1107,7 @@ export class Editor {
 		this.spanSnap = null;
 		const content = this.canvas.content(colId);
 		if (snap && content) tidySpans(content, snap);
+		if (content && colId !== PENDING_COL) tidyEdgeSpaces(blocksAroundSelection(content));
 		const label = e.inputType?.startsWith('delete') ? 'Delete text' : e.inputType === 'insertFromDrop' ? 'Drop' : 'Typing';
 		const before = clone(this.doc);
 		this.commitCol(colId, label, before, label === 'Drop' ? undefined : `type:${colId}`);
@@ -1120,6 +1123,7 @@ export class Editor {
 		}
 		if (this.handleShortcut(e)) return;
 		if (dividerKey(this, e)) return;
+		if (quoteEnter(this, e)) return;
 		// Typing with the caret between blocks (selectionchange not yet in), or over a
 		// selected divider: into a block first, a new line when there's none
 		if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing && (e.key.length === 1 || e.key === 'Enter')) {
@@ -1339,6 +1343,38 @@ export class Editor {
 		return true;
 	}
 
+	/**
+	 * Copy or cut from a column: when the selection holds editor-only markup
+	 * (an embed's editing attributes, a typing line, a selected image's mark),
+	 * the clipboard gets the content as it is saved instead of the browser's
+	 * copy of the canvas. Otherwise the browser copies as usual.
+	 */
+	onCanvasCopy(e: ClipboardEvent): void {
+		if (e.defaultPrevented || !e.clipboardData) return;
+		const sel = this.canvas.doc.getSelection();
+		if (!sel?.rangeCount || sel.isCollapsed) return;
+		const range = sel.getRangeAt(0);
+		const colId = this.canvas.colOf(range.commonAncestorContainer);
+		if (!colId || colId === PENDING_COL) return;
+		const box = this.canvas.doc.createElement('div');
+		box.append(range.cloneContents());
+		if (!box.querySelector('[data-bf-ui], .bf-selected, .bf-dictation')) return;
+		for (const m of Array.from(box.querySelectorAll('.bf-dictation'))) m.remove();
+		dropTypingLines(box);
+		stripUiAttrs(box);
+		for (const el of Array.from(box.querySelectorAll('.bf-selected'))) {
+			el.classList.remove('bf-selected');
+			if (!el.getAttribute('class')) el.removeAttribute('class');
+		}
+		e.preventDefault();
+		e.clipboardData.setData('text/html', box.innerHTML);
+		e.clipboardData.setData('text/plain', sel.toString());
+		if (e.type === 'cut') {
+			this.canvas.saveSelection();
+			this.runText('Cut', (d) => void d.execCommand('delete'));
+		}
+	}
+
 	onCanvasPaste(e: ClipboardEvent): void {
 		const colId = this.canvas.colOf(e.target as Node);
 		if (!colId || !e.clipboardData) return;
@@ -1375,11 +1411,14 @@ export class Editor {
 				sel.addRange(r);
 				return;
 			}
+			// Safari wraps pasted text in spans copying the paragraph's computed style: taken off after
+			const snap = snapshotSpans(content, true);
 			// Pasted tables are marked, to get the framework's table classes once placed
 			if (cleaned && (cleaned.html || !text)) doc.execCommand('insertHTML', false, markNewTables(cleaned.html));
 			else if (!/\n/.test(text)) doc.execCommand('insertText', false, text);
 			else doc.execCommand('insertHTML', false, markNewTables(textToTable(text) ?? textToHtml(text)));
 			styleNewTables(content, this.converter);
+			tidySpans(content, snap, { whole: true, inherited: true });
 			// One block a line in the HTML, added once the browser has placed it
 			blockLineBreaks(content);
 		});

@@ -110,3 +110,19 @@ test('Enter inside a span whose style matches what it inherits keeps the style o
 		expect(out.match(new RegExp(`<span style="${style.replace(/[()]/g, '\\$&')}">`, 'g'))?.length, `${style}: ${out}`).toBe(2);
 	}
 });
+
+test('pasting HTML at the end of a paragraph leaves no copied computed styles (Safari), and keeps the column\'s own', async ({ page }) => {
+	await setup(page, {}, ROW('<p>Start <span style="font-size: 12px;">sized</span></p>'));
+	await caretAt(page, 'Start', 6);
+	await page.frameLocator('iframe.bf-canvas').locator('[data-bf-content]').first().evaluate((el) => {
+		const d: Record<string, string> = { 'text/html': '<p>Pasted <b>bold</b> and <em>more</em></p>', 'text/plain': 'Pasted bold and more' };
+		const e = new ClipboardEvent('paste', { bubbles: true, cancelable: true });
+		Object.defineProperty(e, 'clipboardData', { value: { getData: (t: string) => d[t] ?? '', types: Object.keys(d), files: [] } });
+		el.dispatchEvent(e);
+	});
+	await expect.poll(() => saved(page)).toContain('Pasted');
+	const out = await saved(page);
+	expect(out).not.toMatch(/font-family|var\(--bs|-webkit-|rgb\(33, 37, 41\)/);
+	expect(out).toMatch(/<strong>bold<\/strong> and <em>more<\/em>/);
+	expect(out).toContain('<span style="font-size: 12px;">sized</span>');
+});

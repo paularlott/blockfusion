@@ -180,7 +180,7 @@ Code rows and columns aren't checked, and neither is anything outside the editor
 | Strikethrough, subscript, superscript | Mod+Shift+X, Mod+,, Mod+. |
 | Paragraph, Heading 1–6 | Mod+Alt+0, Mod+Alt+1…6 |
 | Bulleted / numbered list | Mod+Shift+8 / Mod+Shift+7 |
-| Quote | Mod+Shift+9 |
+| Quote (Enter on an empty line of a quote leaves it) | Mod+Shift+9 |
 | Indent / outdent | Mod+] / Mod+[ |
 | Align left / centre / right / justify | Mod+Shift+L / E / R / J |
 | Link | Mod+K |
