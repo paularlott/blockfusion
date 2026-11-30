@@ -125,6 +125,18 @@ interface ResolvedOptions extends EditorOptions {
 	htmlSource: boolean;
 }
 
+/**
+ * The editor keeps an empty paragraph after a column's last table, divider or
+ * embed, so there is somewhere to type below it. Left empty, it isn't content.
+ */
+function dropTrailingTypingLine(root: HTMLElement): void {
+	const last = root.lastElementChild;
+	if (!last || last.tagName !== 'P' || last.attributes.length || (last.textContent ?? '').trim() || last.querySelector(':not(br)')) return;
+	const prev = last.previousElementSibling;
+	if (!prev || !(prev.matches('table, hr, figure, img, iframe') || prev.querySelector(':scope > iframe'))) return;
+	last.remove();
+}
+
 /** Whether a block would add HTML or JavaScript code. */
 function blockHasCode(b: Block): boolean {
 	return typeof b.rows === 'string' ? SCRIPTY.test(b.rows) : codeIn(b.rows).length > 0;
@@ -903,6 +915,7 @@ export class Editor {
 		}
 		semanticInline(copy);
 		trailingBreaks(copy);
+		dropTrailingTypingLine(copy);
 		let html = copy.innerHTML.trim();
 		if (/^(<p>)?(<br>)?(<\/p>)?$/.test(html)) html = '';
 		return this.converter.mapHtml(html, 'in');

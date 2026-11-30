@@ -75,6 +75,7 @@ All notable changes to BlockFusion are recorded here. The format follows
 
 ### Fixed
 
+- An empty line left after a column's last table, divider or embed (where the editor lets you type below it) isn't saved.
 - Converting a table from fusionCSS, Foundation, Tailwind or CSS grid to Bootstrap now adds
   Bootstrap's `table` class (Bootstrap 5 to fusionCSS and back lost it).
 - Restoring a draft whose prompt came up over another open dialog (Insert › Table…) moved focus

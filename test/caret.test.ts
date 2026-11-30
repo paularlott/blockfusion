@@ -138,3 +138,28 @@ describe('tidySpans', () => {
 		expect(getSelection()!.anchorOffset).toBe(1);
 	});
 });
+
+describe('the typing line after a final table, divider or embed', () => {
+	it('is not saved while empty, and is saved once typed in', async () => {
+		const { create } = await import('../src/index');
+		document.body.replaceChildren();
+		const ta = document.createElement('textarea');
+		ta.value = '<div class="row"><div class="col-md-12"><p>Intro</p><table class="table"><tbody><tr><td>a</td></tr></tbody></table></div></div>';
+		document.body.append(ta);
+		const ed = create(ta, { converter: 'bootstrap5' });
+		const f = ed.canvas.iframe;
+		const d = f.contentDocument!;
+		d.open();
+		d.write(f.srcdoc);
+		d.close();
+		f.dispatchEvent(new Event('load'));
+		await ed.ready;
+		const colId = ed.doc.rows[0].cols[0].id;
+		const content = ed.canvas.content(colId)!;
+		content.insertAdjacentHTML('beforeend', '<p><br></p>');
+		expect(ed.readCol(colId)).not.toMatch(/<p>\s*(<br>)?\s*<\/p>\s*$/);
+		content.lastElementChild!.textContent = 'After';
+		expect(ed.readCol(colId)).toMatch(/<p>After<\/p>$/);
+		ed.destroy();
+	});
+});
