@@ -86,6 +86,12 @@ export const NEUTRAL_TABLE_STYLE = {
 	stack: 'table-stack',
 } as const;
 export type TableStyleName = keyof typeof NEUTRAL_TABLE_STYLE;
+/**
+ * A table that turns off the stripes its framework draws by default
+ * (Foundation 6's `unstriped`), kept where it was among the classes. Only
+ * such a framework writes it; every other drops it.
+ */
+const NEUTRAL_UNSTRIPED = 'table-unstriped';
 const TABLE_STYLE_NAMES = Object.keys(NEUTRAL_TABLE_STYLE) as TableStyleName[];
 
 /** How an image sits in its column. */
@@ -147,6 +153,11 @@ export interface UtilityConfig {
 	 * as striped, and one that isn't striped is written with it.
 	 */
 	unstriped?: string;
+	/**
+	 * The framework stripes every table and has no class to turn it off
+	 * (Foundation 5): every table reads as striped, and stripes are never written.
+	 */
+	alwaysStriped?: boolean;
 	visibility?: ClassVisibility | DisplayVisibility;
 	/** Styles offered for a link in the link dialog (framework classes), if the framework has buttons. */
 	linkStyles?: Array<{ name: string; value: string }>;
@@ -282,7 +293,7 @@ export function makeClassMapper(cfg: UtilityConfig): ClassMapper {
 			let unstripe = false;
 			if (isTable(el)) {
 				// Striped by default: a table without stripes says so (where the table class goes)
-				unstripe = !!cfg.unstriped && !list.includes(striped) && !list.includes(cfg.unstriped);
+				unstripe = !!cfg.unstriped && !list.includes(striped) && !list.includes(cfg.unstriped) && !list.includes(NEUTRAL_UNSTRIPED);
 				const idx = rw.find([NEUTRAL_TABLE]);
 				if (idx) {
 					rw.replace(idx, unstripe ? [...table, cfg.unstriped!] : table);
@@ -295,6 +306,8 @@ export function makeClassMapper(cfg: UtilityConfig): ClassMapper {
 					// Stripes in a framework that stripes every table: nothing to write
 					rw.replace(i, st.fw && !(cfg.unstriped && st.neutral === striped) ? [st.fw] : []);
 				}
+				const u = rw.find([NEUTRAL_UNSTRIPED]);
+				if (u) rw.replace(u, cfg.unstriped ? [cfg.unstriped] : []);
 			}
 			if (vis) {
 				const idx = rw.indexWhere((t) => RANGES.some((r) => NEUTRAL_HIDDEN[r] === t));
@@ -340,9 +353,9 @@ export function makeClassMapper(cfg: UtilityConfig): ClassMapper {
 				}
 				if (cfg.unstriped) {
 					const i = rw.find([cfg.unstriped]);
-					if (i) rw.replace(i, []);
+					if (i) rw.replace(i, [NEUTRAL_UNSTRIPED]);
 					else addStriped = !list.includes(striped);
-				}
+				} else if (cfg.alwaysStriped) addStriped = !list.includes(striped);
 			}
 			if (vis?.kind === 'classes') {
 				const fr = frameworkRanges(vis);

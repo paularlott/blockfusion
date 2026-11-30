@@ -5,6 +5,8 @@ With the `drafts` option the editor keeps the author's unsaved changes as a draf
 > **Restore your unsaved changes?** Changes from 12 Mar 2026, 14:05 were not saved.
 > [Restore] [Discard…] [Not now]
 
+The question waits while another of the editor's dialogs is open (Insert › Table…, a link, the HTML source, ...), and comes up once it is closed: those dialogs work on the page as it is, and restoring under them would replace it.
+
 - **Restore** puts the draft in the editor as one undo step ("Restore unsaved changes"): Undo goes back to the content the page loaded with.
 - **Discard…** asks once more, then deletes the draft.
 - **Not now** (or Escape) keeps the draft. A notice above the toolbar says so, with Restore and Discard… buttons, and stays until the author chooses. Until then no new draft is written, so the kept one isn't overwritten; the notice says that too.

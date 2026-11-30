@@ -32,7 +32,8 @@ export const DEFAULT_ASSISTANT_ACTIONS: AssistantAction[] = [
 
 const actionsOf = (editor: Editor) => editor.options.assistantActions ?? DEFAULT_ASSISTANT_ACTIONS;
 
-const BLOCKS = 'p, h1, h2, h3, h4, h5, h6, li, blockquote, pre, td, th, figcaption';
+// Every block of text a rewrite can replace the text of (a caption, a definition, ...)
+const BLOCKS = 'p, h1, h2, h3, h4, h5, h6, li, blockquote, pre, td, th, caption, figcaption, dt, dd, summary, address';
 
 /**
  * What a quick action rewrites: the paragraphs (or list items, headings ...)

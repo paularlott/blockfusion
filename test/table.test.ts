@@ -309,7 +309,7 @@ describe('saving tables', () => {
 			expect(c.toFramework(['table'], document.createElement('div')), c.id).toEqual(['table']);
 			if (expected[c.id]) expect(c.toNeutral(['table', 'x'], t), c.id).toEqual(['table', 'x']);
 			// Where bare tables are styled, every table is a neutral table
-			else expect(c.toNeutral(['x'], t), c.id).toEqual(['table', 'x', ...(c.id === 'foundation6' ? ['table-striped'] : [])]);
+			else expect(c.toNeutral(['x'], t), c.id).toEqual(['table', 'x', ...(['foundation5', 'foundation6'].includes(c.id) ? ['table-striped'] : [])]);
 		}
 	});
 
@@ -364,6 +364,11 @@ describe('saving tables', () => {
 		expect(via('foundation6', '<table>', 'bootstrap5')).toBe('<table class="table table-striped">');
 		expect(via('foundation6', '<table class="unstriped hover stack">', 'bootstrap5')).toBe('<table class="table table-hover">');
 		expect(via('bootstrap3', '<table class="table table-condensed">', 'bootstrap6')).toBe('<table class="table table-sm">');
+		// Foundation 5 stripes every table (with no class to turn it off): striped elsewhere
+		expect(via('foundation5', '<table>', 'bootstrap5')).toBe('<table class="table table-striped">');
+		expect(via('foundation5', '<table>', 'foundation6')).toBe('<table>');
+		expect(via('foundation5', '<table>', 'fusioncss')).toBe('<table class="striped">');
+		expect(via('foundation6', '<table class="unstriped">', 'foundation5')).toBe('<table>');
 		// Bootstrap 5's borderless has no Bootstrap 3 class
 		expect(via('bootstrap5', '<table class="table table-borderless">', 'bootstrap3')).toBe('<table class="table">');
 	});
@@ -371,6 +376,52 @@ describe('saving tables', () => {
 	it('Bootstrap 5 to fusionCSS and back keeps table and its styles', () => {
 		const bs = '<table class="table table-striped table-bordered">';
 		expect(via('fusioncss', via('bootstrap5', bs, 'fusioncss'), 'bootstrap5')).toBe(bs);
+	});
+
+	describe('within one framework, every table loads and saves exactly as it was', () => {
+		// The framework's table class, if it has one
+		const base: Record<string, string> = { bootstrap3: 'table', bootstrap5: 'table', bootstrap6: 'table' };
+		const body =
+			'<caption>Prices <em>2024</em></caption>' +
+			'<thead><tr><th scope="col">Item</th><th scope="col" style="text-align: right">Price</th><th scope="colgroup" colspan="2">Notes</th></tr></thead>' +
+			'<tbody>' +
+			'<tr><th scope="row">Soup</th><td style="background-color: #fbefb7; border: 1px solid #8a94a3">6</td><td colspan="2">Hot</td></tr>' +
+			'<tr><th scope="row" rowspan="2">Bread</th><td style="vertical-align: top; padding: 8px">2</td><td>a</td><td></td></tr>' +
+			'<tr><td>3</td><td><strong>b</strong><br>c</td><td><a href="#x">link</a></td></tr>' +
+			'</tbody><tfoot><tr><td colspan="4">Total</td></tr></tfoot>';
+		const roundTrip = (id: string, tag: string, inner = SHAPE) => {
+			const input = page(id, '<p>X</p>').replace('<p>X</p>', `${tag}${inner}</table><p>After</p>`);
+			const out = conv(id).render(loadHTML(input, conv(id)));
+			// Saved again, unchanged too
+			expect(conv(id).render(loadHTML(out, conv(id))), `${id} twice`).toBe(out);
+			return /<table[\s\S]*<\/table>/.exec(out.replace(/>\s+</g, '><'))![0];
+		};
+		for (const c of builtinConverters) {
+			const cls = (more: string) => [base[c.id], more].filter(Boolean).join(' ');
+			const tag = (more: string) => (cls(more) ? `<table class="${cls(more)}">` : '<table>');
+			const styles = (c.tableStyles ?? []).map((s) => s.value);
+			it(`${c.id}: the plain table, bare, and each style alone`, () => {
+				for (const t of [tag(''), '<table>', ...styles.map(tag)]) expect(roundTrip(c.id, t), `${c.id} ${t}`).toBe(`${t}${SHAPE}</table>`);
+			});
+			it(`${c.id}: every style together, in either order`, () => {
+				if (!styles.length) return;
+				for (const list of [styles, [...styles].reverse()]) {
+					const t = tag(list.join(' '));
+					expect(roundTrip(c.id, t), `${c.id} ${t}`).toBe(`${t}${SHAPE}</table>`);
+				}
+			});
+			it(`${c.id}: caption, header row and column, merged cells, a footer and cell styles`, () => {
+				const t = `<table class="${cls(styles[0] ?? 'x')}" style="width: 75%; border-collapse: collapse">`;
+				expect(roundTrip(c.id, t, body)).toBe(`${t}${body}</table>`);
+				// A table nested in a cell keeps its own classes
+				const nested = body.replace('<td>a</td>', `<td>${tag('')}${SHAPE}</table></td>`);
+				expect(roundTrip(c.id, tag(''), nested)).toBe(`${tag('')}${nested}</table>`);
+			});
+			it(`${c.id}: a site's own class and inline style on the table are kept`, () => {
+				const t = `<table class="${cls('prices')}" style="width: 50%">`;
+				expect(roundTrip(c.id, t)).toBe(`${t}${SHAPE}</table>`);
+			});
+		}
 	});
 
 	it('every framework loads and saves its own tables unchanged, and conversions settle', () => {

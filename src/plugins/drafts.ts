@@ -268,10 +268,33 @@ function installDrafts(editor: Editor, cfg: DraftsOptions | false | undefined): 
 		return restoreBtn;
 	};
 
+	/**
+	 * Wait until none of the editor's dialogs is open. A dialog the author
+	 * has open (Insert › Table…, a link, the HTML source) works on the page as
+	 * it is, with the caret it remembers; restoring under it would replace that
+	 * page, so the prompt waits its turn instead of coming up over it.
+	 */
+	const noDialogOpen = () =>
+		new Promise<void>((resolve) => {
+			const open = () => !!editor.root.querySelector('dialog[open]');
+			if (!open()) return resolve();
+			const done = () => {
+				mo.disconnect();
+				closePrompt = null;
+				resolve();
+			};
+			const mo = new MutationObserver(() => !open() && done());
+			mo.observe(editor.root, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] });
+			// Cleared or destroyed meanwhile: stop waiting (the caller sees the state)
+			closePrompt = done;
+		});
+
 	/** Ask what to do with a draft. Writing stays suspended until the author chooses. */
 	const prompt = async (d: DraftPayload): Promise<void> => {
 		state = 'pending';
 		const changedSince = d.base !== (await baseHash);
+		if (state !== 'pending' || destroyed) return;
+		await noDialogOpen();
 		if (state !== 'pending' || destroyed) return;
 		const before = deepActiveElement();
 		let choice: 'discard' | 'gone' | null = null;

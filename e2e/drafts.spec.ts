@@ -363,12 +363,13 @@ test('a real reload (the form keeps no copy) offers the draft', async ({ page })
 });
 
 /*
- * A store that answers slowly: the author has opened a dialog before the
- * prompt comes up over it. Whatever they choose, focus goes back to that
- * dialog, which is still open. (WebKit also logged a ResizeObserver loop here.)
+ * A store that answers slowly: the author has opened Insert › Table… before
+ * the draft arrives. The prompt waits until that dialog is closed (a restore
+ * under it would replace the page it inserts into), and the insert works.
+ * (WebKit also logged a ResizeObserver loop here.)
  */
 for (const choice of ['Restore', 'Not now', 'Discard'] as const) {
-	test(`a prompt over another dialog: ${choice} returns focus to that dialog`, async ({ page }) => {
+	test(`the prompt waits for an open dialog, then ${choice}`, async ({ page }) => {
 		const errors: string[] = [];
 		page.on('pageerror', (e) => errors.push(String(e)));
 		await page.goto('e2e/harness.html');
@@ -380,7 +381,7 @@ for (const choice of ['Restore', 'Not now', 'Discard'] as const) {
 						drafts: {
 							id: 'slow-1',
 							store: {
-								load: () => new Promise((r) => setTimeout(() => r({ v: 1, html: draft, converter: 'bootstrap5', savedAt: Date.now() - 1000, base: 'zz' }), 1200)),
+								load: () => new Promise((r) => setTimeout(() => r({ v: 1, html: draft, converter: 'bootstrap5', savedAt: Date.now() - 1000, base: 'zz' }), 800)),
 								save() {},
 								remove() {},
 							},
@@ -396,24 +397,54 @@ for (const choice of ['Restore', 'Not now', 'Discard'] as const) {
 		await expect.poll(() => page.evaluate(() => !!(window as any).ed.canvas.selectionCol)).toBe(true);
 		await page.evaluate(() => (window as any).ed.exec('table'));
 		const table = page.getByRole('dialog', { name: 'Insert table' });
-		const columns = table.getByLabel('Columns');
-		await columns.focus();
-		await expect(dialog(page)).toBeVisible({ timeout: 5000 });
+		await table.getByLabel('Columns').focus();
+		// The draft has arrived by now, but its prompt doesn't come up over the dialog
+		await page.waitForTimeout(1500);
+		await expect(dialog(page)).toBeHidden();
+		await expect(table.getByLabel('Columns')).toBeFocused();
+		await table.getByRole('button', { name: 'Insert table' }).click();
+		await expect.poll(() => compact(page)).toContain('<table class="table">');
+		// Then it asks
+		await expect(dialog(page)).toBeVisible();
 		if (choice === 'Discard') {
 			await dialog(page).getByRole('button', { name: 'Discard…' }).click();
 			await page.getByRole('alertdialog').getByRole('button', { name: 'Discard', exact: true }).click();
 		} else await dialog(page).getByRole('button', { name: choice, exact: true }).click();
-		await expect(dialog(page)).toBeHidden();
-		await expect(table).toBeVisible();
-		await expect(columns).toBeFocused();
-		// And it stays there
-		await page.waitForTimeout(300);
-		await expect(columns).toBeFocused();
-		if (choice === 'Restore') await expect.poll(() => compact(page)).toContain('Draft text');
-		else expect(await compact(page)).toContain('Loaded text');
+		await expect(page.locator('dialog[open]')).toHaveCount(0);
+		if (choice === 'Restore') {
+			await expect.poll(() => compact(page)).toContain('Draft text');
+			// Into the text, ready to type
+			await expect.poll(() => page.evaluate(() => (window as any).ed.canvas.doc.activeElement?.hasAttribute('data-bf-content'))).toBe(true);
+		} else {
+			const html = await compact(page);
+			expect(html).toContain('Loaded text');
+			expect(html).toContain('<table class="table">');
+		}
 		expect(errors).toEqual([]);
 	});
 }
+
+test('a draft cleared while its prompt waits for a dialog is never offered', async ({ page }) => {
+	await page.goto('e2e/harness.html');
+	await page.evaluate(
+		([draft, loaded]) =>
+			(window as any).make(
+				{ drafts: { id: 'slow-2', store: { load: () => new Promise((r) => setTimeout(() => r({ v: 1, html: draft, converter: 'bootstrap5', savedAt: Date.now() - 1000, base: 'zz' }), 300)), save() {}, remove() {} } } },
+				loaded,
+			),
+		[ROW('<p>Draft text</p>'), LOADED] as const,
+	);
+	const canvas = page.frameLocator('iframe.bf-canvas');
+	await canvas.locator('[data-bf-content] p').first().click();
+	await expect.poll(() => page.evaluate(() => !!(window as any).ed.canvas.selectionCol)).toBe(true);
+	await page.evaluate(() => (window as any).ed.exec('table'));
+	await page.waitForTimeout(800);
+	await page.evaluate(() => (window as any).ed.drafts.clear());
+	await page.keyboard.press('Escape');
+	await page.waitForTimeout(300);
+	await expect(page.locator('dialog[open]')).toHaveCount(0);
+	expect(await compact(page)).toContain('Loaded text');
+});
 
 test('no ResizeObserver loop while the canvas grows to fit (WebKit reported one)', async ({ page }) => {
 	const errors: string[] = [];
