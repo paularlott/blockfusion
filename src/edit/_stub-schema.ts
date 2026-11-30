@@ -1,63 +1,101 @@
 /**
- * TEMPORARY stand-in for `schema.ts` (phase P1A, built in parallel), so `runs.ts` can be
- * written and tested before it lands. Same names and signatures as CORE-PLAN 2.1/2.3; only
- * the inline half of the role table is complete here. When `schema.ts` is merged, point the
- * import in `runs.ts` at it and delete this file.
+ * TEMPORARY stand-in for `schema.ts` (plan 2.3), which is being written in
+ * parallel (P1A). Same names and signatures as the plan; only what
+ * `blocks.ts` needs, kept deliberately small. When `schema.ts` lands,
+ * `blocks.ts` imports from it instead and this file is deleted.
+ *
+ * `isTextBlock` is not in the plan's list: it is the "leaf-like" test that
+ * also counts a list item (or other dual-role element) with leading bare
+ * inline content and a nested block (`<li>text<ul>…</ul></li>`, valid and
+ * common, see N1) as holding text. See the open question in the P1D report.
  */
 
-export type Role =
-	| 'root'
-	| 'flow'
-	| 'leaf'
-	| 'list'
-	| 'table-part'
-	| 'atom-block'
-	| 'mark'
-	| 'opaque'
-	| 'inline-atom';
+export type Role = 'root' | 'flow' | 'leaf' | 'list' | 'table-part' | 'atom-block' | 'mark' | 'opaque' | 'inline-atom';
 
-const LEAF_ONLY = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'pre', 'caption', 'figcaption', 'dt', 'summary', 'address']);
-const DUAL = new Set([
-	'blockquote', 'li', 'td', 'th', 'div', 'section', 'article', 'aside', 'header', 'footer', 'main', 'nav',
-	'details', 'figure', 'dd',
-]);
-const LIST = new Set(['ul', 'ol', 'dl']);
-const TABLE_PART = new Set(['table', 'thead', 'tbody', 'tfoot', 'tr', 'colgroup', 'col']);
-const ATOM_BLOCK = new Set(['hr', 'iframe', 'video', 'audio', 'object', 'embed', 'picture']);
-const MARK_TAGS = new Set(['strong', 'b', 'em', 'i', 'u', 's', 'strike', 'del', 'sub', 'sup']);
-const INLINE_ATOM = new Set(['br', 'wbr', 'img', 'svg', 'math', 'input', 'button', 'select', 'textarea', 'canvas']);
+const LEAF_ONLY = new Set(['P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'PRE', 'CAPTION', 'FIGCAPTION', 'DT', 'SUMMARY', 'ADDRESS']);
+const DUAL = new Set(['BLOCKQUOTE', 'LI', 'TD', 'TH', 'DIV', 'SECTION', 'ARTICLE', 'ASIDE', 'HEADER', 'FOOTER', 'MAIN', 'NAV', 'DETAILS', 'FIGURE', 'DD']);
+const LIST = new Set(['UL', 'OL', 'DL']);
+const TABLE_PART = new Set(['TABLE', 'THEAD', 'TBODY', 'TFOOT', 'TR', 'COLGROUP', 'COL']);
+const MARK = new Set(['STRONG', 'B', 'EM', 'I', 'U', 'S', 'STRIKE', 'DEL', 'SUB', 'SUP']);
+const INLINE_ATOM = new Set(['BR', 'IMG', 'SVG', 'INPUT', 'BUTTON', 'SELECT', 'TEXTAREA']);
+const MEDIA = new Set(['IFRAME', 'VIDEO', 'AUDIO', 'OBJECT', 'EMBED', 'PICTURE']);
 
-function isBlockTag(tag: string): boolean {
-	return LEAF_ONLY.has(tag) || DUAL.has(tag) || LIST.has(tag) || tag === 'table' || ATOM_BLOCK.has(tag);
-}
+const significantText = (n: Node) => n.nodeType === 3 && !!n.textContent?.trim();
 
-function hasBlockChild(el: Element): boolean {
-	for (const c of Array.from(el.children)) if (isBlockTag(c.localName) || c.hasAttribute('data-bf-embed')) return true;
+function isAtomBlock(el: Element): boolean {
+	const tag = el.tagName;
+	if (tag === 'HR' || el.hasAttribute('data-bf-embed')) return true;
+	if (el.getAttribute('contenteditable') === 'false' && (DUAL.has(tag) || LEAF_ONLY.has(tag))) return true;
+	if (tag === 'FIGURE') {
+		const kids = Array.from(el.children);
+		return kids.length > 0 && kids.every((k) => MEDIA.has(k.tagName) || k.tagName === 'IMG') && !Array.from(el.childNodes).some(significantText);
+	}
+	if (MEDIA.has(tag)) {
+		const parent = el.parentElement;
+		if (!parent || LEAF_ONLY.has(parent.tagName)) return false;
+		// Block level: no text or inline element beside it
+		return !Array.from(parent.childNodes).some((n) => n !== el && (significantText(n) || (n.nodeType === 1 && !isBlockRole(n as Element))));
+	}
 	return false;
 }
 
+/** Block-role tags, for the dual-role test (plan 2.3). */
+export function isBlockRole(el: Element): boolean {
+	const tag = el.tagName;
+	return LEAF_ONLY.has(tag) || DUAL.has(tag) || LIST.has(tag) || tag === 'TABLE' || isAtomBlock(el);
+}
+
 export function roleOf(el: Element): Role {
-	const tag = el.localName;
 	if (el.hasAttribute('data-bf-content')) return 'root';
+	const tag = el.tagName;
+	if (isAtomBlock(el)) return 'atom-block';
 	if (LEAF_ONLY.has(tag)) return 'leaf';
-	if (DUAL.has(tag)) return hasBlockChild(el) ? 'flow' : 'leaf';
+	if (DUAL.has(tag)) return Array.from(el.children).some(isBlockRole) ? 'flow' : 'leaf';
 	if (LIST.has(tag)) return 'list';
 	if (TABLE_PART.has(tag)) return 'table-part';
-	if (ATOM_BLOCK.has(tag) || el.hasAttribute('data-bf-embed')) return 'atom-block';
-	if (INLINE_ATOM.has(tag)) return 'inline-atom';
-	if (el.getAttribute('contenteditable') === 'false') return 'inline-atom';
-	if (el.classList.contains('bf-dictation')) return 'inline-atom';
-	const hasClassOrId = el.hasAttribute('class') || el.hasAttribute('id');
-	if (MARK_TAGS.has(tag) && !hasClassOrId) return 'mark';
-	if (tag === 'span' && Array.from(el.attributes).every(a => a.name === 'style')) return 'mark';
-	// Opaque. An empty one with a class is an icon: an atom.
-	if (el.hasAttribute('class') && el.childNodes.length === 0) return 'inline-atom';
+	if (MARK.has(tag)) return el.attributes.length ? 'opaque' : 'mark';
+	if (tag === 'SPAN' && el.attributes.length === 1 && el.hasAttribute('style')) return 'mark';
+	if (INLINE_ATOM.has(tag) || el.classList.contains('bf-dictation') || el.getAttribute('contenteditable') === 'false') return 'inline-atom';
+	if (!el.childNodes.length && el.hasAttribute('class')) return 'inline-atom';
 	return 'opaque';
 }
 
-/** An inline atom or an atom-block: counted as one unit, never entered. */
+/** Dual-role element (`li`, `td`, `blockquote`, `div`…), whatever its content. */
+export function isDualRole(el: Element): boolean {
+	return DUAL.has(el.tagName);
+}
+
+/**
+ * Holds inline content directly: a leaf, or a dual-role element with
+ * non-whitespace bare inline content beside its blocks (a mixed list item).
+ */
+export function isTextBlock(el: Element): boolean {
+	const role = roleOf(el);
+	if (role === 'leaf') return true;
+	if (role !== 'flow' || !DUAL.has(el.tagName)) return false;
+	return Array.from(el.childNodes).some((n) => significantText(n) || (n.nodeType === 1 && !isBlockRole(n as Element)));
+}
+
+export function leafBlockOf(node: Node, root: Element): Element | null {
+	let el: Element | null = node.nodeType === 1 ? (node as Element) : node.parentElement;
+	while (el && el !== root && root.contains(el)) {
+		if (isTextBlock(el)) return el;
+		el = el.parentElement;
+	}
+	return null;
+}
+
+export function flowParentOf(el: Element, root: Element): Element {
+	let p = el.parentElement;
+	while (p && p !== root) {
+		if (roleOf(p) === 'flow') return p;
+		p = p.parentElement;
+	}
+	return root;
+}
+
 export function isAtom(node: Node): boolean {
 	if (node.nodeType !== 1) return false;
-	const r = roleOf(node as Element);
-	return r === 'inline-atom' || r === 'atom-block';
+	const role = roleOf(node as Element);
+	return role === 'atom-block' || role === 'inline-atom';
 }
