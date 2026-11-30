@@ -98,8 +98,12 @@ describe('readable saved output', () => {
 			const third = conv.render(loadHTML(second, conv));
 			expect(second).toBe(first);
 			expect(third).toBe(first);
-			// The model is unchanged by the formatting
-			expect(withoutIds(loadHTML(first, conv))).toEqual(withoutIds({ ...doc(), ...(conv.columns !== 12 ? { columns: conv.columns } : {}) }));
+			// The model is unchanged by the formatting (Foundation 5 stripes every table: it reads as
+			// striped; Foundation 6 writes a plain table as unstriped, and reads that back)
+			const model = JSON.stringify(withoutIds(loadHTML(first, conv)));
+			const want = JSON.stringify(withoutIds({ ...doc(), ...(conv.columns !== 12 ? { columns: conv.columns } : {}) }));
+			const extra: Record<string, string> = { foundation5: ' table-striped', foundation6: ' table-unstriped' };
+			expect(model).toBe(want.replace('class=\\"table\\"', `class=\\"table${extra[conv.id] ?? ''}\\"`));
 		});
 
 		it(`${conv.id}: indents column content and keeps code byte for byte`, () => {

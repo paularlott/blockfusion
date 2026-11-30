@@ -90,6 +90,15 @@ All notable changes to BlockFusion are recorded here. The format follows
   lines made by editing become paragraphs.
 - Typing, including with an input method, in another cell, caption or paragraph starts a new undo
   step.
+- Foundation 5 tables read as striped (Foundation 5 stripes every table), so converting them keeps
+  the stripes; a table can't be written unstriped in Foundation 5.
+- Foundation 6's `unstriped` keeps its place among a table's classes when loaded and saved.
+- The assistant's quick actions work in a table caption, and in definition lists (`dt`, `dd`),
+  `summary` and `address`; they refused there.
+- The draft restore prompt waits until no other editor dialog is open. Coming up over Insert ›
+  Table… and restoring made the insert fail ("Place the cursor in a text column first").
+
+- An empty line left after a column's last table, divider or embed (where the editor lets you type below it) isn't saved.
 - Converting a table from fusionCSS, Foundation, Tailwind or CSS grid to Bootstrap now adds
   Bootstrap's `table` class (Bootstrap 5 to fusionCSS and back lost it).
 - Restoring a draft whose prompt came up over another open dialog (Insert › Table…) moved focus
