@@ -309,12 +309,16 @@ export function nativeTextOk(root: Element, doc: Document, data: string, opts: {
 			const prev = two.length === 2 ? two[0] : '';
 			if (prev === '' || prev === '\n' || isWs(prev) || after === '' || after === '\n' || isWs(after)) return false;
 		}
+		// A space after the caret at the start of a line does not show: the browser would drop it as it types
+		if (isWs(after) && (before === '' || before === '\n')) return false;
 		return true;
 	}
 	// A caret in an empty block (its placeholder <br> the browser replaces)
 	if (!s.isCollapsed || a.nodeType !== 1) return false;
 	const holder = leafBlockOf(a, root) ?? (a as Element);
 	if (holder === root || !root.contains(holder)) return false;
+	// An author's empty block with no placeholder (<p></p>): some browsers type into a new line instead
+	if (!holder.firstChild) return false;
 	return !(holder.textContent ?? '') && !holder.querySelector('img, svg, iframe, video, audio, object, embed, input, button, select, textarea, hr, table, [contenteditable="false"]');
 }
 

@@ -6,7 +6,7 @@
  * rules of deleteRange, fragments (paste) and block atoms.
  */
 import { describe, expect, it } from 'vitest';
-import { deleteRange, insertBlockAtom, insertFragment, insertLineBreak, insertText, joinBackward, joinForward, splitBlock } from '../../src/edit/dom';
+import { afterInlineAtom, deleteInline, deleteRange, iconBeside, insertBlockAtom, insertFragment, insertLineBreak, insertText, joinBackward, joinForward, splitBlock } from '../../src/edit/dom';
 import { normaliseSel } from '../../src/edit/sel-points';
 import { Transaction, type Tr } from '../../src/edit/transaction';
 import { load, print } from './sel-markers';
@@ -213,5 +213,81 @@ describe('stored marks after Enter', () => {
 		const tr = new Transaction(document, root, 'c', sel, { col: 'c', at: sel.focus, add: [], remove: ['bold'] });
 		splitBlock(tr);
 		expect(tr.marks?.remove).toEqual(['bold']);
+	});
+});
+
+// Bugs found after the editing-core rewrite (BUG-n in the hunt)
+
+rows('joinBackward keeps the joined text out of the last mark, link or span (BUG-1)', (tr) => joinBackward(tr), [
+	['<p><strong>ab</strong></p><p>|cd</p>', '<p><strong>ab|</strong>cd</p>'],
+	['<p><a href="#x">ab</a></p><p>|cd</p>', '<p><a href="#x">ab|</a>cd</p>'],
+	['<p><span style="color: red;">ab</span></p><p>|cd</p>', '<p><span style="color: red;">ab|</span>cd</p>'],
+	['<p><strong><em>ab</em></strong></p><p>|cd</p>', '<p><strong><em>ab|</em></strong>cd</p>'],
+	['<ul><li><strong>ab</strong></li><li>|cd</li></ul>', '<ul><li><strong>ab|</strong>cd</li></ul>'],
+	['<p><strong>ab</strong></p><p>|<strong>cd</strong></p>', '<p><strong>ab|cd</strong></p>'],
+]);
+
+rows('joinForward keeps the joined text out of the last mark (BUG-1)', (tr) => joinForward(tr), [
+	['<p><strong>ab|</strong></p><p>cd</p>', '<p><strong>ab|</strong>cd</p>'],
+	['<p><a href="#x">ab|</a></p><p>cd</p>', '<p><a href="#x">ab|</a>cd</p>'],
+]);
+
+rows('deleteRange across blocks keeps the joined text out of the mark (BUG-1)', (tr) => deleteRange(tr), [
+	['<p><strong>a[b</strong></p><p>c]d</p>', '<p><strong>a|</strong>d</p>'],
+]);
+
+rows('joinBackward in a quote of bare text lifts it out (BUG-14)', (tr) => joinBackward(tr), [
+	['<blockquote>|a</blockquote>', '<p>|a</p>'],
+	['<p>x</p><blockquote>|a</blockquote>', '<p>x</p><p>|a</p>'],
+	['<blockquote class="q">|a <strong>b</strong></blockquote>', '<p>|a <strong>b</strong></p>'],
+]);
+
+rows('splitBlock at the end of an item holding a nested list (BUG-7)', (tr) => splitBlock(tr), [
+	['<ul><li>ab|<ul><li>n</li></ul></li></ul>', '<ul><li>ab</li><li>|<br><ul><li>n</li></ul></li></ul>'],
+	['<ol><li><strong>ab|</strong><ol><li>n</li></ol></li></ol>', '<ol><li><strong>ab</strong></li><li>|<br><ol><li>n</li></ol></li></ol>'],
+]);
+
+rows('splitBlock on a selected inline image moves past it (BUG-15)', (tr) => splitBlock(tr), [
+	['<p>ab [<img src="x.png" alt="">] cd</p>', '<p>ab <img src="x.png" alt="">| cd</p>'],
+	['<p>[<img src="x.png" alt="">]</p>', '<p><img src="x.png" alt="">|</p>'],
+]);
+
+rows('insertText in pre after Enter at its end drops the extra newline (BUG-12)', (tr) => insertText(tr, 'X'), [
+	['<pre>ab\n|\n</pre>', '<pre>ab\nX|</pre>'],
+	['<pre>ab\n|\ncd</pre>', '<pre>ab\nX|\ncd</pre>'],
+	['<pre>ab|\n</pre>', '<pre>abX|\n</pre>'],
+]);
+
+rows('insertText into an author\'s empty paragraph (BUG-18)', (tr) => insertText(tr, 'h'), [
+	['<p>|</p>', '<p>h|</p>'],
+]);
+
+const icon = (back: boolean) => (tr: Tr) => {
+	const el = iconBeside(tr.root, tr.sel.focus, back);
+	if (el) deleteInline(tr, el);
+};
+
+rows('Backspace after an icon deletes the icon (BUG-3)', icon(true), [
+	['<p>xy<i class="fa fa-x"></i>| a</p>', '<p>xy| a</p>'],
+	['<p>xy <i class="fa fa-x"></i>|a</p>', '<p>xy |a</p>'],
+	['<p>xy <strong><span class="ic"></span></strong>|a</p>', '<p>xy |a</p>'],
+	['<p>xy|<i class="fa fa-x"></i> a</p>', '<p>xy|<i class="fa fa-x"></i> a</p>'],
+	['<p>x<img src="x.png" alt="">|y</p>', '<p>x<img src="x.png" alt="">|y</p>'],
+]);
+
+rows('Delete before an icon deletes the icon (BUG-3)', icon(false), [
+	['<p>xy|<i class="fa fa-x"></i> a</p>', '<p>xy| a</p>'],
+	['<p>xy|<span class="ic"></span>a</p>', '<p>xy|a</p>'],
+	['<p>xy<i class="fa fa-x"></i>| a</p>', '<p>xy<i class="fa fa-x"></i>| a</p>'],
+]);
+
+describe('afterInlineAtom', () => {
+	it('is the position after one selected inline atom, and null for text or a caret', () => {
+		const a = load('<p>ab [<img src="x.png" alt="">] cd</p>');
+		expect(afterInlineAtom(a.root, a.sel)).toEqual({ block: [0], offset: 4 });
+		const b = load('<p>a[b]c</p>');
+		expect(afterInlineAtom(b.root, b.sel)).toBeNull();
+		const c = load('<p>ab|c</p>');
+		expect(afterInlineAtom(c.root, c.sel)).toBeNull();
 	});
 });

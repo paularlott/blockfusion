@@ -809,6 +809,7 @@ class Engine {
 		this.n4(host);
 		this.n7(host);
 		if (!mixed) this.n3(host);
+		else this.n3Mixed(host);
 	}
 
 	private n5(host: Element): void {
@@ -1026,6 +1027,27 @@ class Engine {
 			}
 		}
 		return { before, after, atEnd };
+	}
+
+	/**
+	 * N3 in a mixed holder: a <br> that ends a line of text right before a
+	 * block child (`<li>text<br><ul>…</ul></li>`) makes no line and goes. A
+	 * <br> alone before the block is the caret's line (an item whose text is
+	 * still to be typed) and stays.
+	 */
+	private n3Mixed(host: Element): void {
+		if (keepsWhitespace(host, this.root)) return;
+		const units = this.units(host);
+		for (let i = 2; i < units.length; i++) {
+			const block = units[i];
+			const br = units[i - 1];
+			const prev = units[i - 2];
+			if (!isEl(block) || !isBlockRole(block) || isAtom(block)) continue;
+			if (!isEl(br) || tagOf(br) !== 'br' || br.parentElement !== block.parentElement) continue;
+			if (isEl(prev) && (tagOf(prev) === 'br' || (isBlockRole(prev) && !isAtom(prev)))) continue;
+			this.hit('N3', br, 'Trailing <br> before a block');
+			this.remove(br);
+		}
 	}
 
 	private n3(host: Element): void {

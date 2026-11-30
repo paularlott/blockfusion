@@ -255,6 +255,10 @@ const N3: NRow[] = [
 	{ name: 'empty caption gets a placeholder', html: `<table><caption data-t></caption>${TABLE('x')}</table>`, expect: `<table><caption><br></caption>${TABLE('x')}</table>` },
 	{ name: 'a caption keeps its lines, without the break that only held an empty last line open', html: `<table><caption data-t>Cap<br>Next<br></caption>${TABLE('x')}</table><table><caption data-t>Cap<br><br></caption>${TABLE('y')}</table>`, expect: `<table><caption>Cap<br>Next</caption>${TABLE('x')}</table><table><caption>Cap<br><br></caption>${TABLE('y')}</table>` },
 	{ name: 'an untouched author trailing br is kept (negative)', html: '<p>and the second<br></p><p data-t>x</p>', expect: '<p>and the second<br></p><p>x</p>' },
+	// A mixed holder: a br ending the text before a nested list makes no line (BUG-7: the new item's line once typed in)
+	{ name: 'mixed li: a br after text before the nested list goes', html: '<ul><li data-t>X<br><ul><li>n</li></ul></li></ul>', expect: '<ul><li>X<ul><li>n</li></ul></li></ul>' },
+	{ name: 'mixed li: a br alone before the nested list is kept (the empty line)', html: '<ul><li data-t><br><ul><li>n</li></ul></li></ul>', expect: '<ul><li><br><ul><li>n</li></ul></li></ul>' },
+	{ name: 'mixed li: a blank line before the nested list is kept (negative)', html: '<ul><li data-t>X<br><br><ul><li>n</li></ul></li></ul>', expect: '<ul><li>X<br><br><ul><li>n</li></ul></li></ul>' },
 ];
 
 const RULES: Array<[string, NRow[]]> = [

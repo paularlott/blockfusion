@@ -128,6 +128,19 @@ All notable changes to BlockFusion are recorded here. The format follows
 
 ### Fixed
 
+- Editing fixes after the new editing core: joining two blocks (Backspace or Delete at their edge)
+  no longer pulls the second block's text into the first block's last bold, italic, link or
+  coloured span; Backspace and Delete next to an icon (an empty element with a class) delete the
+  icon, not the character beside it; a divider is selected before it is deleted (Backspace, Delete
+  or an arrow key beside it), Backspace in an empty paragraph after one removes only the paragraph,
+  and the arrow keys pass a divider in every browser; Enter at the end of a list item that holds a
+  nested list starts a new item before the nested list; typing before a space at the start of a
+  line keeps the space; Enter at the end of preformatted text then typing saves no stray trailing
+  newline; Shift+Tab on a top-level list item takes it out of the list, and Tab in the first item
+  keeps focus in the text; Backspace at the start of a quote of plain text (also at the very start
+  of the column in Safari) lifts it out; Enter on a selected inline image moves past it instead of
+  deleting it; typing in an empty `<p></p>` uses it; and ↑/↓ in a table go to the cell above or
+  below, not the next cell in the row.
 - Block commands are the editor's own, the same in every browser: Paragraph, Heading 1-6 and
   Preformatted keep the block's attributes (a right-to-left paragraph made a heading keeps
   `dir="rtl"`); a bulleted or numbered list on a paragraph with line breaks keeps it as one item in
