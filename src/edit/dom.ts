@@ -355,6 +355,21 @@ function nothingAfter(holder: Element, pt: DomPoint): boolean {
 	return charAfter(holder, pt) === '';
 }
 
+/** Whether the first thing after a point in a mixed holder is one of its blocks (a nested list). */
+function blockNext(holder: Element, pt: DomPoint): boolean {
+	const r = holder.ownerDocument.createRange();
+	r.setStart(pt.node, pt.offset);
+	r.setEnd(holder, holder.childNodes.length);
+	const w = holder.ownerDocument.createTreeWalker(r.cloneContents(), 5);
+	for (let n = w.nextNode(); n; n = w.nextNode()) {
+		if (isText(n)) {
+			if (n.data.trim()) return false;
+		} else if (isAtom(n)) return false;
+		else if (isBlockRole(n as Element)) return true;
+	}
+	return false;
+}
+
 /**
  * A line break at the caret: a <br> (two at the end of a leaf, so the new
  * line shows), or a newline in preformatted text.
@@ -369,7 +384,8 @@ export function insertLineBreak(tr: Tr): Pos {
 	if (keepsWhitespace(pt.node, root)) return insertNewline(tr, holder, p);
 	const br = tr.doc.createElement('br');
 	const r = rangeAt(tr.doc, pt);
-	const atEnd = nothingAfter(holder, pt);
+	// (in a list item, a nested list after the text ends the line too)
+	const atEnd = nothingAfter(holder, pt) || (roleOf(holder) !== 'leaf' && blockNext(holder, pt));
 	r.insertNode(br);
 	// A break with nothing after it shows no new line: it needs another (N3 takes it off once text follows)
 	if (atEnd) br.after(tr.doc.createElement('br'));
@@ -525,7 +541,7 @@ export function iconBeside(root: Element, p: Pos, back: boolean): Element | null
 }
 
 /** An icon: an empty inline atom that is one by its class, not by its tag (an <img> or <br> is not). */
-function isIcon(el: Element): boolean {
+export function isIcon(el: Element): boolean {
 	return roleOf(el) === 'inline-atom' && !INLINE_ATOM_TAGS.has(tag(el)) && !el.firstChild && !el.hasAttribute('data-bf-ui') && !el.classList.contains('bf-dictation');
 }
 
@@ -626,6 +642,14 @@ function joinInto(tr: Tr, at: Range, source: Element, target: Element | null): v
 	const frag = tr.doc.createDocumentFragment();
 	for (const n of moved) frag.append(n);
 	const insert = at.cloneRange();
+	// The target's last <br> makes no line of its own (a trailing break, or the second of a blank last
+	// line): the joined text takes its place, on that line
+	const brs = target && frag.childNodes.length ? target.getElementsByTagName('br') : null;
+	const br = brs?.[brs.length - 1];
+	if (br && onlyBreaksAfter(target!, br) && onlyBreaksAfter(target!, insert)) {
+		if (insert.comparePoint(br, 0) < 0) insert.setStartBefore(br);
+		br.remove();
+	}
 	// The joined content keeps its own marks only: not inside the target's last mark, link or span
 	if (target) {
 		const out = outOfInline(target, { node: insert.startContainer, offset: insert.startOffset });
@@ -648,6 +672,15 @@ function joinInto(tr: Tr, at: Range, source: Element, target: Element | null): v
 		tr.touch(li);
 	}
 	removeEmpty(source, root, tr, target?.contains(source) ? target : null);
+}
+
+/** Whether nothing but line breaks follows a node or a range's start in a holder. */
+function onlyBreaksAfter(holder: Element, from: Node | Range): boolean {
+	const r = holder.ownerDocument.createRange();
+	if ('startContainer' in from) r.setStart(from.startContainer, from.startOffset);
+	else r.setStartAfter(from);
+	r.setEnd(holder, holder.childNodes.length);
+	return !r.toString() && !r.cloneContents().querySelector(':not(br)');
 }
 
 /**
@@ -766,11 +799,7 @@ function backInto(tr: Tr, holder: Element, node: Element, prev: Element | Text):
 		return done(tr, p), 'joined';
 	}
 	if (isAtom(prev)) {
-		// An empty line beside it goes; otherwise it is selected (a second Backspace removes it)
-		if (empty) {
-			holder.remove();
-			touchBlock(tr, prev.parentElement!);
-		}
+		// It is selected (a second Backspace removes it); an empty line after it stays, to go back to
 		selectNode(tr, prev);
 		return 'selected';
 	}
@@ -1058,6 +1087,17 @@ export function afterInlineAtom(root: Element, sel: Pick<Sel, 'anchor' | 'focus'
 	const frag = r.cloneContents();
 	const atoms = Array.from(frag.querySelectorAll('*')).filter((n) => isAtom(n) && tag(n) !== 'br');
 	return !frag.textContent && atoms.length === 1 ? { block: to.block, offset: to.offset } : null;
+}
+
+/** A new empty item before a list item, the caret in it (Enter before an item's nested list with no text before it). */
+export function itemBefore(tr: Tr, li: Element): Pos {
+	const neu = tr.doc.createElement('li');
+	neu.append(tr.doc.createElement('br'));
+	li.before(neu);
+	tr.created(neu);
+	const p = { block: pathOf(tr.root, neu), offset: 0 };
+	setCaret(tr, p);
+	return p;
 }
 
 /**

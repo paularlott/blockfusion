@@ -17,7 +17,8 @@
  * The DOM-range helpers (edgeCaret, typingLine, ...) moved here from
  * ui/canvas.ts, which re-exports them.
  */
-import { pathOf, resolveCaret, type Pos } from './position';
+import { pathOf, posFromDom, resolveCaret, type Pos } from './position';
+import { iconBeside } from './dom';
 import { pointAt } from './structural';
 
 /** The empty page's typing area (ui/canvas.ts PENDING_COL): never given typing lines. */
@@ -173,6 +174,29 @@ export class CaretNav {
 			return;
 		}
 		if (e.key === 'ArrowDown' && plain) this.downPastBlocks();
+		if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.ctrlKey && !e.metaKey && !e.altKey && !e.defaultPrevented && this.overIcon(e.key === 'ArrowLeft', e.shiftKey)) e.preventDefault();
+	}
+
+	/**
+	 * ArrowLeft or ArrowRight (with Shift, extending) beside an icon (an empty
+	 * element with a class): over it as one unit. Browsers jump an icon with
+	 * no width to the block's edge, or step into it.
+	 */
+	private overIcon(back: boolean, extend: boolean): boolean {
+		const host = this.host;
+		const sel = host.doc.getSelection();
+		const f = sel?.focusNode;
+		if (!sel || !f || (!extend && !sel.isCollapsed)) return false;
+		const colId = host.colOf(f);
+		const root = colId && colId !== PENDING_COL ? host.content(colId) : null;
+		const p = root && posFromDom(root, f, sel.focusOffset);
+		const icon = p && !p.gap && iconBeside(root!, p, back);
+		if (!icon) return false;
+		const i = Array.prototype.indexOf.call(icon.parentNode!.childNodes, icon) + (back ? 0 : 1);
+		if (extend) sel.extend(icon.parentNode!, i);
+		else sel.collapse(icon.parentNode!, i);
+		host.saveSelection();
+		return true;
 	}
 
 	/**
@@ -192,22 +216,39 @@ export class CaretNav {
 		const content = colId ? host.content(colId) : null;
 		if (!content || colId === PENDING_COL) return false;
 		const start = r.startContainer.nodeType === 1 ? (r.startContainer as Element) : r.startContainer.parentElement;
-		const cell = start?.closest('td, th');
-		const row = cell?.parentElement;
-		const table = row?.closest('table') as HTMLTableElement | null | undefined;
-		if (!cell || !row || !table || !content.contains(table)) return false;
 		const at = caretRect(r);
-		if (!onEdgeLine(r, cell, at, down)) return false;
-		const x = at ? at.left : cell.getBoundingClientRect().left;
-		const rows = Array.from(table.rows);
-		const next = rows[rows.indexOf(row as HTMLTableRowElement) + (down ? 1 : -1)];
-		const to = next ? caretInCell(cellAtX(next, x), x, down) : outOfTable(content, table, down);
+		const cell = start?.closest('td, th, caption');
+		const table = cell?.closest('table') as HTMLTableElement | null | undefined;
+		let to: Range | null = null;
+		if (!cell || !table || !content.contains(table)) {
+			// ArrowUp from the first line of the block after a table: the last row's cell under the caret
+			let block: Node | null = start;
+			while (block && block.parentNode !== content) block = block.parentNode;
+			let prev = block?.previousSibling;
+			while (prev && !significant(prev)) prev = prev.previousSibling;
+			if (down || !block || !(prev as Element | null)?.matches?.('table') || !onEdgeLine(r, block as Element, at, false)) return false;
+			const rows = (prev as HTMLTableElement).rows;
+			const x = at ? at.left : 0;
+			to = rows.length ? caretInCell(cellAtX(rows[rows.length - 1], x), x, false) : null;
+		} else {
+			if (!onEdgeLine(r, cell, at, down)) return false;
+			const x = at ? at.left : cell.getBoundingClientRect().left;
+			const rows = Array.from(table.rows);
+			const caption = table.caption;
+			// The row past the caret's cell (past every row it spans, going down); from the caption, the first
+			const i = cell === caption ? (down ? 0 : -1) : rows.indexOf(cell.parentElement as HTMLTableRowElement) + (down ? (cell as HTMLTableCellElement).rowSpan || 1 : -1);
+			const next = rows[i];
+			if (next) to = caretInCell(cellAtX(next, x), x, down);
+			else if (!down && caption && cell !== caption) to = caretInCell(caption, x, false);
+			else to = outOfTable(content, table, down);
+		}
 		if (!to) return false;
 		sel.removeAllRanges();
 		sel.addRange(to);
 		host.saveSelection();
 		return true;
 	}
+
 
 	/** Keyup on the canvas document: a navigation key's caret goes into a block. */
 	keyUp(e: KeyboardEvent): void {

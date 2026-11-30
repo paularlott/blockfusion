@@ -52,11 +52,13 @@ test.describe('BUG-3 Backspace and Delete take an icon (an empty element with a 
 });
 
 test.describe('BUG-4/5 a divider is selected before it is deleted', () => {
-	test('Backspace in an empty paragraph after a divider removes only the paragraph and selects the divider', async ({ page }) => {
-		await load(page, '<p>ab</p><hr><p>|</p><p>z</p>');
+	test('Backspace in an empty paragraph after a divider selects the divider and keeps the paragraph; a second press deletes the divider (R2-10)', async ({ page }) => {
+		await load(page, '<p>ab</p><hr><p>|<br></p><p>z</p>');
 		await keys(page, 'Backspace');
-		expect(await colHtml(page)).toBe('<p>ab</p><hr><p>z</p>');
-		expect(await liveMarked(page)).toBe('<p>ab</p>[<hr class="bf-selected">]<p>z</p>');
+		expect(await colHtml(page)).toBe('<p>ab</p><hr><p><br></p><p>z</p>');
+		expect(await liveMarked(page)).toBe('<p>ab</p>[<hr class="bf-selected">]<p><br></p><p>z</p>');
+		await keys(page, 'Backspace', 'X');
+		expect(await colHtml(page)).toBe('<p>ab</p><p>X</p><p>z</p>');
 	});
 	test('Backspace after a divider selects it, a second press deletes it', async ({ page }) => {
 		await load(page, '<p>ab</p><hr><p>|cd</p>');

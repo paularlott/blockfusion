@@ -6,6 +6,7 @@
  * the block after (before) it; once selected, Delete or Backspace removes it.
  */
 import { deleteRange, insertBlockAtom } from '../edit/dom';
+import { firstCaretIn } from '../edit/position';
 import { NO_TEXT, edgeCaret, edgeSpot } from '../edit/nav';
 import type { Editor } from '../editor';
 import { unitBeside } from '../ui/embedbar';
@@ -73,9 +74,11 @@ export function dividerSelectionChanged(editor: Editor): void {
  * text (a divider, an embed) or the column's start, between the two, where
  * typing makes a line (nothing changes until then).
  */
-function leaveDivider(editor: Editor, hr: HTMLElement, after: boolean): void {
+function leaveDivider(editor: Editor, hr: HTMLElement, after: boolean, arrow = false): void {
 	const d = editor.canvas.doc;
 	const sib = after ? hr.nextElementSibling : hr.previousElementSibling;
+	// An arrow key from one divider to the next selects that one (no stop between them)
+	if (arrow && sib?.tagName === 'HR') return selectDivider(editor, sib as HTMLElement);
 	const parent = hr.parentElement!;
 	let r = sib && (!sib.matches(NO_TEXT) || sib.matches('table')) ? edgeSpot(sib, after) : null;
 	if (!r && after && !sib && parent.hasAttribute('data-bf-content')) r = edgeCaret(parent, false);
@@ -107,18 +110,19 @@ export function dividerKey(editor: Editor, e: KeyboardEvent): boolean {
 	if (hr) {
 		if (e.key === 'Enter' || (arrow && !e.shiftKey)) {
 			e.preventDefault();
-			leaveDivider(editor, hr, e.key === 'Enter' || e.key === 'ArrowRight' || e.key === 'ArrowDown');
+			leaveDivider(editor, hr, e.key === 'Enter' || e.key === 'ArrowRight' || e.key === 'ArrowDown', arrow);
 			return true;
 		}
 		if ((e.key === 'Backspace' || e.key === 'Delete') && !e.shiftKey) {
 			e.preventDefault();
-			removeDivider(editor);
+			removeDivider(editor, hr);
 			return true;
 		}
 		return false;
 	}
-	if ((e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') || e.shiftKey) return false;
+	if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return false;
 	const s = editor.canvas.doc?.getSelection();
+	if (e.shiftKey) return extendOver(editor, e, e.key === 'ArrowLeft');
 	const near = s?.rangeCount && s.isCollapsed && editor.canvas.selectionCol ? unitBeside(s.getRangeAt(0), e.key === 'ArrowLeft', 'hr') : null;
 	if (!near) return false;
 	e.preventDefault();
@@ -126,7 +130,46 @@ export function dividerKey(editor: Editor, e: KeyboardEvent): boolean {
 	return true;
 }
 
-/** Delete a selected divider: the caret goes to the end of the text before it (deleteRange). */
-function removeDivider(editor: Editor): void {
-	if (editor.edit('Delete divider', (tr) => void deleteRange(tr))) editor.announce('Divider deleted');
+/**
+ * Shift+ArrowRight (Left) beside a divider: the selection takes in the
+ * divider as one step, then goes on into the text past it, the same in
+ * every browser (Firefox would take a letter more).
+ */
+function extendOver(editor: Editor, e: KeyboardEvent, back: boolean): boolean {
+	const s = editor.canvas.doc.getSelection();
+	const f = s?.focusNode;
+	if (!s || !f || !editor.canvas.selectionCol) return false;
+	const at = editor.canvas.doc.createRange();
+	at.setStart(f, s.focusOffset);
+	let to: [Node, number] | null = null;
+	const near = unitBeside(at, back, 'hr');
+	const i = s.focusOffset;
+	const gone = f.nodeType === 1 ? (f.childNodes[back ? i : i - 1] as Element | undefined) : undefined;
+	if (near) to = [near.parentNode!, Array.prototype.indexOf.call(near.parentNode!.childNodes, near) + (back ? 0 : 1)];
+	else if (gone?.tagName === 'HR') {
+		// Just past a divider: on into the text beyond it
+		const sib = back ? gone.previousElementSibling : gone.nextElementSibling;
+		const r = sib && !sib.matches(NO_TEXT) ? edgeSpot(sib, !back) : null;
+		if (r) to = [r.startContainer, r.startOffset];
+	}
+	if (!to) return false;
+	e.preventDefault();
+	s.extend(to[0], to[1]);
+	editor.canvas.saveSelection();
+	return true;
+}
+
+/**
+ * Delete a selected divider: the caret goes to the end of the text before it
+ * (deleteRange), or into an empty paragraph right after it (the line
+ * Backspace selected it from).
+ */
+function removeDivider(editor: Editor, hr: HTMLElement): void {
+	const next = hr.nextElementSibling;
+	const ok = editor.edit('Delete divider', (tr) => {
+		deleteRange(tr);
+		const p = next && next.isConnected && !next.textContent && next.matches('p') && !next.querySelector('img, svg, iframe') && firstCaretIn(tr.root, next);
+		if (p) tr.setSel({ col: tr.col, anchor: p, focus: p });
+	});
+	if (ok) editor.announce('Divider deleted');
 }
