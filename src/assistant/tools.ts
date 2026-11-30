@@ -581,7 +581,7 @@ export function runPageTool(editor: Editor, call: AssistantToolCall, provider?: 
 	if (call.name === 'insert_text') {
 		const text = String(a.text ?? '');
 		if (!text) return { ok: false, report: 'There was no text to insert.' };
-		const ok = editor.runText('Assistant: insert text', (d) => d.execCommand('insertText', false, text));
+		const ok = editor.insertText(text, 'Assistant: insert text');
 		return ok ? { ok: true, report: 'Inserted the text at the cursor.' } : { ok: false, report: 'There is no cursor in a text column to insert at.' };
 	}
 	return { ok: false, report: `Unknown action ${call.name}.` };

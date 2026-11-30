@@ -27,7 +27,8 @@ export function serialiseCol(el: Element, converter: Converter): string {
 	// With the marks phase on, canonical tags are N5's, in the blocks an edit touched only (owner decision 1)
 	if (!flags.marks) semanticInline(copy);
 	trailingBreaks(copy);
-	trailingSpaces(copy);
+	// (With the typing flag on, only the provisional space a block ends with is saved as a space: src/edit/typing.ts savedForm)
+	if (!flags.typing) trailingSpaces(copy);
 	// "text-align: center; " (Chrome's alignment) saved without the space at the end
 	for (const s of Array.from(copy.querySelectorAll('[style]'))) {
 		const v = s.getAttribute('style')!;

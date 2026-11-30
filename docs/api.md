@@ -31,6 +31,8 @@ editor.focusCanvas();                   // put the caret back in the content
 editor.deselect();                      // no current row or column (as a click outside the rows does)
 editor.readCol(colId);                  // a column's content as clean HTML
 editor.edit(label, (tr) => {}, opts);   // a text edit as one undo step with its selection (see Plugins); runText(label, fn) is the DOM-selection form
+editor.insertText('text', label?);      // plain text at the caret (replacing the selection) as typing would, one undo step
+editor.insertContent(html, label?);     // HTML (or a fragment of the canvas document) in place of the selection, one undo step
 editor.exec('table');                   // Insert › Table…: the dialog, then a table at the caret
 editor.addContextBar(enter);            // a bar Alt+F10 moves into (see Plugins); returns a remover
 editor.togglePanel('blocks'); editor.showPanel(id); editor.closePanel();

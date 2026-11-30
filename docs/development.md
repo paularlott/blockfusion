@@ -119,6 +119,49 @@ reworked (the plan's phase P0):
   column): `BF_PERF=compare npx playwright test e2e/perf-baseline.spec.ts --workers=1`
   (`BF_PERF=record` to record).
 
+### Manual checks before a release
+
+Input methods, keyboards on phones and real clipboards can't be driven by
+the browser tests (the Chromium tests compose through the DevTools Protocol,
+which is not a real input method). Before a release, check these by hand in
+the demo (`npm run demo`), each with the result saved (Source view) and one
+Undo afterwards taking back exactly what was typed:
+
+- **Browsers:** Safari, Firefox and Chrome on macOS; Edge on Windows; Chrome on
+  Android with Gboard; Safari on iOS.
+- **Input methods**, each in every browser above that has it:
+  - Japanese: romaji to kana to kanji, choosing a candidate with the arrow
+    keys and Space, and cancelling with Escape.
+  - Korean: jamo combining into syllables, and a syllable carried over to the
+    next one as you type.
+  - Chinese pinyin: a phrase chosen from the candidate list.
+  - Dead keys (for example Option+E then E on a Mac for é, or a US
+    International layout on Windows).
+  - macOS press-and-hold accents (hold E, pick a number).
+  - The emoji picker (Ctrl+Cmd+Space on a Mac, Win+. on Windows).
+- **Where**, for each input method: in a paragraph, at the start of an empty
+  paragraph, in a list item, in a table cell, in a table caption, with Bold
+  turned on at the caret beforehand (the composed text must come out bold),
+  and over a selection (it is replaced). Then Undo once: back to before the
+  composition, with nothing else undone. No invisible characters in the
+  saved HTML (search the source for `&#8203;` or a zero-width space).
+- **Spaces:** a space at the end of a paragraph, two spaces between words,
+  a space before and after a link and after bold text, and Insert › Special
+  character › No-break space between "10" and "km": saved as `10&nbsp;km`,
+  still after Undo and Redo and after typing next to it.
+- **Android (Gboard):** Backspace at the start of a paragraph (joins it to
+  the one before), Enter in the middle of a word (splits it, no `<div>`),
+  an autocorrect replacement, swipe typing a few words, tapping a suggestion,
+  and Backspace through a word the keyboard is still composing.
+- **iOS and macOS:** autocorrect, text replacement (System Settings ›
+  Keyboard › Text Replacements), a double space typing a full stop, and a
+  spelling correction picked from the context menu.
+- **Clipboard and drag:** real pastes from Word, Excel, Google Docs and a web
+  page; dragging text from one column to another (one Undo puts it back).
+- **Dictation** (Chrome or Safari, with a microphone): words appear grey while
+  heard and settle into the text; "new line", "new paragraph" and "delete
+  last" work; the grey words are never in the saved HTML.
+
 ## Known limitations
 
 - Rich text editing uses the browser's editing commands (`document.execCommand`). They work in every current browser but are formally deprecated, and the markup they produce varies slightly between browsers. The editor tidies the common differences.

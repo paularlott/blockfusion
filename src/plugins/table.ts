@@ -4,7 +4,9 @@
  * The table's classes come from the converter (neutral `table`).
  */
 import { flags } from '../edit/flags';
-import { buildTable, captionAt, cellOf, cellsInOrder, insertBlockAt, insertCaptionText, newTableClasses, tableOf, type TableSpec } from '../commands/table';
+import { insertBlockAtom } from '../edit/dom';
+import { firstCaretIn } from '../edit/position';
+import { buildTable, captionAt, cellOf, cellsInOrder, insertCaptionText, newTableClasses, tableOf, type TableSpec } from '../commands/table';
 import type { Editor } from '../editor';
 import { TABLE_COPY_MARK } from '../paste/clean';
 import type { Plugin } from '../types';
@@ -15,15 +17,22 @@ import { TableBar, addRowAtEnd, caretIn } from '../ui/tablebar';
 /** Insert a table at the caret (one undo step) and put the caret in its first cell. */
 export function insertTable(editor: Editor, spec: TableSpec, bar?: TableBar): boolean {
 	let table: HTMLTableElement | null = null;
-	const ok = editor.runText('Insert table', (doc, content) => {
-		table = buildTable(doc, spec);
-		for (const c of newTableClasses(editor.converter, table)) table.classList.add(c);
-		const sel = doc.getSelection();
-		insertBlockAt(content, sel?.rangeCount ? sel.getRangeAt(0) : null, table);
-		const first = table.querySelector('th, td');
-		if (first) caretIn(editor, first);
-	});
+	// At the caret like a divider (the block split around it), the caret in its first cell
+	const ok = editor.edit(
+		'Insert table',
+		(tr) => {
+			const t = buildTable(tr.doc, spec);
+			table = t;
+			for (const c of newTableClasses(editor.converter, t)) t.classList.add(c);
+			insertBlockAtom(tr, t);
+			const first = t.querySelector('th, td');
+			const at = first && firstCaretIn(tr.root, first);
+			if (at) tr.setSel({ col: tr.col, anchor: at, focus: at });
+		},
+		{ inserting: true },
+	);
 	if (!ok || !table) return false;
+	(table as HTMLTableElement).querySelector('th, td')?.scrollIntoView?.({ block: 'nearest' });
 	bar?.quiet(table);
 	const rows = Math.floor(spec.rows);
 	editor.announce(`Table added: ${Math.floor(spec.cols)} columns, ${rows} ${rows === 1 ? 'row' : 'rows'}${spec.header ? ' and a header row' : ''}. Press Alt+F10 for table tools.`);

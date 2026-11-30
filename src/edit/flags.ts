@@ -19,5 +19,5 @@ export const flags: EditFlags = {
 	marks: true,
 	blocks: true,
 	input: true,
-	typing: false,
+	typing: true,
 };

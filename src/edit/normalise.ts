@@ -87,6 +87,9 @@ export interface NormaliseCtx {
  * Returns true when anything changed.
  */
 export function normalise(blocks: readonly Node[], ctx: NormaliseCtx): boolean {
+	// A page-wide count for tests (no normalising while an input method composes, CORE-PLAN P6)
+	const g = globalThis as { __bfNormaliseCalls?: number };
+	g.__bfNormaliseCalls = (g.__bfNormaliseCalls ?? 0) + 1;
 	const eng = new Engine(ctx.root, blocks, ctx, null);
 	let changed = false;
 	for (let i = 0; i < 8; i++) {

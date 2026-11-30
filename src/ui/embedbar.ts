@@ -9,13 +9,14 @@
  * The editor-only attributes are listed in data-bf-ui, so readCol takes them
  * off; the bar lives in the editor chrome.
  */
+import { insertBlockAtom } from '../edit/dom';
 import { flags } from '../edit/flags';
 import { buildEmbed, kindOf, providerOf, type EmbedSpec } from '../commands/embed';
 import { EMBED_RATIOS, neutralRatioClass, neutralRatioOf, wrappedIframe, type EmbedRatio } from '../converters/embed';
 import { fragment } from '../converters/html';
 import type { Editor } from '../editor';
 import type { EmbedProvider } from '../types';
-import { isEmptyContent, stripUiAttrs, typingLine } from './canvas';
+import { stripUiAttrs, typingLine } from './canvas';
 import { h } from './dom';
 import { icon } from './icons';
 import { openMenu } from './menu';
@@ -181,19 +182,21 @@ export class EmbedTools {
 	 */
 	insert(spec: EmbedSpec, label = `Insert ${kindOf(spec.provider)}`, replace?: Element): boolean {
 		let el: HTMLElement | null = null;
-		const ok = this.editor.runText(label, (d, content) => {
-			el = this.toCanvas(buildEmbed(d, spec));
-			if (replace && content.contains(replace)) return replace.replaceWith(el);
-			const r = d.getSelection()!.getRangeAt(0);
-			let block = r.startContainer.nodeType === 1 ? (r.startContainer as Element) : r.startContainer.parentElement;
-			while (block && block.parentElement !== content) block = block.parentElement;
-			if (!block) {
-				r.collapse(true);
-				r.insertNode(el);
-			} else if (block.matches('p, div, h1, h2, h3, h4, h5, h6') && isEmptyContent(block)) block.replaceWith(el);
-			else if (atEdge(block, r, true)) block.before(el);
-			else block.after(el);
-		});
+		const ok = this.editor.edit(
+			label,
+			(tr) => {
+				const unit = this.toCanvas(buildEmbed(tr.doc, spec));
+				el = unit;
+				if (replace && tr.root.contains(replace)) {
+					replace.replaceWith(unit);
+					tr.created(unit);
+					return;
+				}
+				// At the caret like a divider: the block split around it, an empty line replaced
+				insertBlockAtom(tr, unit);
+			},
+			{ inserting: true },
+		);
 		if (ok && el) this.select(el, { selectNode: true });
 		return ok;
 	}

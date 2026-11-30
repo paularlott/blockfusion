@@ -86,7 +86,8 @@ describe('insertText (dom.ts) with stored marks (plainTextMarks)', () => {
 		['<p>x|</p>', [B, I], [], 'y', '<p>x<strong><em>y</em></strong></p>'],
 		['<p><strong>B|</strong></p>', [], ['bold'], ' ', '<p><strong>B</strong>&nbsp;</p>'],
 		['<p><strong>bo|ld</strong></p>', [], ['bold'], ' ', '<p><strong>bo</strong> <strong>ld</strong></p>'],
-		['<p>off\u00a0|</p>', [B], [], 'a', '<p>off <strong>a</strong></p>'],
+		// A no-break space already in the content is the author's: kept (P6; only the editor's provisional spaces turn into spaces)
+		['<p>off\u00a0|</p>', [B], [], 'a', '<p>off&nbsp;<strong>a</strong></p>'],
 		['<p><br>|</p>', [B], [], 'z', '<p><strong>z</strong></p>'],
 		['<pre>a|</pre>', [B], [], ' ', '<pre>a<strong> </strong></pre>'],
 	] as const) {
