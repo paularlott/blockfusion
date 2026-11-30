@@ -128,6 +128,11 @@ All notable changes to BlockFusion are recorded here. The format follows
 
 ### Fixed
 
+- Pasting the editor's own copy of nothing but paragraph ends no longer fails: it makes the
+  paragraph breaks it held. Copied cells are a rectangular table as wide as their table; pasted in a
+  cell they fill empty or selected cells, and otherwise go in as a table after the table, never one
+  inside a cell or run into another cell's text. A heading or paragraph copied with list items and
+  pasted into a list item becomes items, not blocks inside the item.
 - More editing fixes: the arrow keys (and Shift with them) step over an icon as one unit, and a
   word delete stops at an icon; text from an input method (or the browser's insert-text) lands
   where typed text would (over a selected divider or image, before a leading space, after an
