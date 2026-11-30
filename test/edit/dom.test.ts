@@ -380,3 +380,12 @@ describe('itemBefore (R2-8)', () => {
 		expect(print(root, tr.sel)).toBe('<ul><li>z</li><li>|<br></li><li><ul><li>n</li></ul></li></ul>');
 	});
 });
+
+// Round 3 of the hunt (R3-n)
+
+rows('insertText over the whole text of a link or a mark keeps it (R3-7)', (tr) => insertText(tr, 'XY'), [
+	['<p><a href="#l">[link]</a> x</p>', '<p><a href="#l">XY|</a> x</p>'],
+	['<p>a <strong>[bold]</strong> x</p>', '<p>a <strong>XY|</strong> x</p>'],
+	['<p>a <strong>b[ol]d</strong> x</p>', '<p>a <strong>bXY|d</strong> x</p>'],
+	['<p>[a <strong>bold]</strong> x</p>', '<p>XY|<strong></strong> x</p>'.replace('<strong></strong>', '')],
+]);

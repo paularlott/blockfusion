@@ -128,6 +128,9 @@ All notable changes to BlockFusion are recorded here. The format follows
 
 ### Fixed
 
+- Typing or composing over the whole text of a link (or a bold word) keeps the link, and typing on
+  stays in it; a word delete never reaches past an icon; composing beside an author's no-break
+  space keeps it; composing after a trailing line break in a cell writes on the new line (Chrome).
 - More editing fixes: the arrow keys (and Shift with them) step over an icon as one unit, and a
   word delete stops at an icon; text from an input method (or the browser's insert-text) lands
   where typed text would (over a selected divider or image, before a leading space, after an

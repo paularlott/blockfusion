@@ -29,7 +29,7 @@ import { PENDING_COL } from '../ui/canvas';
 import { marksChanged } from '../commands/marks';
 import { textToHtml, textToTable } from '../paste/clean';
 import { markNewTables, styleNewTables } from '../commands/table';
-import { atHolderEdge, charAfter, charBefore, deleteRange, holderOf, iconBeside, insertFragment, insertionPoint, insertLineBreak, insertText, joinBackward, joinForward, spaceHooks, splitBlock } from './dom';
+import { atHolderEdge, charAfter, charBefore, deleteRange, holderOf, iconBeside, insertFragment, insertionPoint, insertLineBreak, insertText, joinBackward, joinForward, spaceHooks, splitBlock, wholeInline, atLinkTail } from './dom';
 import { applyStoredMarks, effectiveMarks, storedFor, type Mark, type StoredMarks } from './marks';
 import { domFromPos, elementAt, isCollapsed, posFromDom, readSel, resolveSel, selRange, writeSel, type DomPoint, type Pos, type Sel } from './position';
 import { isAtom, isBlockRole, keepsWhitespace, leafBlockOf } from './schema';
@@ -367,7 +367,9 @@ function onInsertText(editor: Editor, e: InputEvent): boolean {
 	if (!t || e.isComposing || isComposing(editor)) return false;
 	const data = e.data ?? e.dataTransfer?.getData('text/plain') ?? '';
 	if (!data) return false;
-	if (nativeTextOk(t.root, editor.canvas.doc, data, { storedMarks: !!editor.storedMarks })) return false;
+	const live = readSel(editor.canvas.doc);
+	const whole = !!live && live.col === t.col && !isCollapsed(live) && wholeInline(t.root, resolveSel(t.root, live));
+	if (!whole && !atLinkTail(editor.canvas.doc) && nativeTextOk(t.root, editor.canvas.doc, data, { storedMarks: !!editor.storedMarks })) return false;
 	if (!e.cancelable) return snapshotFor(editor, e, t.col, t.root);
 	e.preventDefault();
 	editorType(editor, data);
@@ -551,7 +553,8 @@ function composeUnsafe(root: Element, doc: Document): boolean {
 		return !!holder && !!holder.textContent;
 	}
 	const { before, after } = around(root, a, s!.anchorOffset, s!.anchorOffset);
-	return isWs(after) && (before === '' || before === '\n' || isWs(before));
+	// (beside a no-break space the browsers turn it into a space as they compose)
+	return before === NBSP || after === NBSP || (isWs(after) && (before === '' || before === '\n' || isWs(before)));
 }
 
 /**
@@ -564,11 +567,16 @@ export function compositionStart(editor: Editor, e: Event): void {
 	const col = editor.canvas.colOf(e.target as Node);
 	const root = col && editor.canvas.content(col);
 	if (!col || !root || editor.locked) return;
+	// A second compositionstart with no end between (Chrome starts again after a caret it moved, past a
+	// trailing <br>): still the one composition, with the selection and the copy from its start
+	if (states.get(editor)?.composing?.col === col) return;
 	let live = editor.canvas.selIn(col);
 	const s = editor.canvas.doc.getSelection();
+	// Over the whole text of a link or a mark: composed in it, as typing does (put back and typed at the end)
+	const whole = col !== PENDING_COL && !!live && !isCollapsed(live) && wholeInline(root, resolveSel(root, live));
 	// Over a range the browser would join blocks or split inline elements by itself, or a selected divider
 	// or embed: the editor deletes it first (an atom becomes a line to compose in), as typing does
-	if (col !== PENDING_COL && live && !isCollapsed(live) && !(s && isText(s.anchorNode) && s.anchorNode === s.focusNode)) {
+	if (col !== PENDING_COL && live && !whole && !isCollapsed(live) && !(s && isText(s.anchorNode) && s.anchorNode === s.focusNode)) {
 		editor.edit('Typing', (tr) => void insertionPoint(tr), { merge: 'typing', keepMarks: true });
 		live = editor.canvas.selIn(col);
 	}
@@ -582,7 +590,7 @@ export function compositionStart(editor: Editor, e: Event): void {
 	const kept = editor.canvas.sel;
 	const icon = kept?.col === col && isCollapsed(kept) && !kept.focus.gap && !!(iconBeside(root, kept.focus, true) || iconBeside(root, kept.focus, false));
 	if (icon) live = kept;
-	if (live && col !== PENDING_COL && isCollapsed(live)) {
+	if (live && col !== PENDING_COL && (whole || isCollapsed(live))) {
 		const sel = resolveSel(root, live);
 		const holder = holderOf(root, sel.focus);
 		const pt = holder && holder !== root && domFromPos(root, sel.focus);
@@ -590,7 +598,7 @@ export function compositionStart(editor: Editor, e: Event): void {
 			const r = root.ownerDocument.createRange();
 			r.setStart(holder, 0);
 			r.setEnd(pt.node, pt.offset);
-			c.replay = { sel, holder, copy: holder.cloneNode(true), k: r.toString().length, force: icon || composeUnsafe(root, editor.canvas.doc) };
+			c.replay = { sel, holder, copy: holder.cloneNode(true), k: r.toString().length, force: whole || icon || composeUnsafe(root, editor.canvas.doc) };
 		}
 	}
 	if (live && col !== PENDING_COL && editor.storedMarks) {

@@ -279,11 +279,21 @@ function visibleText(text: string, before: string, after: string, pre: boolean):
  */
 export function insertText(tr: Tr, text: string): Pos {
 	const root = tr.root;
+	// Over the whole text of a link (or a mark): the new text goes in it, as it replaces that text. The
+	// last character stays until the text is in, so the caret is inside the element, not past its end
+	const whole = !!text && !isCollapsed(tr.sel) && wholeInline(root, tr.sel);
+	if (whole) {
+		const { from, to } = selRange(tr.sel);
+		tr.setSel({ col: tr.col, anchor: from, focus: { block: to.block, offset: to.offset - 1 } });
+	}
 	const p = insertionPoint(tr);
 	const holder = holderOf(root, p);
 	if (!holder || !text) return p;
 	realise(holder);
-	const pt = pastLinkEnd(holder, domFromPos(root, p)!);
+	const at = domFromPos(root, p)!;
+	// (typing on after text that replaced a whole link stays in the link)
+	const pt = whole || (linkTail && at.node === linkTail && at.offset === linkTail.length) ? at : pastLinkEnd(holder, at);
+	linkTail = null;
 	const pre = keepsWhitespace(pt.node, root);
 	const raw = text.replace(/\r\n?/g, '\n').replace(/\n/g, pre ? '\n' : ' ');
 	const prev = charBefore(holder, pt);
@@ -309,9 +319,41 @@ export function insertText(tr: Tr, text: string): Pos {
 	}
 	tr.touch(holder);
 	const end = { block: p.block, offset: p.offset + s.length };
+	if (whole) deleteRange(tr, end, { block: end.block, offset: end.offset + 1 }, { keepSpaces: true });
+	if (isText(pt.node) && pt.node.isConnected && (whole || pt === at) && pt.node.length === pt.offset + s.length && pt.node.parentElement?.closest('a') && holder.contains(pt.node.parentElement.closest('a'))) linkTail = pt.node;
 	setCaret(tr, end);
 	markHooks.plainText?.(tr, p, end);
 	return end;
+}
+
+/** The text node in a link that typing replaced the link's text in, typed on at its end: typing there stays in the link. */
+let linkTail: Text | null = null;
+
+/** Whether a live caret is where typing that replaced a link's text goes on (the editor types there, not the browser). */
+export function atLinkTail(doc: Document): boolean {
+	const s = doc.getSelection();
+	return !!linkTail && !!s?.isCollapsed && s.focusNode === linkTail && s.focusOffset === linkTail.length;
+}
+
+/**
+ * Whether a selection is the whole text of an inline element (a link, a
+ * bold word) in one block, and no more: typing or composing over it keeps
+ * the element, as it does over part of its text.
+ */
+export function wholeInline(root: Element, sel: Pick<Sel, 'anchor' | 'focus'>): boolean {
+	const { from, to } = selRange(sel);
+	if (from.gap || to.gap || from.block.join() !== to.block.join()) return false;
+	const a = domFromPos(root, from);
+	const b = domFromPos(root, to);
+	const holder = holderOf(root, from);
+	if (!a || !b || !holder) return false;
+	const r = root.ownerDocument.createRange();
+	r.setStart(a.node, a.offset);
+	r.setEnd(b.node, b.offset);
+	const t = r.toString();
+	if (!t || r.cloneContents().querySelector('*:not(strong, em, b, i, u, s, span, a, code, sub, sup, mark, small)')) return false;
+	// (an element with exactly the selected text that the selection reaches into: the same text, so all of it)
+	return Array.from(holder.querySelectorAll('*')).some((el) => !isAtom(el) && !isBlockRole(el) && el.textContent === t && r.intersectsNode(el));
 }
 
 /**

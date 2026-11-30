@@ -15,7 +15,7 @@ import { CELLS_END_MARK, CELLS_START_MARK, OWN_COPY_MARK, cleanPasteResult, ownC
 import { markNewTables, styleNewTables } from '../commands/table';
 import { PENDING_COL, dropTypingLines, stripUiAttrs } from '../ui/canvas';
 import { deleteInline, deleteRange, holderOf, iconBeside, isIcon, itemBefore, insertFragment, insertLineBreak, insertText, joinBackward, joinForward, splitBlock, atHolderEdge } from './dom';
-import { comparePos, isCollapsed, isNodeSel, posFromDom, resolveSel, readSel, selRange, type Pos, type Sel } from './position';
+import { comparePos, domFromPos, isCollapsed, isNodeSel, posFromDom, resolveSel, readSel, selRange, type Pos, type Sel } from './position';
 import { isAtom, isBlockRole, isRoot, keepsWhitespace, LIST_TAGS, roleOf, TABLE_PART_TAGS } from './schema';
 import type { EditOptions, Tr } from './transaction';
 import { isComposing, keepSpaceVisible, nativeDeleteOk } from './typing';
@@ -173,6 +173,12 @@ function onDelete(editor: Editor, e: InputEvent): boolean {
 		const icon = iconBeside(root, p, back);
 		if (icon) return run(editor, e, 'Delete text', (tr) => void (deleteInline(tr, icon), keepSpaceVisible(tr)));
 	}
+	// A word delete with an icon on that side in the block: the editor's word, up to the icon at most
+	// (the engines' own word ranges skip over an icon or stop short of it)
+	if (/^deleteWord/.test(type)) {
+		const w = wordToIcon(root, p, back);
+		if (w) return run(editor, e, 'Delete text', (tr) => void (deleteRange(tr, w[0], w[1]), keepSpaceVisible(tr)));
+	}
 	// Inside a block: native when what goes is in one text node
 	const tr0 = e.getTargetRanges?.()[0];
 	if (tr0) {
@@ -235,6 +241,31 @@ export function backspaceAtColumnStart(editor: Editor, e: KeyboardEvent): boolea
 	editor.edit('Delete text', (tr) => (joinBackward(tr) === 'none' ? false : undefined));
 	after(editor);
 	return true;
+}
+
+/**
+ * The word a word delete takes when an icon is on that side of the caret in
+ * its block: a word and the spaces after it (before it, forwards), never past
+ * the nearest icon. Null when there is no icon that side, or something other
+ * than text lies between (the browser's word range then, clamped to the icon).
+ */
+function wordToIcon(root: Element, p: Pos, back: boolean): [Pos, Pos] | null {
+	const holder = holderOf(root, p);
+	const pt = holder && domFromPos(root, p);
+	if (!holder || !pt) return null;
+	const r = root.ownerDocument.createRange();
+	r.setStart(pt.node, pt.offset);
+	r.collapse(true);
+	const icons = Array.from(holder.querySelectorAll('*')).filter((n) => isIcon(n) && r.comparePoint(n, 0) === (back ? -1 : 1));
+	const icon = back ? icons[icons.length - 1] : icons[0];
+	if (!icon) return null;
+	if (back) r.setStartAfter(icon);
+	else r.setEndBefore(icon);
+	if (r.cloneContents().querySelector('*:not(strong, em, b, i, u, s, span, a, code, sub, sup)')) return null;
+	const text = r.toString();
+	const n = (back ? /\S*\s*$/.exec(text) : /^\s*\S*/.exec(text))![0].length;
+	if (!n) return null;
+	return back ? [{ block: p.block, offset: p.offset - n }, p] : [p, { block: p.block, offset: p.offset + n }];
 }
 
 const sameHolder = (a: Pos, b: Pos) => !a.gap && a.block.length === b.block.length && a.block.every((x, i) => x === b.block[i]);
