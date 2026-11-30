@@ -99,7 +99,15 @@ All notable changes to BlockFusion are recorded here. The format follows
   holds an embed or a typing line puts the content as it is saved on the clipboard, without the
   editor's markers.
 - Alignment is saved as `style="text-align: center"` in every browser (Firefox wrote
-  `align="center"`).
+  `align="center"`), on each paragraph, heading, list item, quote line or cell the selection
+  reaches: never a wrapping `<div>` or a table's margins.
+- Bold, italic, underline, strikethrough, subscript and superscript turn off while typing (the
+  next letters go in outside the style), and their buttons follow; Chrome and Safari nested a
+  second subscript or superscript instead.
+- Making a paragraph a list keeps the caret where it was (Chrome put it at the start of the item).
+- Cutting a selection of table cells no longer leaves a loose line break in the column (Chrome).
+- A quote in a table cell holds a paragraph like any other quote, and taking the quote off a
+  line takes it off that line only, keeping the lines around it quoted.
 - A space typed next to a link or bold text, or at the end of a heading, is saved as an ordinary
   space rather than `&nbsp;`; a non-breaking space inserted as a special character is kept.
 - Embeds no longer ask for `allow-presentation` in their sandbox, which Safari rejected with a

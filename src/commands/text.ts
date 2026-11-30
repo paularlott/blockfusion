@@ -32,6 +32,143 @@ function elementOf(node: Node | null): Element | null {
 }
 
 /** queryCommandState in the canvas, only when the caret is in a column. */
+/** The elements each inline command writes (or reads as its own). */
+const INLINE_TAGS: Record<string, string> = {
+	bold: 'strong, b',
+	italic: 'em, i',
+	underline: 'u, span[style*="underline"]',
+	strikeThrough: 's, strike',
+	subscript: 'sub',
+	superscript: 'sup',
+};
+
+interface PendingOff {
+	node: Node;
+	offset: number;
+	off: Set<string>;
+}
+
+/**
+ * Styles turned off at a caret, for the next letter typed. Browsers keep a
+ * "typing style" of their own for this, but it is lost when anything touches
+ * the selection, and Chrome and Safari can't turn subscript and superscript
+ * off at all (they nest another). So turning a style off at a caret inside
+ * it is the editor's: the next letter goes in outside the element.
+ */
+const pendingOff = new WeakMap<Editor, PendingOff>();
+
+function caretOf(editor: Editor): Range | null {
+	const sel = editor.canvas.doc?.getSelection();
+	const r = sel?.rangeCount ? sel.getRangeAt(0) : null;
+	return r && r.collapsed && editor.canvas.colOf(r.startContainer) ? r : null;
+}
+
+/** The styles turned off at the caret, if it is still where they were turned off. */
+function pendingAt(editor: Editor): PendingOff | null {
+	const p = pendingOff.get(editor);
+	const r = caretOf(editor);
+	if (!p || !r || r.startContainer !== p.node || r.startOffset !== p.offset) return null;
+	return p;
+}
+
+/** The outermost element of a command's style around a node, within its block. */
+function styleAround(node: Node, cmd: string): Element | null {
+	const sel = INLINE_TAGS[cmd];
+	if (!sel) return null;
+	let found: Element | null = null;
+	for (let el = elementOf(node); el && !el.matches(ALIGNABLE + ',[data-bf-content]'); el = el.parentElement) if (el.matches(sel)) found = el;
+	return found;
+}
+
+/**
+ * Bold, italic, underline, strikethrough, subscript and superscript. With a
+ * caret inside text of that style, the style is turned off for what is typed
+ * next (see pendingOff); pressed again, on again. Otherwise the browser's own
+ * command.
+ */
+export function toggleInline(editor: Editor, label: string, cmd: string): boolean {
+	const p = pendingAt(editor);
+	if (p?.off.has(cmd)) {
+		p.off.delete(cmd);
+		editor.canvas.restoreSelection();
+		editor.toolbar.update();
+		return true;
+	}
+	const r = editor.canvas.restoreSelection() ? caretOf(editor) : null;
+	if (r && styleAround(r.startContainer, cmd)) {
+		const now = p ?? { node: r.startContainer, offset: r.startOffset, off: new Set<string>() };
+		now.off.add(cmd);
+		pendingOff.set(editor, now);
+		editor.toolbar.update();
+		editor.announce(`${label} off`);
+		return true;
+	}
+	return exec(editor, label, cmd);
+}
+
+/** Whether an inline style is on at the selection (see toggleInline). */
+export function inlineState(editor: Editor, cmd: string): boolean {
+	const p = pendingAt(editor);
+	if (p) {
+		if (p.off.has(cmd)) return false;
+	}
+	const r = caretOf(editor);
+	if (r && styleAround(r.startContainer, cmd)) return true;
+	return commandState(editor, cmd);
+}
+
+/**
+ * The first letter typed after a style was turned off at the caret: put it
+ * in outside the style's elements (split around the caret), as one undo
+ * step. True when it did (the caller cancels the browser's insertion).
+ */
+export function typeOutsideStyles(editor: Editor, typed: string): boolean {
+	const p = pendingAt(editor);
+	pendingOff.delete(editor);
+	if (!p || !p.off.size || !typed) return false;
+	return editor.runText('Typing', (d) => {
+		const sel = d.getSelection();
+		if (!sel?.rangeCount) return;
+		const r = sel.getRangeAt(0);
+		// The outermost element of the styles turned off: the new text goes beside it
+		const offSel = Array.from(p.off).map((c) => INLINE_TAGS[c]).filter(Boolean).join(',');
+		let outer: Element | null = null;
+		for (const cmd of p.off) {
+			const el = styleAround(r.startContainer, cmd);
+			if (el && (!outer || el.contains(outer))) outer = el;
+		}
+		// A space at the end would collapse (and the caret with it): a non-breaking one, as browsers type it
+		const text = d.createTextNode(typed.replace(/ $/, '\u00a0'));
+		if (!outer) {
+			r.insertNode(text);
+		} else {
+			// Styles inside it that stay on (italic in bold) go round the new text
+			let node: Node = text;
+			for (let x = elementOf(r.startContainer); x && x !== outer; x = x.parentElement) {
+				if (x.matches(offSel)) continue;
+				const shell = x.cloneNode(false);
+				shell.appendChild(node);
+				node = shell;
+			}
+			const tail = d.createRange();
+			tail.setStart(r.startContainer, r.startOffset);
+			tail.setEnd(outer, outer.childNodes.length);
+			const rest = tail.extractContents();
+			if ((rest.textContent ?? '').length) {
+				const more = outer.cloneNode(false) as Element;
+				more.append(rest);
+				outer.after(more);
+			}
+			outer.after(node);
+			if (!(outer.textContent ?? '').length && !outer.querySelector('img')) outer.remove();
+		}
+		const caret = d.createRange();
+		caret.setStart(text, text.length);
+		sel.removeAllRanges();
+		sel.addRange(caret);
+	});
+}
+
 export function commandState(editor: Editor, cmd: string): boolean {
 	if (!editor.canvas.selectionCol || !editor.canvas.doc) return false;
 	try {
@@ -254,21 +391,123 @@ export function blocksAroundSelection(content: HTMLElement): Element[] {
 /** Run a block command, then take off the span styles it added (see tidySpans). */
 export function blockCommand(d: Document, content: HTMLElement, cmd: string, value?: string): void {
 	const snap = snapshotSpans(content);
+	const kept = textSelection(content);
 	d.execCommand(cmd, false, value);
+	// Chrome leaves the caret at the start of a paragraph it makes a list item: the text is the
+	// same, so put the selection back at the same characters
+	if (kept) kept();
 	tidySpans(content, snap);
 }
 
+/** Text nodes holding content (not the white space between blocks), in order. */
+function contentTexts(root: HTMLElement): Text[] {
+	const out: Text[] = [];
+	const w = root.ownerDocument.createTreeWalker(root, 4 /* text */);
+	for (let n = w.nextNode() as Text | null; n; n = w.nextNode() as Text | null) {
+		if (!n.data.trim() && /^(UL|OL|DL|TABLE|TBODY|THEAD|TFOOT|TR|BLOCKQUOTE)$/.test(n.parentElement?.tagName ?? '') ) continue;
+		if (!n.data.trim() && n.parentElement === root) continue;
+		out.push(n);
+	}
+	return out;
+}
+
+/**
+ * Note the selection as character counts into the column's text, and return
+ * a function that puts it back there when a command has moved it (or null
+ * when the selection isn't in text). A point at the start of a text goes back
+ * to the start of that text, not the end of the one before.
+ */
+function textSelection(root: HTMLElement): (() => void) | null {
+	const sel = root.ownerDocument.getSelection();
+	if (!sel?.rangeCount) return null;
+	const r = sel.getRangeAt(0);
+	if (r.startContainer.nodeType !== 3 || r.endContainer.nodeType !== 3 || !root.contains(r.startContainer)) return null;
+	const count = (texts: Text[], node: Node, offset: number): number | null => {
+		let n = 0;
+		for (const t of texts) {
+			if (t === node) return n + offset;
+			n += t.length;
+		}
+		return null;
+	};
+	const before = contentTexts(root);
+	const start = count(before, r.startContainer, r.startOffset);
+	const end = count(before, r.endContainer, r.endOffset);
+	if (start === null || end === null) return null;
+	const total = before.reduce((n, t) => n + t.length, 0);
+	// At the very start of a text: back to the start of that text, not the end of the one before
+	const startsText = r.startOffset === 0;
+	const endsAtTextStart = r.endOffset === 0;
+	return () => {
+		const texts = contentTexts(root);
+		if (texts.reduce((n, t) => n + t.length, 0) !== total) return;
+		const s = root.ownerDocument.getSelection();
+		const now = s?.rangeCount ? s.getRangeAt(0) : null;
+		if (!s || (now && count(texts, now.startContainer, now.startOffset) === start && count(texts, now.endContainer, now.endOffset) === end)) return;
+		const at = (n: number, later: boolean): [Text, number] | null => {
+			for (const t of texts) {
+				if (n < t.length || (n === t.length && !later)) return [t, n];
+				n -= t.length;
+			}
+			return texts.length ? [texts[texts.length - 1], texts[texts.length - 1].length] : null;
+		};
+		const a = at(start, startsText);
+		const b = at(end, endsAtTextStart);
+		if (!a || !b) return;
+		const back = root.ownerDocument.createRange();
+		back.setStart(a[0], a[1]);
+		back.setEnd(b[0], b[1]);
+		s.removeAllRanges();
+		s.addRange(back);
+	};
+}
+
 export function exec(editor: Editor, label: string, cmd: string, value?: string): boolean {
+	return editor.runText(label, (d, content) => (BLOCK_COMMANDS.test(cmd) ? blockCommand(d, content, cmd, value) : void d.execCommand(cmd, false, value)));
+}
+
+/** Blocks that hold a line of text and take an alignment of their own. */
+const ALIGNABLE = 'p,h1,h2,h3,h4,h5,h6,li,td,th,caption,dt,dd,pre,figcaption,address,summary,blockquote,div';
+
+/** The innermost text blocks a range touches (a caret: the one it is in). */
+function textBlocksIn(content: HTMLElement, range: Range): HTMLElement[] {
+	const holds = (el: Element) => Array.from(el.childNodes).some((n) => (n.nodeType === 3 && !!n.textContent?.trim()) || (n.nodeType === 1 && !(n as Element).matches(ALIGNABLE + ',ul,ol,dl,table,thead,tbody,tfoot,tr,hr,figure')));
+	if (range.collapsed) {
+		const at = elementOf(range.startContainer);
+		let el = at?.closest<HTMLElement>(ALIGNABLE) ?? null;
+		while (el && content.contains(el) && el !== content && !holds(el) && el.parentElement) el = el.parentElement.closest<HTMLElement>(ALIGNABLE);
+		return el && el !== content && content.contains(el) ? [el] : [];
+	}
+	// A selection ending at the very start of a block (a triple click) doesn't take that block in
+	const reachesInto = (el: Element) => {
+		if (!el.contains(range.endContainer) || el.contains(range.startContainer)) return true;
+		const r = content.ownerDocument.createRange();
+		r.setStart(el, 0);
+		r.setEnd(range.endContainer, range.endOffset);
+		return !!r.toString();
+	};
+	return Array.from(content.querySelectorAll<HTMLElement>(ALIGNABLE)).filter((el) => range.intersectsNode(el) && holds(el) && !el.hasAttribute('data-bf-embed') && reachesInto(el));
+}
+
+/**
+ * Align the text blocks the selection touches: `text-align` on each
+ * paragraph, heading, list item, quote line or cell, the same in every
+ * browser. The browsers' own commands differ (Firefox writes align="center",
+ * aligns a table with its margins and wraps a quote in a div). Left takes the
+ * alignment off, unless the block would still not be left aligned (a centred
+ * header cell), when it is set.
+ */
+export function align(editor: Editor, label: string, value: 'left' | 'center' | 'right' | 'justify'): boolean {
 	return editor.runText(label, (d, content) => {
-		if (BLOCK_COMMANDS.test(cmd)) return blockCommand(d, content, cmd, value);
-		// Alignment as a style in every browser (Firefox writes align="center" otherwise);
-		// other commands keep writing elements (<b>, not a font-weight span)
-		const css = /^justify/.test(cmd);
-		if (css) d.execCommand('styleWithCSS', false, 'true');
-		try {
-			d.execCommand(cmd, false, value);
-		} finally {
-			if (css) d.execCommand('styleWithCSS', false, 'false');
+		const sel = d.getSelection();
+		if (!sel?.rangeCount) return;
+		const view = d.defaultView;
+		for (const el of textBlocksIn(content, sel.getRangeAt(0))) {
+			el.removeAttribute('align');
+			el.style.removeProperty('text-align');
+			if (value !== 'left') el.style.textAlign = value;
+			else if (view && !/^(left|start)$/.test(view.getComputedStyle(el).textAlign)) el.style.textAlign = 'left';
+			if (!el.getAttribute('style')) el.removeAttribute('style');
 		}
 	});
 }
@@ -282,11 +521,13 @@ export function exec(editor: Editor, label: string, cmd: string, value?: string)
  * Store <strong> and <em>, and underline as a styled span, since <u> means
  * an annotation (such as a misspelling) rather than decoration. Elements
  * with a class are left alone: <i> is often an icon (<i class="fa fa-star">)
- * and a classed <u> is likely a deliberate annotation.
+ * and a classed <u> is likely a deliberate annotation. The obsolete
+ * <strike> becomes <s>. Run on the copy a column is read from, not the live
+ * canvas (see normaliseContent).
  */
 export function semanticInline(root: HTMLElement): void {
-	const map: Record<string, string> = { B: 'strong', I: 'em', U: 'span' };
-	const found = Array.from(root.querySelectorAll('b:not([class]), i:not([class]), u:not([class])'));
+	const map: Record<string, string> = { B: 'strong', I: 'em', U: 'span', STRIKE: 's' };
+	const found = Array.from(root.querySelectorAll('b:not([class]), i:not([class]), u:not([class]), strike'));
 	if (!found.length) return;
 	// Keep the selection: children move across unchanged, so a boundary on a
 	// replaced element maps to the same offset in its replacement.
@@ -338,8 +579,22 @@ export function trailingBreaks(root: HTMLElement): void {
 	}
 }
 
+/**
+ * A line break left straight in the column between blocks (Chrome, deleting
+ * or cutting a selection of table cells) is not content: it goes.
+ */
+export function looseBreaks(root: HTMLElement): void {
+	const brs = Array.from(root.children).filter((c) => c.tagName === 'BR');
+	if (!brs.length || brs.length === root.children.length) return;
+	for (const br of brs) br.remove();
+}
+
 export function normaliseContent(root: HTMLElement): void {
-	semanticInline(root);
+	looseBreaks(root);
+	// <b>, <i> and <u> become <strong>, <em> and a span when the column is read (readCol), not
+	// here: swapping the element around a collapsed caret resets its selection, and with it the
+	// browser's pending bold (or not bold) for the next letter typed, so bold couldn't be
+	// turned off while typing
 	const lists = Array.from(root.querySelectorAll('p > ul, p > ol'));
 	if (lists.length) {
 		// Moving the list would take a caret in it out to the column: put it back after
@@ -359,11 +614,6 @@ export function normaliseContent(root: HTMLElement): void {
 			sel.removeAllRanges();
 			sel.addRange(back);
 		}
-	}
-	for (const el of Array.from(root.querySelectorAll('strike'))) {
-		const s = root.ownerDocument.createElement('s');
-		while (el.firstChild) s.appendChild(el.firstChild);
-		el.replaceWith(s);
 	}
 	for (const el of Array.from(root.querySelectorAll('[style=""]'))) el.removeAttribute('style');
 	// formatBlock can leave completely empty paragraphs (no <br>) around the
@@ -458,20 +708,37 @@ function keepingSelection<T>(root: HTMLElement, fn: () => T): T {
 const QUOTABLE = /^(P|H[1-6]|PRE|UL|OL|DL)$/;
 
 /**
- * Quote the top-level blocks the selection is in, as they are:
+ * Quote the blocks the selection is in, as they are:
  * `<blockquote><p>…</p></blockquote>`, the same in every browser (the
  * browser's own command writes the text straight into the quote, which then
- * splits into one quote a line on Enter). False when the selection isn't in
- * plain blocks of the column (a table, say), to leave it to the browser.
+ * splits into one quote a line on Enter). In a table cell holding just text,
+ * the text becomes the quote's paragraph. False when the selection isn't in
+ * plain blocks, to leave it to the browser.
  */
 function quoteBlocks(content: HTMLElement): boolean {
 	const sel = content.ownerDocument.getSelection();
 	if (!sel?.rangeCount) return false;
 	const r = sel.getRangeAt(0);
+	// The blocks are those of the column, or of the cell the selection is in
+	const cell = elementOf(r.commonAncestorContainer)?.closest('td, th');
+	const box: Element = cell && content.contains(cell) ? cell : content;
+	const doc = content.ownerDocument;
+	if (box !== content && !Array.from(box.children).some((c) => /^(P|H[1-6]|PRE|UL|OL|DL|DIV|TABLE|BLOCKQUOTE|HR|FIGURE)$/.test(c.tagName))) {
+		// A cell of text: its text is the quote's one line
+		const bq = doc.createElement('blockquote');
+		const p = doc.createElement('p');
+		keepingSelection(content, () => {
+			while (box.firstChild) p.appendChild(box.firstChild);
+			if (!p.childNodes.length) p.append(doc.createElement('br'));
+			bq.append(p);
+			box.append(bq);
+		});
+		return true;
+	}
 	const top = (n: Node, offset: number): Node | null => {
-		if (n === content) return content.childNodes[Math.min(offset, content.childNodes.length - 1)] ?? null;
+		if (n === box) return box.childNodes[Math.min(offset, box.childNodes.length - 1)] ?? null;
 		let x: Node | null = n;
-		while (x && x.parentNode !== content) x = x.parentNode;
+		while (x && x.parentNode !== box) x = x.parentNode;
 		return x;
 	};
 	const a = top(r.startContainer, r.startOffset);
@@ -484,7 +751,7 @@ function quoteBlocks(content: HTMLElement): boolean {
 	}
 	if (blocks[blocks.length - 1] !== b) return false;
 	if (!blocks.every((n) => (n.nodeType === 3 ? !n.textContent?.trim() : QUOTABLE.test((n as Element).tagName)))) return false;
-	const bq = content.ownerDocument.createElement('blockquote');
+	const bq = doc.createElement('blockquote');
 	keepingSelection(content, () => {
 		(a as ChildNode).before(bq);
 		bq.append(...blocks);
@@ -492,25 +759,69 @@ function quoteBlocks(content: HTMLElement): boolean {
 	return true;
 }
 
+const significantNode = (n: Node) => n.nodeType === 1 || !!n.textContent?.trim();
+
+/**
+ * Take the quote off the lines the selection is in: they leave the quote,
+ * which is split around them (the lines before and after stay quoted). A
+ * quote of loose text becomes a paragraph; a cell's one-line quote goes back
+ * to being the cell's text.
+ */
+function unquote(content: HTMLElement, bq: Element): void {
+	const doc = content.ownerDocument;
+	const sel = doc.getSelection();
+	const r = sel?.rangeCount ? sel.getRangeAt(0) : null;
+	const lines = Array.from(bq.childNodes).filter(significantNode);
+	const blocky = lines.some((c) => c.nodeType === 1 && /^(P|H\d|UL|OL|DL|PRE|DIV|TABLE|BLOCKQUOTE|FIGURE|HR)$/.test((c as Element).tagName));
+	keepingSelection(content, () => {
+		if (!blocky) {
+			const p = doc.createElement('p');
+			while (bq.firstChild) p.appendChild(bq.firstChild);
+			bq.replaceWith(p);
+			return;
+		}
+		const chosen = r ? lines.filter((c) => r.intersectsNode(c)) : lines;
+		const picked = chosen.length ? chosen : lines;
+		const first = picked[0];
+		const last = picked[picked.length - 1];
+		// The lines after the chosen ones: a quote of their own
+		const rest: Node[] = [];
+		for (let n = last.nextSibling; n; n = n.nextSibling) rest.push(n);
+		const parent = bq.parentNode!;
+		const after = bq.nextSibling;
+		if (rest.some(significantNode)) {
+			const more = bq.cloneNode(false) as Element;
+			more.append(...rest);
+			parent.insertBefore(more, after);
+		}
+		const moving: Node[] = [];
+		for (let n: Node | null = first; n; n = n.nextSibling) {
+			moving.push(n);
+			if (n === last) break;
+		}
+		const anchor = bq.nextSibling;
+		for (const n of moving) parent.insertBefore(n, anchor);
+		if (!Array.from(bq.childNodes).some(significantNode)) bq.remove();
+		// A cell left with one plain paragraph: its text again, as it was before the quote
+		const cell = parent.nodeType === 1 ? (parent as Element) : null;
+		if (cell?.matches('td, th')) {
+			const kids = Array.from(cell.childNodes).filter(significantNode);
+			const only = kids.length === 1 && kids[0].nodeType === 1 ? (kids[0] as Element) : null;
+			if (only?.tagName === 'P' && !only.attributes.length) {
+				while (only.firstChild) cell.insertBefore(only.firstChild, only);
+				only.remove();
+			}
+		}
+	});
+}
+
 export function toggleBlockquote(editor: Editor): boolean {
 	const inside = inBlockquote(editor);
 	return editor.runText(inside ? 'Remove quote' : 'Quote', (d, content) => {
 		const el = elementOf(d.getSelection()?.anchorNode ?? null);
 		const bq = el?.closest('blockquote');
-		if (bq && content.contains(bq)) {
-			// Unwrap; loose inline content becomes a paragraph.
-			const hasBlocks = Array.from(bq.children).some((c) => /^(P|H\d|UL|OL|PRE|DIV|TABLE)$/.test(c.tagName));
-			keepingSelection(content, () => {
-				if (!hasBlocks) {
-					const p = d.createElement('p');
-					while (bq.firstChild) p.appendChild(bq.firstChild);
-					bq.replaceWith(p);
-				} else {
-					while (bq.firstChild) bq.parentNode!.insertBefore(bq.firstChild, bq);
-					bq.remove();
-				}
-			});
-		} else if (!quoteBlocks(content)) blockCommand(d, content, 'formatBlock', '<blockquote>');
+		if (bq && content.contains(bq)) unquote(content, bq);
+		else if (!quoteBlocks(content)) blockCommand(d, content, 'formatBlock', '<blockquote>');
 	});
 }
 

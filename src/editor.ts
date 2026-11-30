@@ -32,7 +32,7 @@ import type {
 	ToolbarItem,
 } from './types';
 import { dividerClick, dividerKey, dividerSelectionChanged } from './commands/divider';
-import { blocksAroundSelection, fluidImage, insertImage, normaliseContent, quoteEnter, tidyEdgeSpaces, trailingSpaces, semanticInline, snapshotSpans, tidySpans, trailingBreaks, type SpanSnapshot } from './commands/text';
+import { blocksAroundSelection, fluidImage, looseBreaks, typeOutsideStyles, insertImage, normaliseContent, quoteEnter, tidyEdgeSpaces, trailingSpaces, semanticInline, snapshotSpans, tidySpans, trailingBreaks, type SpanSnapshot } from './commands/text';
 import { Canvas, PENDING_COL, dropTypingLines, endsWithoutText, isEmptyContent, stripUiAttrs, textOffsetOf, type CaretPos } from './ui/canvas';
 import { CanvasDrag } from './ui/drag';
 import { deepActiveElement } from './ui/dialog';
@@ -1087,6 +1087,11 @@ export class Editor {
 			return;
 		}
 		if (this.suppressInput || e.defaultPrevented) return;
+		// A style turned off at the caret: the letter goes in outside it
+		if (typeOutsideStyles(this, e.inputType === 'insertText' && !e.isComposing ? (e.data ?? '') : '')) {
+			e.preventDefault();
+			return;
+		}
 		const colId = this.canvas.colOf(e.target as Node);
 		if (!colId) return;
 		// An input method's run of updates is one change: keep where it started
@@ -1107,7 +1112,10 @@ export class Editor {
 		this.spanSnap = null;
 		const content = this.canvas.content(colId);
 		if (snap && content) tidySpans(content, snap);
-		if (content && colId !== PENDING_COL) tidyEdgeSpaces(blocksAroundSelection(content));
+		if (content && colId !== PENDING_COL) {
+			tidyEdgeSpaces(blocksAroundSelection(content));
+			if (e.inputType?.startsWith('delete')) looseBreaks(content);
+		}
 		const label = e.inputType?.startsWith('delete') ? 'Delete text' : e.inputType === 'insertFromDrop' ? 'Drop' : 'Typing';
 		const before = clone(this.doc);
 		this.commitCol(colId, label, before, label === 'Drop' ? undefined : `type:${colId}`);

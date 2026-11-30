@@ -161,10 +161,10 @@ test('a quote keeps its lines in one quote, and Enter on an empty line leaves it
 	await page.keyboard.press('Enter');
 	await page.keyboard.type('After');
 	await expect.poll(() => inner(page)).toBe('<p>Intro text.</p><blockquote><p>Quoted words</p><p>more quote</p></blockquote><p>After</p>');
-	// Taking the quote off puts the lines back as they were
+	// Taking the quote off the first line leaves the second quoted
 	await canvas.locator('blockquote p').first().click();
 	await page.evaluate(() => (window as any).ed.exec('quote'));
-	await expect.poll(() => inner(page)).toBe('<p>Intro text.</p><p>Quoted words</p><p>more quote</p><p>After</p>');
+	await expect.poll(() => inner(page)).toBe('<p>Intro text.</p><p>Quoted words</p><blockquote><p>more quote</p></blockquote><p>After</p>');
 });
 
 test('Enter on an empty line in the middle of a quote splits it there', async ({ page, isMobile }) => {
@@ -222,4 +222,109 @@ test('a non-breaking space inserted as a special character is kept', async ({ pa
 	await page.keyboard.type('b');
 	// (the browser puts a letter typed at the end of a link inside it or after it)
 	await expect.poll(() => inner(page)).toMatch(/^<p>Fig\.&nbsp;<a href="#">3(b<\/a>|<\/a>b)<\/p>$/);
+});
+
+for (const [id, open, close] of [
+	['bold', '<strong>', '</strong>'],
+	['italic', '<em>', '</em>'],
+	['underline', '<span style="text-decoration-line: underline;">', '</span>'],
+	['strike', '<s>', '</s>'],
+	['subscript', '<sub>', '</sub>'],
+	['superscript', '<sup>', '</sup>'],
+] as const) {
+	test(`${id} turns off while typing, and on and off again; the button follows`, async ({ page, isMobile }) => {
+		test.skip(isMobile, 'Needs a keyboard');
+		await setup(page, {}, ROW('<p>x</p>'));
+		await caretAt(page, 'p', 1);
+		const ed = (c: string) => page.evaluate((c) => (window as any).ed.exec(c), c);
+		const pressed = () => page.evaluate((c) => !!(window as any).ed.commands.get(c)?.isActive?.((window as any).ed), id);
+		await ed(id);
+		await page.keyboard.type('on');
+		await expect.poll(pressed).toBe(true);
+		await ed(id);
+		await expect.poll(pressed).toBe(false);
+		await page.keyboard.type(' off ');
+		await ed(id);
+		await page.keyboard.type('again');
+		await ed(id);
+		await page.keyboard.type('.');
+		await expect.poll(() => inner(page)).toBe(`<p>x${open}on${close} off ${open}again${close}.</p>`);
+		expect(await inner(page)).not.toContain('​');
+	});
+}
+
+test('bold toggled off at the end of bold text that was loaded', async ({ page, isMobile }) => {
+	test.skip(isMobile, 'Needs a keyboard');
+	await setup(page, {}, ROW('<p>a <strong>bold</strong></p>'));
+	await caretAt(page, 'strong', 4);
+	await page.keyboard.press('ControlOrMeta+b');
+	await page.keyboard.type(' plain');
+	await expect.poll(() => inner(page)).toBe('<p>a <strong>bold</strong> plain</p>');
+});
+
+for (const cmd of ['ul', 'ol']) {
+	test(`making a paragraph a list (${cmd}) keeps the caret where it was`, async ({ page, isMobile }) => {
+		test.skip(isMobile, 'Needs a keyboard');
+		await setup(page, {}, ROW('<p>First</p><p>Third line</p><p>Last</p>'));
+		await caretAt(page, 'p:nth-child(2)', 10);
+		await page.evaluate((c) => (window as any).ed.exec(c), cmd);
+		await page.keyboard.type(' more');
+		await expect.poll(() => inner(page)).toBe(`<p>First</p><${cmd}><li>Third line more</li></${cmd}><p>Last</p>`);
+	});
+}
+
+test('aligning a selection over a table and a quote aligns their text, the same in every browser', async ({ page }) => {
+	await setup(page, {}, ROW('<p>one</p><table class="table"><tbody><tr><td>cell</td></tr></tbody></table><blockquote><p>quoted</p></blockquote><ul><li>item</li></ul><p>two</p>'));
+	await page.frameLocator('iframe.bf-canvas').locator('[data-bf-content]').evaluate((el) => {
+		const d = el.ownerDocument;
+		const r = d.createRange();
+		r.setStart(el.querySelector('p')!.firstChild!, 1);
+		r.setEnd(el.querySelector(':scope > p:last-child')!.firstChild!, 2);
+		(el as HTMLElement).focus();
+		d.getSelection()!.removeAllRanges();
+		d.getSelection()!.addRange(r);
+	});
+	await page.evaluate(() => (window as any).ed.exec('alignRight'));
+	const R = ' style="text-align: right;"';
+	await expect.poll(() => inner(page)).toBe(`<p${R}>one</p><table class="table"><tbody><tr><td${R}>cell</td></tr></tbody></table><blockquote><p${R}>quoted</p></blockquote><ul><li${R}>item</li></ul><p${R}>two</p>`);
+	await page.evaluate(() => (window as any).ed.exec('alignLeft'));
+	await expect.poll(() => inner(page)).toBe('<p>one</p><table class="table"><tbody><tr><td>cell</td></tr></tbody></table><blockquote><p>quoted</p></blockquote><ul><li>item</li></ul><p>two</p>');
+});
+
+test('cutting a selection of table cells leaves no loose line break in the column', async ({ page }) => {
+	await setup(page, {}, ROW('<p>Alpha</p><table class="table"><caption>Cap</caption><thead><tr><th scope="col">H</th></tr></thead><tbody><tr><td style="background-color: #fff3cd">cell</td></tr></tbody></table><hr><p>Tail</p>'));
+	await page.frameLocator('iframe.bf-canvas').locator('[data-bf-content]').evaluate((el) => {
+		const d = el.ownerDocument;
+		const r = d.createRange();
+		r.selectNodeContents(el.querySelector('th')!);
+		r.setEnd(el.querySelector('td')!, 1);
+		(el as HTMLElement).focus();
+		d.getSelection()!.removeAllRanges();
+		d.getSelection()!.addRange(r);
+		const store: Record<string, string> = {};
+		const e = new ClipboardEvent('cut', { bubbles: true, cancelable: true });
+		Object.defineProperty(e, 'clipboardData', { value: { setData: (t: string, v: string) => (store[t] = v), getData: (t: string) => store[t] ?? '' } });
+		el.dispatchEvent(e);
+	});
+	await expect.poll(() => inner(page)).not.toContain('cell');
+	expect(await inner(page)).toMatch(/^<p>Alpha<\/p><table[^>]*>.*<\/table><hr><p>Tail<\/p>$/);
+});
+
+test('a quote in a table cell has a paragraph like any other, and comes off as the cell\'s text', async ({ page }) => {
+	await setup(page, {}, ROW('<table class="table"><tbody><tr><td>cell text</td></tr></tbody></table>'));
+	await caretAt(page, 'td', 2);
+	await page.evaluate(() => (window as any).ed.exec('quote'));
+	await expect.poll(() => inner(page)).toBe('<table class="table"><tbody><tr><td><blockquote><p>cell text</p></blockquote></td></tr></tbody></table>');
+	await page.evaluate(() => (window as any).ed.exec('quote'));
+	await expect.poll(() => inner(page)).toBe('<table class="table"><tbody><tr><td>cell text</td></tr></tbody></table>');
+});
+
+test('taking the quote off one line keeps the lines around it quoted', async ({ page }) => {
+	await setup(page, {}, ROW('<blockquote><p>q1</p><p>q2</p><p>q3</p></blockquote>'));
+	await caretAt(page, 'p:nth-child(2)', 1);
+	await page.evaluate(() => (window as any).ed.exec('quote'));
+	await expect.poll(() => inner(page)).toBe('<blockquote><p>q1</p></blockquote><p>q2</p><blockquote><p>q3</p></blockquote>');
+	await caretAt(page, 'blockquote p', 1);
+	await page.evaluate(() => (window as any).ed.exec('quote'));
+	await expect.poll(() => inner(page)).toBe('<p>q1</p><p>q2</p><blockquote><p>q3</p></blockquote>');
 });
