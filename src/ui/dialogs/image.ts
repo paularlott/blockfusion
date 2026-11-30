@@ -175,20 +175,6 @@ export async function imageDialog(editor: Editor, opts: ImageDialogOptions = {})
 }
 
 /**
- * Replace the selected image's file. With a file manager, its picker opens
- * and the new file goes straight in, keeping the alt text, alignment and
- * size; otherwise the image dialog opens at the address.
- */
-export async function replaceImage(editor: Editor, img: HTMLImageElement): Promise<void> {
-	if (!editor.media?.pickImage) return imageDialog(editor, { focus: 'src' });
-	const res = await editor.media.pickImage({ current: { src: img.getAttribute('src') ?? '', alt: img.getAttribute('alt') ?? '' } });
-	if (!res || !img.isConnected) return;
-	const natural = res.width && res.height ? { width: res.width, height: res.height } : null;
-	if (!editor.runText('Replace image', () => replaceImageSrc(img, res.src, natural))) return;
-	editor.announce(img.getAttribute('alt') ? 'Image replaced. Check that its alt text still describes it.' : 'Image replaced');
-}
-
-/**
  * A small preview of the image address as it is typed, picked or uploaded,
  * so it is clear the address works. Whether it loaded is said in a status
  * line inside the dialog (the editor's live region is outside the modal).

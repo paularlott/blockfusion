@@ -54,6 +54,7 @@ All notable changes to BlockFusion are recorded here. The format follows
 
 ### Changed
 
+- The image bar is Edit…, Align and Size, then Remove as a bin icon (as on the table bar); Replace… is gone, since Edit… (with Browse images… when there is a file manager) does the same. The video bar's Remove is the bin icon too.
 - Glass: the Add a block cards are light outlined cards, like the Add row layouts, instead of solid chips.
 - The Insert menu lists Row… before Block…, as the "+" menus on rows do.
 - The Add row layouts get the same hover as the block cards, and the Add a block popup the same close button as the dialogs and panels.

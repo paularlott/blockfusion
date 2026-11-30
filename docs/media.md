@@ -11,7 +11,7 @@ interface MediaProvider {
 ```
 
 - **`pickImage`** opens first for a new image; the image dialog then opens with the picked image filled in, for its alt text (or to mark it decorative) and width. It also adds a "Browse images…" button to the dialog, and to row and column settings for a background image.
-- **Replace…** in the image bar opens `pickImage` and puts the new file in place, keeping the image's alt text, alignment and size (its `width` and `height` set the new shape). Without `pickImage` it opens the image dialog at the address.
+- **Edit…** in the image bar opens the image dialog, where **Browse images…** opens `pickImage` to choose a different file for the image.
 - **`pickFile`** adds "Browse files…" to the link dialog.
 - **`pickImageLabel`** and **`pickFileLabel`** rename those buttons to suit your pickers (for example "Choose a page…").
 - **`upload`**:
