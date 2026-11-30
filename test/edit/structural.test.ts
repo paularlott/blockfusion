@@ -136,7 +136,7 @@ describe('clipboard', () => {
 		expect(ed.doc.rows[0].cols[0].html).toBe('<p>x <strong><em>bold</em></strong> y</p>');
 	});
 
-	it('R2-1 a copy of list items or cells stands on its own: items in their list, cells in their rows and table', async () => {
+	it('R2-1/R3-4 a copy of list items or cells stands on its own: items in their list, cells in rectangular rows in their table', async () => {
 		const { root } = await editor('<ol start="3" type="a"><li>a</li><li>b</li></ol><table class="table"><tbody><tr><td>c</td><td>d</td></tr><tr><td>e</td><td>f</td></tr></tbody></table>');
 		const d = root.ownerDocument;
 		const li = root.querySelectorAll('li');
@@ -144,7 +144,7 @@ describe('clipboard', () => {
 		expect(clip(root, 'copy').data['text/html']).toBe('<ol start="3" type="a"><li>a</li><li>b</li></ol><!--bf:copy-->');
 		const td = root.querySelectorAll('td');
 		d.getSelection()!.setBaseAndExtent(td[1].firstChild!, 0, td[2].firstChild!, 1);
-		expect(clip(root, 'copy').data['text/html']).toBe('<table class="table"><tbody><tr><td>d</td></tr><tr><td>e</td></tr></tbody></table><!--bf:copy--><!--bf:cells-start--><!--bf:cells-end-->');
+		expect(clip(root, 'copy').data['text/html']).toBe('<table class="table"><tbody><tr><td></td><td>d</td></tr><tr><td>e</td><td></td></tr></tbody></table><!--bf:copy--><!--bf:cells-start--><!--bf:lead:1--><!--bf:cells-end-->');
 	});
 
 	it('R2-2 a copy from an item into its nested list carries the item', async () => {

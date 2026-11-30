@@ -325,12 +325,36 @@ export function serialiseRange(range: Range): string {
 		e.classList.remove('bf-selected');
 		if (!e.getAttribute('class')) e.removeAttribute('class');
 	}
-	const inCell = (n: Node) => {
+	const cellAt = (n: Node) => {
 		const c = (isText(n) ? n.parentElement : (n as Element))?.closest('td, th');
-		return !!c && !c.contains(common) && !!box.querySelector('table');
+		return c && !c.contains(common) && box.querySelector('table') ? c : null;
 	};
+	const startCell = cellAt(range.startContainer);
+	const endCell = cellAt(range.endContainer);
+	// Rows cut from the middle of a table made rectangular, as wide as that table: the first row
+	// (where the copy started in a cell) padded with empty cells before, every row short of it after
+	let lead = 0;
+	const tables = Array.from(box.querySelectorAll('table'));
+	const width = (r: Element) => Array.from(r.children).reduce((n, c) => n + (/^t[dh]$/.test(c.localName) ? Number(c.getAttribute('colspan')) || 1 : 0), 0);
+	const rowsOf = (t: Element) => Array.from(t.querySelectorAll('tr')).filter((r) => r.closest('table') === t);
+	for (const table of tables) {
+		const rows = rowsOf(table);
+		const first = table === tables[0] && startCell;
+		const source = first ? startCell.closest('table') : table === tables[tables.length - 1] && endCell ? endCell.closest('table') : null;
+		if (rows.length < 2 || !source) continue;
+		const most = Math.max(...rowsOf(source).map(width));
+		rows.forEach((r, i) => {
+			let before = 0;
+			if (first && !i) for (let c = startCell.previousElementSibling; c; c = c.previousElementSibling) before += Number(c.getAttribute('colspan')) || 1;
+			const after = Math.max(0, most - width(r) - before);
+			if (first && !i) lead = before;
+			const cell = () => doc.createElement(r.querySelector('td') ? 'td' : 'th');
+			for (let k = 0; k < before; k++) r.prepend(cell());
+			for (let k = 0; k < after; k++) r.append(cell());
+		});
+	}
 	// (the marks last, so the HTML starts with its content)
-	return box.innerHTML + OWN_COPY_MARK + (inCell(range.startContainer) ? CELLS_START_MARK : '') + (inCell(range.endContainer) ? CELLS_END_MARK : '');
+	return box.innerHTML + OWN_COPY_MARK + (startCell ? CELLS_START_MARK : '') + (lead ? `<!--bf:lead:${lead}-->` : '') + (endCell ? CELLS_END_MARK : '');
 }
 
 /**
@@ -406,7 +430,7 @@ export function pasteTransfer(editor: Editor, data: DataTransfer, label: string)
 		const keepFrame = (f: Element) => !!providerOf(f.getAttribute('src') ?? '', providers);
 		editor.edit(label, (tr) => {
 			if (text && inPre(tr)) pasteTextIn(tr, editor, text);
-			else insertFragment(tr, ownCopyFragment(tr.doc, html, keepFrame), { cellsStart: html.includes(CELLS_START_MARK), cellsEnd: html.includes(CELLS_END_MARK) });
+			else insertFragment(tr, ownCopyFragment(tr.doc, html, keepFrame), { own: true, cellsStart: html.includes(CELLS_START_MARK), cellsEnd: html.includes(CELLS_END_MARK), lead: Number(/<!--bf:lead:(\d+)-->/.exec(html)?.[1] ?? 0) });
 		});
 		after(editor);
 		return;

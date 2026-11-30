@@ -5,7 +5,7 @@
  * gives the original too.
  */
 import type { Page } from '@playwright/test';
-import { colHtml, load, paste, settle } from '../editing';
+import { caretAt, colHtml, load, paste, settle } from '../editing';
 import { YT, YT_SAVED, expect, test } from './fixture';
 
 const M = 'ControlOrMeta';
@@ -51,13 +51,17 @@ const FIXTURES: Array<[string, string]> = [
 ];
 
 /**
- * Cut and pasted back where cells copied up to a cell would have to fill the
- * table after the caret: a paste at a caret never fills a table it wasn't
- * copied over (it may be any table), so the cells come back as a table of
- * their own before it. Nothing is lost.
+ * Cut and pasted back at the caret the cut leaves, where cells would have to
+ * run into cells still holding text: a paste at a caret never fills a table
+ * it wasn't copied over, nor puts a cell's text before text a cell already
+ * holds (R3-2), so the cells come back as a table of their own, before or
+ * after the table. Nothing is lost.
  */
 const CUT_ASIDE: Record<string, string> = {
 	'paragraph into a table': `<p>ab</p>${T('<tr><td>c</td></tr>')}${T('<tr><td>d</td><td>e</td></tr>')}`,
+	'parts of two cells': `${T('<tr><td>a</td><td>d</td></tr>')}${T('<tr><td>b</td><td>c</td></tr>')}`,
+	'across two rows': `${T('<tr><td>a</td><td></td></tr><tr><td>e</td><td>f</td></tr>')}${T('<tr><td>b</td><td>c</td></tr><tr><td>d</td><td></td></tr>')}`,
+	'header cells': '<table class="table"><thead><tr><th scope="col">a</th><th scope="col">d</th></tr></thead><tbody><tr><td>e</td><td>f</td></tr></tbody></table><table class="table"><thead><tr><th scope="col">b</th><th scope="col">c</th></tr></thead></table>',
 };
 
 const run = async (page: Page, html: string, keys: string[]) => {
@@ -104,6 +108,82 @@ test('cells copied up to a cell, pasted at a caret before another table: a table
 	await page.keyboard.press(`${M}+v`);
 	await settle(page, 150);
 	expect(await colHtml(page)).toBe(`<p>ab</p>${T('<tr><td>cd</td><td>e</td></tr>')}<p>zb</p>${T('<tr><td>c</td></tr>')}${other}`);
+});
+
+test('R3-1 a copy of nothing but a paragraph end pasted mid-paragraph is a paragraph break', async ({ page }) => {
+	await load(page, '<p>ab[</p><p>]cd</p><p>wxyz</p>');
+	await page.keyboard.press(`${M}+c`);
+	await settle(page);
+	await caretAt(page, 'wxyz', 2);
+	await page.keyboard.press(`${M}+v`);
+	await settle(page, 150);
+	expect(await colHtml(page)).toBe('<p>ab</p><p>cd</p><p>wx</p><p>yz</p>');
+});
+
+test('R3-1 an own copy of empty paragraphs pasted anywhere throws nothing', async ({ page }) => {
+	for (const h of ['<p>ab|cd</p>', '<h2>a|b</h2>', '<p>|</p>', '<ol start="3"><li>|three<ol><li>deep</li></ol></li></ol>', '<p>a[b</p><p>c]d</p>']) {
+		await load(page, h);
+		await paste(page, { 'text/html': '<p></p><p></p><!--bf:copy-->', 'text/plain': '\n' });
+	}
+	await load(page, '<p>ab|cd</p>');
+	await paste(page, { 'text/html': '<p></p><p></p><!--bf:copy-->', 'text/plain': '\n' });
+	expect(await colHtml(page)).toBe('<p>ab</p><p>cd</p>');
+});
+
+test('R3-2 cells from another table pasted at the end of a cell: a table after it, no cell text run together', async ({ page }) => {
+	await load(page, T('<tr><td>[x1</td><td>x2]</td></tr>') + '<p>m</p>' + T('<tr><td>y1</td><td>y2</td></tr>'));
+	await page.keyboard.press(`${M}+c`);
+	await settle(page);
+	await caretAt(page, 'y1', 2);
+	await page.keyboard.press(`${M}+v`);
+	await settle(page, 150);
+	expect(await colHtml(page)).toBe(T('<tr><td>x1</td><td>x2</td></tr>') + '<p>m</p>' + T('<tr><td>y1</td><td>y2</td></tr>') + T('<tr><td>x1</td><td>x2</td></tr>'));
+});
+
+test('R3-2 cells pasted into empty cells fill them', async ({ page }) => {
+	await load(page, T('<tr><td>[x1</td><td>x2]</td></tr>') + '<p>m</p>' + T('<tr><td></td><td></td></tr><tr><td>z</td><td>z</td></tr>'));
+	await page.keyboard.press(`${M}+c`);
+	await settle(page);
+	await page.evaluate(() => {
+		const d = (window as any).ed.canvas.doc as Document;
+		const td = d.querySelectorAll('[data-bf-content] table')[1].querySelector('td')!;
+		(td.closest('[data-bf-content]') as HTMLElement).focus();
+		d.getSelection()!.collapse(td, 0);
+	});
+	await page.keyboard.press(`${M}+v`);
+	await settle(page, 150);
+	expect(await colHtml(page)).toBe(T('<tr><td>x1</td><td>x2</td></tr>') + '<p>m</p>' + T('<tr><td>x1</td><td>x2</td></tr><tr><td>z</td><td>z</td></tr>'));
+});
+
+test('R3-3 cells pasted over cells that are too few: a table after the table, never in a cell', async ({ page }) => {
+	await load(page, T('<tr><td>[a</td><td>b</td><td>c]</td></tr><tr><td>d</td><td>e</td><td>f</td></tr>'));
+	await page.keyboard.press(`${M}+c`);
+	await settle(page);
+	await caretAt(page, 'e', 0, ['f', 1]);
+	await page.keyboard.press(`${M}+v`);
+	await settle(page, 150);
+	expect(await colHtml(page)).toBe(T('<tr><td>a</td><td>b</td><td>c</td></tr><tr><td>d</td><td></td><td></td></tr>') + T('<tr><td>a</td><td>b</td><td>c</td></tr>'));
+});
+
+test('R3-4 a copy across rows is a rectangular table', async ({ page }) => {
+	await load(page, T('<tr><td>a1</td><td>a2</td><td>a3</td></tr><tr><td>b1</td><td>b2</td><td>b3</td></tr>') + '<p>z</p>');
+	await caretAt(page, 'a2', 0, ['b2', 2]);
+	await page.keyboard.press(`${M}+c`);
+	await settle(page);
+	await caretAt(page, 'z', 1);
+	await page.keyboard.press(`${M}+v`);
+	await settle(page, 150);
+	expect(await colHtml(page)).toBe(T('<tr><td>a1</td><td>a2</td><td>a3</td></tr><tr><td>b1</td><td>b2</td><td>b3</td></tr>') + '<p>z</p>' + T('<tr><td></td><td>a2</td><td>a3</td></tr><tr><td>b1</td><td>b2</td><td></td></tr>'));
+});
+
+test('R3-5 a heading and a list item pasted into an item: items, nothing nested', async ({ page }) => {
+	await load(page, '<h2 id="h">[He</h2><ul><li>x]</li></ul><ul><li>q</li></ul>');
+	await page.keyboard.press(`${M}+c`);
+	await settle(page);
+	await caretAt(page, 'q', 1);
+	await page.keyboard.press(`${M}+v`);
+	await settle(page, 150);
+	expect(await colHtml(page)).toBe('<h2 id="h">He</h2><ul><li>x</li></ul><ul><li>qHe</li><li>x</li></ul>');
 });
 
 test('R2-16 a list pasted into an item of paragraphs adds items to its list', async ({ page }) => {

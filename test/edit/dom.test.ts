@@ -234,10 +234,30 @@ rows('insertFragment: a paragraph then a list into a paragraph', (tr) => insertF
 
 // R2-1: cells copied from a table fill the cells (one each), when they fit
 rows('insertFragment: cells into cells', (tr) => insertFragment(tr, frag('<table><tbody><tr><td>X</td><td>Y</td></tr></tbody></table>'), { cellsStart: true, cellsEnd: true }), [
-	['<table><tbody><tr><td>a|</td><td>b</td></tr></tbody></table>', '<table><tbody><tr><td>aX</td><td>Y|b</td></tr></tbody></table>'],
-	// Too wide: pasted as a table
-	['<table><tbody><tr><td>a</td><td>b|</td></tr></tbody></table>', '<table><tbody><tr><td>a</td><td>b<table><tbody><tr><td>X</td><td>Y|</td></tr></tbody></table></td></tr></tbody></table>'],
+	// R3-2/R3-3: the first at the caret, the others into empty cells or cells the selection covered
+	['<table><tbody><tr><td>a|</td><td></td></tr></tbody></table>', '<table><tbody><tr><td>aX</td><td>Y|</td></tr></tbody></table>'],
+	['<table><tbody><tr><td>[a</td><td>b]</td></tr></tbody></table>', '<table><tbody><tr><td>X</td><td>Y|</td></tr></tbody></table>'],
+	['<table><tbody><tr><td>a[b</td><td>c]d</td></tr></tbody></table>', '<table><tbody><tr><td>aX</td><td>Y|d</td></tr></tbody></table>'],
+	// A cell holding text in the way, or too wide: a table after the table, never one inside a cell
+	['<table><tbody><tr><td>a|</td><td>b</td></tr></tbody></table>', '<table><tbody><tr><td>a</td><td>b</td></tr></tbody></table><table><tbody><tr><td>X</td><td>Y|</td></tr></tbody></table>'],
+	['<table><tbody><tr><td>a</td><td>b|</td></tr></tbody></table>', '<table><tbody><tr><td>a</td><td>b</td></tr></tbody></table><table><tbody><tr><td>X</td><td>Y|</td></tr></tbody></table>'],
 ]);
+// R3-1: a copy of nothing but paragraph ends is the paragraph breaks it held
+rows('insertFragment: only empty paragraphs', (tr) => insertFragment(tr, frag('<p></p><p></p>'), { own: true }), [
+	['<p>ab|cd</p>', '<p>ab</p><p>|cd</p>'],
+	['<h2>a|b</h2>', '<h2>a</h2><h2>|b</h2>'],
+	['<p>a[b</p><p>c]d</p>', '<p>a</p><p>|d</p>'],
+]);
+rows('insertFragment: empty input', (tr) => insertFragment(tr, frag('')), [['<p>ab|cd</p>', '<p>ab|cd</p>']]);
+rows('insertFragment: an own copy from the end of a paragraph into the next', (tr) => insertFragment(tr, frag('<p></p><p>X</p>'), { own: true }), [
+	['<p>ab|cd</p>', '<p>ab</p><p>X|cd</p>'],
+]);
+
+// R3-5: text blocks before a list pasted into an item are items too
+rows('insertFragment: a heading and a list into an item', (tr) => insertFragment(tr, frag('<h2>He</h2><ul><li>x</li></ul>')), [
+	['<ul><li>q|</li></ul>', '<ul><li>qHe</li><li>x|</li></ul>'],
+]);
+
 rows('insertFragment: a paragraph and the first cells before their table', (tr) => insertFragment(tr, frag('<p>X</p><table><tbody><tr><td>Y</td></tr></tbody></table>'), { cellsEnd: true }), [
 	// Over a selection that ended in the table: its cells filled
 	['<p>a[b</p><table><tbody><tr><td>]c</td></tr></tbody></table>', '<p>aX</p><table><tbody><tr><td>Y|c</td></tr></tbody></table>'],

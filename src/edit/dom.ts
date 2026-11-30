@@ -1182,10 +1182,10 @@ function leaveContainer(tr: Tr, line: Element, container: Element): void {
 /* ------------------------------------------------------------------ */
 
 /** Top-level nodes of a fragment as blocks: runs of inline content wrapped in paragraphs, white space between blocks dropped. */
-function blocksOf(doc: Document, frag: DocumentFragment): { inline: boolean; blocks: Element[]; nodes: Node[] } {
+function blocksOf(doc: Document, frag: DocumentFragment, keepEmpty = false): { inline: boolean; blocks: Element[]; nodes: Node[]; empties: number } {
 	const nodes = Array.from(frag.childNodes).filter((n) => isEl(n) || (isText(n) && n.data.length));
 	const anyBlock = nodes.some((n) => isEl(n) && isBlockRole(n));
-	if (!anyBlock) return { inline: true, blocks: [], nodes };
+	if (!anyBlock) return { inline: true, blocks: [], nodes, empties: 0 };
 	const blocks: Element[] = [];
 	let run: HTMLElement | null = null;
 	for (const n of nodes) {
@@ -1202,8 +1202,13 @@ function blocksOf(doc: Document, frag: DocumentFragment): { inline: boolean; blo
 			run.append(n);
 		}
 	}
-	for (const b of blocks) if (tag(b) === 'p' && !b.textContent?.trim() && !b.querySelector('img,br,svg,iframe')) b.remove();
-	return { inline: false, blocks: blocks.filter((b) => b.isConnected || b.parentNode), nodes };
+	// Empty blocks (no text, nothing shown): dropped, except from the editor's own copy, where they are paragraph ends;
+	// a copy of nothing but those is the paragraph breaks it held
+	const empty = (b: Element) => /^(p|h[1-6]|div)$/.test(tag(b)) && !b.textContent?.trim() && !b.querySelector('img,br,svg,iframe,video,audio');
+	const empties = blocks.filter(empty).length;
+	if (empties === blocks.length) return { inline: false, blocks: [], nodes, empties };
+	const kept = blocks.filter((b) => keepEmpty || tag(b) !== 'p' || !empty(b));
+	return { inline: false, blocks: kept, nodes, empties };
 }
 
 /** Blocks flattened to inline content, a <br> between them (for a caption or a term). */
@@ -1304,18 +1309,32 @@ function mergeLinks(holder: Element): void {
  * at the caret is replaced. Only blocks at the caret change. Returns the
  * caret after the content.
  */
-export function insertFragment(tr: Tr, frag: DocumentFragment, opts: { plain?: boolean; cellsStart?: boolean; cellsEnd?: boolean } = {}): Pos {
+export function insertFragment(tr: Tr, frag: DocumentFragment, opts: { plain?: boolean; own?: boolean } & CellsPaste = {}): Pos {
 	const root = tr.root;
 	const doc = tr.doc;
-	// The table a selection being pasted over ends in (cells copied up to a cell fill only that one)
-	const endIn = opts.cellsEnd && !isCollapsed(tr.sel) ? domFromPos(root, selRange(tr.sel).to) : null;
-	const endTable = endIn ? (isEl(endIn.node) ? endIn.node : endIn.node.parentElement)?.closest('table') ?? null : null;
+	// The selection pasted over, before it goes: the table it ends in and the cells it covers (cells copied fill those)
+	const cellPaste = opts.cellsStart || opts.cellsEnd;
+	const ends = cellPaste && !isCollapsed(tr.sel) ? [selRange(tr.sel).from, selRange(tr.sel).to].map((x) => domFromPos(root, x)) : null;
+	const elOf = (pt: DomPoint | null) => (pt ? (isEl(pt.node) ? pt.node : pt.node.parentElement) : null);
+	const endTable = ends ? elOf(ends[1])?.closest('table') ?? null : null;
+	const covered = new Set<Element>();
+	if (ends && ends[0] && ends[1]) {
+		const r = doc.createRange();
+		r.setStart(ends[0].node, ends[0].offset);
+		r.setEnd(ends[1].node, ends[1].offset);
+		for (const c of Array.from(root.querySelectorAll('td, th'))) if (r.intersectsNode(c)) covered.add(c);
+	}
 	let p = insertionPoint(tr);
 	let holder = holderOf(root, p);
 	if (!holder) return p;
-	const { inline, blocks, nodes } = blocksOf(doc, frag);
+	const { inline, blocks, nodes, empties } = blocksOf(doc, frag, !!opts.own);
+	// Only empty blocks (a copy of paragraph ends): a paragraph break for each boundary, as Enter makes it
+	if (!inline && !blocks.length) {
+		for (let i = 1; i < empties; i++) splitBlock(tr);
+		return tr.sel.focus;
+	}
 	// Cells copied from a table, pasted into a cell or before the rest of their table: they fill the cells
-	const cells = !inline && (opts.cellsStart || opts.cellsEnd) ? intoCells(tr, holder, p, blocks, opts, endTable) : null;
+	const cells = !inline && cellPaste ? intoCells(tr, holder, p, blocks, opts, endTable, covered) : null;
 	if (cells) return cells;
 	const single = !inline && blocks.length === 1 && tag(blocks[0]) === 'p' && !blocks[0].attributes.length;
 	// A code block takes text: lines become new lines in it
@@ -1336,9 +1355,20 @@ export function insertFragment(tr: Tr, frag: DocumentFragment, opts: { plain?: b
 	}
 	// A list into a list item's text (its own sub-list after it goes with the text after the caret): its items join the list
 	const inItem = tag(holder) === 'li' || (tag(holder) === 'p' && holder.parentElement !== root && tag(holder.parentElement!) === 'li');
-	if (inItem && LISTS.has(tag(blocks[0]))) {
-		const n = blocks.findIndex((b) => !LISTS.has(tag(b)));
-		return intoList(tr, holder, p, n < 0 ? blocks : blocks.slice(0, n), n < 0 ? [] : blocks.slice(n));
+	// Paragraphs or headings before such a list: items too (their text; the first joins the caret's)
+	const firstList = inItem ? blocks.findIndex((b) => LISTS.has(tag(b))) : -1;
+	if (firstList >= 0 && blocks.slice(0, firstList).every((b) => /^(p|h[1-6]|pre|address)$/.test(tag(b)))) {
+		const lists = blocks.slice();
+		if (firstList) {
+			const ul = doc.createElement('ul');
+			for (const b of lists.splice(0, firstList, ul)) {
+				const li = doc.createElement('li');
+				li.append(...Array.from(b.childNodes));
+				ul.append(li);
+			}
+		}
+		const n = lists.findIndex((b) => !LISTS.has(tag(b)));
+		return intoList(tr, holder, p, n < 0 ? lists : lists.slice(0, n), n < 0 ? [] : lists.slice(n));
 	}
 	// A cell, list item or definition of text: the blocks go into it after its text
 	if (item) return intoItem(tr, holder, p, blocks);
@@ -1546,80 +1576,122 @@ function cellRows(table: Element): Element[][] | null {
 	return rows;
 }
 
+/** Where a paste of cells is going: the selection it replaces (its table, its cells), read before the selection is deleted. */
+export interface CellsPaste {
+	/** The copy started inside a cell: its first table is the rest of that table from the cell, after `lead` empty cells padding its first row. */
+	cellsStart?: boolean;
+	/** The copy ended inside a cell: its last table is the start of that table, to the cell. */
+	cellsEnd?: boolean;
+	/** Empty cells padding the first row of the copy's first table (to make it rectangular). */
+	lead?: number;
+}
+
 /**
  * Cells copied from a table (the editor's own copy, starting or ending in
- * a cell) pasted back: they fill the cells of the table at the caret, row
- * by row from the caret's cell (a copy that starts in a cell), or from the
- * first cell of the table right after the caret (a copy that ends in a
- * cell, pasted over a selection that ended in that table). The first cell's
- * content goes in at the caret, each other cell's at the start of its
- * cell; the cells are never merged into one. Null (and nothing changed)
- * when the cells don't fit the table, so the table is pasted as one.
+ * a cell) pasted where they can fill cells.
+ *
+ * - The caret in a cell (or a selection from one): the copy's table fills
+ *   the cells from there, row by row, its first cell's content at the caret.
+ *   Each other cell's content goes into a cell the selection covered, or an
+ *   empty one; never into a cell holding text, and never as a table inside
+ *   a cell. When the cells don't fit, or would land in cells holding text,
+ *   the copy is pasted as a table after the table instead.
+ * - A copy ending in a cell, pasted at the end of the block just before
+ *   the table it was copied over (the selection ended in that table): the
+ *   blocks go in at the caret and the cells fill that table's first cells.
+ *
+ * Null (nothing changed) when neither applies.
  */
-function intoCells(tr: Tr, holder: Element, p: Pos, blocks: Element[], opts: { cellsStart?: boolean; cellsEnd?: boolean }, endTable: Element | null): Pos | null {
+function intoCells(tr: Tr, holder: Element, p: Pos, blocks: Element[], opts: CellsPaste, endTable: Element | null, covered: Set<Element>): Pos | null {
 	const root = tr.root;
+	const doc = tr.doc;
 	const first = blocks[0];
 	const last = blocks[blocks.length - 1];
-	let pasted: Element;
-	let target: Element | null;
-	let r0 = 0;
-	let c0 = 0;
-	const cell = opts.cellsStart && tag(first) === 'table' ? holder.closest('td, th') : null;
-	if (cell && root.contains(cell)) {
-		pasted = first;
-		target = cell.closest('table');
-		const rows = target && cellRows(target);
-		r0 = rows ? rows.findIndex((r) => r.includes(cell)) : -1;
-		c0 = r0 >= 0 ? rows![r0].indexOf(cell) : -1;
-		if (r0 < 0) return null;
-	} else if (opts.cellsEnd && blocks.length > 1 && tag(last) === 'table' && roleOf(holder) === 'leaf' && atHolderEdge(root, p, true)) {
-		pasted = last;
-		let top: Element = holder;
-		while (top.parentElement && top.parentElement !== root && roleOf(top.parentElement) !== 'flow') top = top.parentElement;
-		target = top.nextElementSibling;
-		// Only over a selection that ended in that table: any other table is not where the cells came from
-		if (!target || target !== endTable) return null;
-	} else return null;
-	const to = cellRows(target!);
-	const from = cellRows(pasted);
-	if (!to || !from || r0 + from.length > to.length) return null;
-	if (from.some((row, i) => (i ? 0 : c0) + row.length > to[r0 + i].length)) return null;
-	const doc = tr.doc;
-	const content = (c: Element) => {
+	const frag = (nodes: Node[]) => {
 		const f = doc.createDocumentFragment();
-		f.append(...Array.from(c.childNodes));
+		f.append(...nodes);
 		return f;
 	};
+	let pasted: Element;
+	let target: Element;
+	let r0 = 0;
+	let c0 = 0;
+	const cell = holder.closest('td, th');
+	if (cell && root.contains(cell)) {
+		const table = cell.closest('table')!;
+		// Anything but cells starting with the caret's: after the table, never inside a cell
+		const after = () => {
+			setCaret(tr, resolveCaret(root, { block: pathOf(root, table.parentElement!), offset: indexOf(table) + 1, gap: true }));
+			return insertFragment(tr, frag(blocks));
+		};
+		if (!opts.cellsStart || tag(first) !== 'table') return blocks.some((b) => tag(b) === 'table' || b.querySelector('table')) ? after() : null;
+		const rows = cellRows(table);
+		r0 = rows ? rows.findIndex((r) => r.includes(cell)) : -1;
+		if (r0 < 0) return after();
+		pasted = first;
+		target = table;
+		c0 = rows![r0].indexOf(cell) - (opts.lead ?? 0);
+		if (!fills(pasted, target, r0, c0, cell, covered)) return after();
+	} else if (opts.cellsEnd && blocks.length > 1 && tag(last) === 'table' && roleOf(holder) === 'leaf' && atHolderEdge(root, p, true)) {
+		let top: Element = holder;
+		while (top.parentElement && top.parentElement !== root && roleOf(top.parentElement) !== 'flow') top = top.parentElement;
+		// Only over a selection that ended in that table: any other table is not where the cells came from
+		if (!top.nextElementSibling || top.nextElementSibling !== endTable) return null;
+		pasted = last;
+		target = endTable;
+		if (!fills(pasted, target, 0, 0, null, covered)) return null;
+	} else return null;
+	const to = cellRows(target)!;
+	const from = cellRows(pasted)!;
 	let end: Pos = p;
-	if (pasted === last) {
-		// The blocks before the table go in at the caret first
-		const before = doc.createDocumentFragment();
-		before.append(...blocks.slice(0, -1));
-		end = insertFragment(tr, before);
-	}
+	if (pasted === last) end = insertFragment(tr, frag(blocks.slice(0, -1)));
+	let atCaret = pasted === first;
 	from.forEach((row, i) =>
 		row.forEach((c, j) => {
 			if (!hasContent(c, { anchors: true })) return;
-			const t = to[r0 + i][(i ? 0 : c0) + j];
-			const at = pasted === first && !i && !j ? p : firstCaretIn(root, t);
+			const t = to[r0 + i][c0 + j];
+			const at = atCaret ? p : firstCaretIn(root, t);
+			atCaret = false;
 			if (!at) return;
 			setCaret(tr, at);
-			end = insertFragment(tr, content(c));
+			end = insertFragment(tr, frag(Array.from(c.childNodes)));
 		}),
 	);
 	if (pasted === first && blocks.length > 1) {
 		// The blocks after the table: into the block after it (the rest of the copy's last paragraph), or after it
-		const rest = doc.createDocumentFragment();
-		rest.append(...blocks.slice(1));
-		const next = target!.nextElementSibling;
-		const at = next && roleOf(next) === 'leaf' ? firstCaretIn(root, next) : resolveCaret(root, { block: pathOf(root, target!.parentElement!), offset: indexOf(target!) + 1, gap: true });
+		const next = target.nextElementSibling;
+		const at = next && roleOf(next) === 'leaf' ? firstCaretIn(root, next) : resolveCaret(root, { block: pathOf(root, target.parentElement!), offset: indexOf(target) + 1, gap: true });
 		if (at) {
 			setCaret(tr, at);
-			end = insertFragment(tr, rest);
+			end = insertFragment(tr, frag(blocks.slice(1)));
 		}
 	}
 	setCaret(tr, end);
 	return end;
+}
+
+/**
+ * Whether a copy's cells fill a table's cells from row `r0`, column `c0`:
+ * every cell with content lands on a cell, the first of them on `caretCell`
+ * (when given), and every other on a cell the selection covered or an
+ * empty one.
+ */
+function fills(pasted: Element, target: Element, r0: number, c0: number, caretCell: Element | null, covered: Set<Element>): boolean {
+	const to = cellRows(target);
+	const from = cellRows(pasted);
+	if (!to || !from) return false;
+	let firstCell = true;
+	for (let i = 0; i < from.length; i++)
+		for (let j = 0; j < from[i].length; j++) {
+			if (!hasContent(from[i][j], { anchors: true })) continue;
+			const t = to[r0 + i]?.[c0 + j];
+			if (!t) return false;
+			if (firstCell && caretCell) {
+				firstCell = false;
+				if (t !== caretCell) return false;
+			} else if (!covered.has(t) && hasContent(t, { anchors: true })) return false;
+		}
+	return true;
 }
 
 /**
