@@ -6,7 +6,7 @@
  * start of the paragraph after it.
  */
 import type { Editor } from '../editor';
-import { isEmptyContent } from '../ui/canvas';
+import { isEmptyContent, typingLine } from '../ui/canvas';
 
 /** Blocks that are split by a divider (anything else, a list or a table, gets it after). */
 const SPLITTABLE = /^(P|H[1-6]|DIV)$/;
@@ -23,7 +23,8 @@ function paragraphAfter(d: Document, like: Element | null, filled: DocumentFragm
 	const tag = filled && like && SPLITTABLE.test(like.tagName) ? like.tagName.toLowerCase() : 'p';
 	const el = d.createElement(tag);
 	if (filled) el.append(filled);
-	if (isEmptyContent(el)) el.innerHTML = '<br>';
+	// Nothing after the caret: a typing line, not saved until it's typed in
+	if (isEmptyContent(el)) return typingLine(d);
 	return el;
 }
 
@@ -105,11 +106,38 @@ export function dividerSelectionChanged(editor: Editor): void {
 }
 
 /**
+ * Enter on a selected divider goes on to the text after it (a typing line when
+ * there is none), as it does from a selected embed. Typing over one replaces
+ * it with a paragraph (canvas.typingSpot).
+ */
+function dividerEnter(editor: Editor, e: KeyboardEvent): boolean {
+	const hr = selectedDivider(editor);
+	if (!hr) return false;
+	e.preventDefault();
+	const d = editor.canvas.doc;
+	let next = hr.nextElementSibling;
+	if (!next || next.matches('hr, table, [data-bf-embed], iframe')) {
+		next = typingLine(d);
+		hr.after(next);
+	}
+	const r = d.createRange();
+	r.selectNodeContents(next);
+	r.collapse(true);
+	const sel = d.getSelection()!;
+	sel.removeAllRanges();
+	sel.addRange(r);
+	editor.canvas.saveSelection();
+	mark(editor, null);
+	return true;
+}
+
+/**
  * Delete or Backspace on a selected divider, Backspace at the start of the
  * paragraph after one and Delete at the end of the paragraph before one.
  * True when the key was used.
  */
 export function dividerKey(editor: Editor, e: KeyboardEvent): boolean {
+	if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey) return dividerEnter(editor, e);
 	if ((e.key !== 'Backspace' && e.key !== 'Delete') || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return false;
 	const canvas = editor.canvas;
 	const sel = canvas.doc?.getSelection();

@@ -14,7 +14,7 @@ import { EMBED_RATIOS, neutralRatioClass, neutralRatioOf, wrappedIframe, type Em
 import { fragment } from '../converters/html';
 import type { Editor } from '../editor';
 import type { EmbedProvider } from '../types';
-import { isEmptyContent, stripUiAttrs } from './canvas';
+import { isEmptyContent, stripUiAttrs, typingLine } from './canvas';
 import { h } from './dom';
 import { icon } from './icons';
 import { openMenu } from './menu';
@@ -295,12 +295,11 @@ export class EmbedTools {
 		c.saveSelection();
 	}
 
-	/** Leave a selected unit for the text before or after it, making a line there when there is none. */
+	/** Leave a selected unit for the text before or after it, making a typing line there when there is none. */
 	private leave(unit: HTMLElement, after: boolean): void {
 		let sib = after ? unit.nextElementSibling : unit.previousElementSibling;
 		if (!sib || sib.matches(UNIT)) {
-			sib = unit.ownerDocument.createElement('p');
-			sib.append(unit.ownerDocument.createElement('br'));
+			sib = typingLine(unit.ownerDocument);
 			if (after) unit.after(sib);
 			else unit.before(sib);
 		}
@@ -313,14 +312,8 @@ export class EmbedTools {
 		const s = this.editor.canvas.doc.getSelection();
 		const r = s?.rangeCount ? s.getRangeAt(0) : null;
 		const unit = r && unitInRange(r);
-		const sc = r?.startContainer as Element | undefined;
-		// A caret between blocks beside an embed (a click below the last one) goes into a line, so typing makes a paragraph
-		if (r?.collapsed && sc?.nodeType === 1 && sc.hasAttribute('data-bf-content')) {
-			const before = sc.childNodes[r.startOffset - 1] as HTMLElement | undefined;
-			const after = sc.childNodes[r.startOffset] as HTMLElement | undefined;
-			if (before?.matches?.(UNIT)) return this.leave(before, true);
-			if (after?.matches?.(UNIT)) return this.leave(after, false);
-		}
+		// A caret between blocks beside an embed is the canvas's (caretIntoBlock): into the text
+		// beside it, or a typing line once the author types
 		if (unit) {
 			if (unit !== this.sel) this.select(unit, { announce: true });
 		} else if (this.sel && (!r || this.editor.canvas.doc.hasFocus())) this.select(null);

@@ -111,3 +111,44 @@ test('the down arrow out of a table that ends a column gives a paragraph', async
 	await page.keyboard.type('D');
 	await expect.poll(() => saved(page)).toBe(`<p>Intro</p>${TABLE}<p>D</p>`);
 });
+
+test('typing in another cell starts a new undo step', async ({ page, isMobile }) => {
+	const canvas = await setup(page, {}, ROW('<table class="table"><caption>Cap</caption><tbody><tr><td>one</td><td>two</td></tr></tbody></table>'));
+	await typeAtEndOf(canvas, page, 'td >> nth=0', 'X');
+	await typeAtEndOf(canvas, page, 'td >> nth=1', 'Y');
+	await typeAtEndOf(canvas, page, 'caption', 'Z');
+	await expect.poll(() => saved(page)).toContain('<caption>CapZ</caption><tbody><tr><td>oneX</td><td>twoY</td></tr>');
+	await undo(page, isMobile);
+	await expect.poll(() => saved(page)).toContain('<caption>Cap</caption><tbody><tr><td>oneX</td><td>twoY</td></tr>');
+	await undo(page, isMobile);
+	await expect.poll(() => saved(page)).toContain('<tr><td>oneX</td><td>two</td></tr>');
+	// Typing on in the same block, across Enter, stays one step
+	await setup(page, {}, ROW('<p>abc</p>'));
+	await typeAtEndOf(page.frameLocator('iframe.bf-canvas'), page, 'p', 'd');
+	await page.keyboard.press('Enter');
+	await page.keyboard.type('ef');
+	await expect.poll(() => saved(page)).toBe('<p>abcd</p><p>ef</p>');
+	await undo(page, isMobile);
+	await expect.poll(() => saved(page)).toBe('<p>abc</p>');
+});
+
+test('an IME composition in one cell and then another are separate undo steps (Chrome)', async ({ page, browserName, isMobile }) => {
+	test.skip(browserName !== 'chromium' || isMobile, 'Composition through the Chrome DevTools Protocol');
+	const cdp = await page.context().newCDPSession(page);
+	const compose = async (parts: string[], final: string) => {
+		for (const p of parts) await cdp.send('Input.imeSetComposition', { text: p, selectionStart: p.length, selectionEnd: p.length });
+		await cdp.send('Input.insertText', { text: final });
+	};
+	const canvas = await setup(page, {}, ROW('<p>x</p><table class="table"><caption>Cap</caption><tbody><tr><td>cell</td></tr></tbody></table>'));
+	await canvas.locator('td').click();
+	await page.keyboard.press('End');
+	await compose(['に', 'にほ'], '日本');
+	await expect.poll(() => saved(page)).toContain('<td>cell日本</td>');
+	await canvas.locator('caption').click();
+	await page.keyboard.press('End');
+	await compose(['か'], '漢');
+	await expect.poll(() => saved(page)).toContain('<caption>Cap漢</caption>');
+	await undo(page, isMobile);
+	await expect.poll(() => saved(page)).toContain('<caption>Cap</caption>');
+	expect(await saved(page)).toContain('<td>cell日本</td>');
+});

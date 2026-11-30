@@ -32,8 +32,8 @@ import type {
 	ToolbarItem,
 } from './types';
 import { dividerClick, dividerKey, dividerSelectionChanged } from './commands/divider';
-import { fluidImage, insertImage, normaliseContent, semanticInline, snapshotSpans, tidySpans, trailingBreaks, type SpanSnapshot } from './commands/text';
-import { Canvas, PENDING_COL, endsWithoutText, isEmptyContent, stripUiAttrs, textOffsetOf, type CaretPos } from './ui/canvas';
+import { bareDivsToParagraphs, fluidImage, insertImage, normaliseContent, semanticInline, snapshotSpans, tidySpans, trailingBreaks, type SpanSnapshot } from './commands/text';
+import { Canvas, PENDING_COL, dropTypingLines, endsWithoutText, isEmptyContent, settleTypingLines, stripUiAttrs, textOffsetOf, type CaretPos } from './ui/canvas';
 import { CanvasDrag } from './ui/drag';
 import { deepActiveElement } from './ui/dialog';
 import { h, isMac } from './ui/dom';
@@ -125,18 +125,6 @@ interface ResolvedOptions extends EditorOptions {
 	htmlSource: boolean;
 }
 
-/**
- * The editor keeps an empty paragraph after a column's last table, divider or
- * embed, so there is somewhere to type below it. Left empty, it isn't content.
- */
-function dropTrailingTypingLine(root: HTMLElement): void {
-	const last = root.lastElementChild;
-	if (!last || last.tagName !== 'P' || last.attributes.length || (last.textContent ?? '').trim() || last.querySelector(':not(br)')) return;
-	const prev = last.previousElementSibling;
-	if (!prev || !(prev.matches('table, hr, figure, img, iframe') || prev.querySelector(':scope > iframe'))) return;
-	last.remove();
-}
-
 /** Whether a block would add HTML or JavaScript code. */
 function blockHasCode(b: Block): boolean {
 	return typeof b.rows === 'string' ? SCRIPTY.test(b.rows) : codeIn(b.rows).length > 0;
@@ -212,6 +200,8 @@ export class Editor {
 	private caretBefore: { col: string; pos: CaretPos | null } | null = null;
 	/** The column's span styles before a browser edit that can join blocks (see tidySpans). */
 	private spanSnap: { col: string; snap: SpanSnapshot } | null = null;
+	/** The block the last typing ended in, so typing elsewhere starts a new undo step. */
+	private typedAt: { col: string; block: number } | null = null;
 	private syncTimer = 0;
 	private destroyed = false;
 
@@ -908,6 +898,8 @@ export class Editor {
 		const copy = el.cloneNode(true) as HTMLElement;
 		// Dictation's interim words are not content
 		for (const m of Array.from(copy.querySelectorAll('.bf-dictation'))) m.remove();
+		// Lines the editor made for the caret are not content until typed in
+		dropTypingLines(copy);
 		stripUiAttrs(copy);
 		for (const img of Array.from(copy.querySelectorAll('.bf-selected'))) {
 			img.classList.remove('bf-selected');
@@ -915,7 +907,6 @@ export class Editor {
 		}
 		semanticInline(copy);
 		trailingBreaks(copy);
-		dropTrailingTypingLine(copy);
 		let html = copy.innerHTML.trim();
 		if (/^(<p>)?(<br>)?(<\/p>)?$/.test(html)) html = '';
 		return this.converter.mapHtml(html, 'in');
@@ -923,13 +914,22 @@ export class Editor {
 
 	private commitCol(colId: string, label: string, before: Doc, mergeKey?: string): void {
 		if (colId === PENDING_COL) return this.startFromPending(mergeKey !== undefined);
+		const live = this.canvas.content(colId);
+		if (live) {
+			settleTypingLines(live);
+			bareDivsToParagraphs(live);
+		}
 		const html = this.readCol(colId);
 		const ref = findCol(this.doc, colId);
 		const was = this.caretBefore?.col === colId ? this.caretBefore.pos : null;
 		this.caretBefore = null;
 		if (html === null || !ref || ref.col.html === html) return;
 		ref.col.html = html;
-		const caret = { col: colId, before: was ?? undefined, after: this.canvas.caretPos(colId) ?? undefined };
+		const after = this.canvas.caretPos(colId);
+		// Typing goes on as one undo step only in the same block: a caret moved to another cell or paragraph starts a new one
+		if (mergeKey && was && this.typedAt && (this.typedAt.col !== colId || this.typedAt.block !== was.block)) this.history.seal();
+		this.typedAt = after ? { col: colId, block: after.block } : null;
+		const caret = { col: colId, before: was ?? undefined, after: after ?? undefined };
 		this.history.record(label, before, this.doc, { mergeKey, caret });
 		this.changed();
 	}
@@ -1120,8 +1120,12 @@ export class Editor {
 		}
 		if (this.handleShortcut(e)) return;
 		if (dividerKey(this, e)) return;
-		// Typing with the caret between blocks (selectionchange not yet in): into a block first
-		if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key.length === 1 || e.key === 'Enter')) this.canvas.caretIntoBlock();
+		// Typing with the caret between blocks (selectionchange not yet in), or over a
+		// selected divider: into a block first, a new line when there's none
+		if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing && (e.key.length === 1 || e.key === 'Enter')) {
+			// Enter's new line is the one just made
+			if (this.canvas.typingSpot() === 'line' && e.key === 'Enter') e.preventDefault();
+		}
 		const target = e.target as HTMLElement;
 		if (e.key === 'Escape' && target.hasAttribute?.('data-bf-content')) {
 			// Escape leaves the text for the column's handle (keyboard structure editing).
@@ -1361,6 +1365,8 @@ export class Editor {
 		// Nothing usable (an empty clipboard): leave the text as it is
 		if (!cleaned?.html && !text) return;
 		this.runText(label, (doc, content) => {
+			// Over a selected divider, or between blocks: into a line of its own
+			this.canvas.typingSpot();
 			// A caption is one block: what's pasted there goes in as its text, lines kept as line breaks
 			const sel = doc.getSelection();
 			if (sel?.rangeCount && captionAt(sel.getRangeAt(0))) {

@@ -75,7 +75,21 @@ All notable changes to BlockFusion are recorded here. The format follows
 
 ### Fixed
 
-- An empty line left after a column's last table, divider or embed (where the editor lets you type below it) isn't saved.
+- Clicks, arrow keys and focus no longer add empty paragraphs to the saved page. Where the caret has
+  no block to type in (beside a table, divider or embed), the editor gives it a typing line that is
+  only saved once it is typed in, wherever it is; between two such blocks, or before one that starts
+  a column, the line is made only when you type. Clicking a divider no longer moves it.
+- Typing over a selected divider replaces it with a paragraph holding the text (one undo step), as
+  a paste does; Enter on a selected divider goes on to the text after it. Typing never leaves loose
+  text in the column.
+- Enter inside a span whose style matches what it inherits (such as `font-size: 16px` in 16px text)
+  keeps the style on both halves.
+- Typing and Enter in a very long column are as fast as before the span tidying: only the blocks
+  around the caret are looked at, and the canvas grows to fit its content in the same frame again.
+- Firefox no longer makes `<div>` lines after Enter at the end of a list or a heading; bare `<div>`
+  lines made by editing become paragraphs.
+- Typing, including with an input method, in another cell, caption or paragraph starts a new undo
+  step.
 - Converting a table from fusionCSS, Foundation, Tailwind or CSS grid to Bootstrap now adds
   Bootstrap's `table` class (Bootstrap 5 to fusionCSS and back lost it).
 - Restoring a draft whose prompt came up over another open dialog (Insert › Table…) moved focus

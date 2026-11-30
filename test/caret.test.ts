@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { captionAt, insertCaptionText } from '../src/commands/table';
-import { snapshotSpans, tidySpans, trailingBreaks } from '../src/commands/text';
-import { caretPosOf, edgeCaret, endsWithoutText, rangeAtCaretPos } from '../src/ui/canvas';
+import { bareDivsToParagraphs, snapshotSpans, tidySpans, trailingBreaks } from '../src/commands/text';
+import { caretPosOf, dropTypingLines, edgeCaret, endsWithoutText, rangeAtCaretPos, settleTypingLines, typingLine } from '../src/ui/canvas';
+
+const LINE = '<p data-bf-typing="" data-bf-ui="data-bf-typing">';
 
 const box = (html: string) => {
 	const el = document.createElement('div');
@@ -20,7 +22,8 @@ describe('caret places', () => {
 	it('keeps the block and the offset in it, and finds them again', () => {
 		const el = box('<p>Intro</p><table><tbody><tr><td>A</td></tr><tr><td>one</td></tr></tbody></table>');
 		const pos = caretPosOf(el, text(el, 'tr + tr td'), 3);
-		expect(pos).toEqual({ block: 2, offset: 3, text: 9 });
+		expect(pos).toEqual({ block: 2, offset: 3, text: -1 });
+		expect(caretPosOf(el, el, 1)).toEqual({ block: -1, offset: 5, text: 5 });
 		expect(mark(el, rangeAtCaretPos(el, pos))).toContain('<td>one|</td>');
 	});
 	it('puts a caret at the start of a block at its start, not the end of the one before', () => {
@@ -46,18 +49,21 @@ describe('edgeCaret', () => {
 		const start = box('<h2>Title</h2><p>x</p>');
 		expect(mark(start, edgeCaret(start, true))).toBe('<h2>|Title</h2><p>x</p>');
 	});
-	it('makes a paragraph after a table, rule or embed that ends the column', () => {
+	it('makes a typing line after a table, rule or embed that ends the column', () => {
 		for (const end of ['<table><tbody><tr><td>a</td></tr></tbody></table>', '<hr>', '<div data-bf-embed=""><iframe></iframe></div>']) {
 			const el = box(`<p>Intro</p>${end}`);
 			expect(endsWithoutText(el)).not.toBeNull();
-			expect(mark(el, edgeCaret(el, false))).toBe(`<p>Intro</p>${end}<p>|<br></p>`);
+			expect(mark(el, edgeCaret(el, false))).toBe(`<p>Intro</p>${end}${LINE}|<br></p>`);
 		}
 	});
-	it('starts in the first cell of a table that starts the column, and before a rule', () => {
+	it('starts in the first cell of a table that starts the column, and past a rule or embed, adding nothing', () => {
 		const el = box('<table><caption>Cap</caption><tbody><tr><td>a</td></tr></tbody></table><p>x</p>');
 		expect(mark(el, edgeCaret(el, true))).toContain('<caption>|Cap</caption>');
-		const hr = box('<hr><p>x</p>');
-		expect(mark(hr, edgeCaret(hr, true))).toBe('<p>|<br></p><hr><p>x</p>');
+		const hr = box('<hr><div data-bf-embed=""><iframe></iframe></div><h2>x</h2>');
+		expect(mark(hr, edgeCaret(hr, true))).toBe('<hr><div data-bf-embed=""><iframe></iframe></div><h2>|x</h2>');
+		// Nothing to type in at all: a typing line at the end
+		const only = box('<hr>');
+		expect(mark(only, edgeCaret(only, true))).toBe(`<hr>${LINE}|<br></p>`);
 	});
 	it('goes inside an empty last block, and after an image ending one', () => {
 		const el = box('<p>a</p><p></p>');
@@ -123,6 +129,33 @@ describe('tidySpans', () => {
 		tidySpans(el, snap);
 		expect(el.innerHTML).toBe('<p><span style="font-size: 12px;">small</span> <span style="color: blue;">blue</span></p>');
 	});
+	it('keeps a style the author set even where it matches what the text inherits (a split span)', () => {
+		const el = box('<p>abc <span style="font-size: 16px;">sz text</span></p>');
+		getSelection()!.removeAllRanges();
+		const snap = snapshotSpans(el);
+		// Enter in the span: the browser splits it in two
+		el.innerHTML = '<p>abc <span style="font-size: 16px;">sz </span></p><p><span style="font-size: 16px; color: rgb(33, 37, 41);">text</span></p>';
+		tidySpans(el, snap);
+		expect(el.innerHTML).toBe('<p>abc <span style="font-size: 16px;">sz </span></p><p><span style="font-size: 16px;">text</span></p>');
+	});
+	it('looks only at the blocks around the selection', () => {
+		const el = box(Array.from({ length: 300 }, (_, i) => `<p>p${i} <span style="color: rgb(${i}, 0, 0);">c</span></p>`).join(''));
+		const r = document.createRange();
+		r.setStart(text(el, 'p:nth-child(150)'), 1);
+		getSelection()!.removeAllRanges();
+		getSelection()!.addRange(r);
+		const snap = snapshotSpans(el);
+		expect(snap.had.size).toBe(3);
+		expect(snap.authored.has('color:rgb(149, 0, 0)')).toBe(true);
+		expect(snap.authored.has('color:rgb(10, 0, 0)')).toBe(false);
+		// A span far from the selection is not touched
+		el.querySelector<HTMLElement>('p:nth-child(10) span')!.style.fontFamily = 'serif';
+		el.querySelector<HTMLElement>('p:nth-child(150) span')!.style.fontFamily = 'serif';
+		tidySpans(el, snap);
+		expect(el.querySelector<HTMLElement>('p:nth-child(10) span')!.style.fontFamily).toBe('serif');
+		expect(el.querySelector<HTMLElement>('p:nth-child(150) span')!.style.fontFamily).toBe('');
+		getSelection()!.removeAllRanges();
+	});
 	it('keeps the caret in text that leaves an unwrapped span', () => {
 		const el = box('<p>x</p>');
 		const snap = snapshotSpans(el);
@@ -139,12 +172,27 @@ describe('tidySpans', () => {
 	});
 });
 
-describe('the typing line after a final table, divider or embed', () => {
-	it('is not saved while empty, and is saved once typed in', async () => {
+describe('typing lines', () => {
+	it('are dropped while empty, wherever they are, and kept once typed in', () => {
+		const el = box('<hr><table><tbody><tr><td>a</td></tr></tbody></table><hr>');
+		el.prepend(typingLine(document));
+		el.querySelector('table')!.after(typingLine(document));
+		el.append(typingLine(document));
+		expect(el.querySelectorAll('[data-bf-typing]').length).toBe(3);
+		const copy = el.cloneNode(true) as HTMLElement;
+		dropTypingLines(copy);
+		expect(copy.innerHTML).toBe('<hr><table><tbody><tr><td>a</td></tr></tbody></table><hr>');
+		el.lastElementChild!.textContent = 'After';
+		settleTypingLines(el);
+		expect(el.lastElementChild!.outerHTML).toBe('<p>After</p>');
+		expect(el.querySelectorAll('[data-bf-typing]').length).toBe(2);
+	});
+
+	it('are not saved by the editor until typed in, and an author\'s empty paragraph is', async () => {
 		const { create } = await import('../src/index');
 		document.body.replaceChildren();
 		const ta = document.createElement('textarea');
-		ta.value = '<div class="row"><div class="col-md-12"><p>Intro</p><table class="table"><tbody><tr><td>a</td></tr></tbody></table></div></div>';
+		ta.value = '<div class="row"><div class="col-md-12"><hr><p>Intro</p><table class="table"><tbody><tr><td>a</td></tr></tbody></table></div></div>';
 		document.body.append(ta);
 		const ed = create(ta, { converter: 'bootstrap5' });
 		const f = ed.canvas.iframe;
@@ -156,10 +204,33 @@ describe('the typing line after a final table, divider or embed', () => {
 		await ed.ready;
 		const colId = ed.doc.rows[0].cols[0].id;
 		const content = ed.canvas.content(colId)!;
-		content.insertAdjacentHTML('beforeend', '<p><br></p>');
-		expect(ed.readCol(colId)).not.toMatch(/<p>\s*(<br>)?\s*<\/p>\s*$/);
+		content.prepend(typingLine(d));
+		content.append(typingLine(d));
+		expect(ed.readCol(colId)).not.toMatch(/<p>\s*(<br>)?\s*<\/p>/);
+		expect(ed.readCol(colId)).not.toContain('data-bf');
 		content.lastElementChild!.textContent = 'After';
 		expect(ed.readCol(colId)).toMatch(/<p>After<\/p>$/);
+		expect(ed.readCol(colId)).not.toContain('data-bf');
+		content.insertAdjacentHTML('beforeend', '<p><br></p>');
+		expect(ed.readCol(colId)).toMatch(/<p>After<\/p>\s*<p>(<br>)?<\/p>$/);
 		ed.destroy();
+	});
+});
+
+describe('bareDivsToParagraphs', () => {
+	it('makes bare text divs paragraphs and leaves the author\'s divs alone', () => {
+		const el = box('<ul><li>a</li></ul><div>para</div><div class="lead">kept</div><div><p>box</p></div><blockquote><div>q</div></blockquote><div data-x="1">attr</div>');
+		bareDivsToParagraphs(el);
+		expect(el.innerHTML).toBe('<ul><li>a</li></ul><p>para</p><div class="lead">kept</div><div><p>box</p></div><blockquote><p>q</p></blockquote><div data-x="1">attr</div>');
+	});
+	it('keeps a caret that was in the div', () => {
+		const el = box('<div><br></div>');
+		const r = document.createRange();
+		r.setStart(el.firstChild!, 0);
+		getSelection()!.removeAllRanges();
+		getSelection()!.addRange(r);
+		bareDivsToParagraphs(el);
+		expect(getSelection()!.anchorNode).toBe(el.querySelector('p'));
+		getSelection()!.removeAllRanges();
 	});
 });
