@@ -103,7 +103,6 @@ test('R2-6 typing in two paragraphs is two undo steps, and undo/redo are exact',
 });
 
 test('R2-6 type, Enter, type: undo takes off the last line only', async ({ page }) => {
-	test.fail(true, 'R2-6 (Enter): Enter does not end the typing run, so A, Enter, B is one undo step (plan 2.10: insertParagraph seals)');
 	await load(page, '<p>one|</p>');
 	await page.keyboard.type('A');
 	await page.keyboard.press('Enter');

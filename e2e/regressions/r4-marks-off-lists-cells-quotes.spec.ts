@@ -71,9 +71,8 @@ test('R4-4 cutting a row of table cells leaves no line break in the column', asy
 	expect(await colHtml(page)).toBe('<p>before</p><table class="table"><tbody><tr><td></td><td></td></tr><tr><td>three</td><td>four</td></tr></tbody></table><p>after</p>');
 });
 
-test('NEW-3 cutting every cell of a table clears the cells and keeps the table', async ({ page, browserName }) => {
-	// Chrome and Edge delete the whole table; Firefox and Safari clear the cells (plan 2.9 deleteRange: clear, remove nothing structural)
-	test.fail(browserName === 'chromium', 'NEW-3 (Chrome, Edge): the table is removed');
+test('NEW-3 cutting every cell of a table clears the cells and keeps the table', async ({ page }) => {
+	// The editor's deleteRange clears the cells and removes nothing structural (plan 2.9); Chrome and Edge used to delete the table
 	await load(page, '<p>before</p><table class="table"><tbody><tr><td>[one</td><td>two]</td></tr></tbody></table><p>after</p>');
 	await page.keyboard.press('ControlOrMeta+x');
 	await settle(page, 150);

@@ -40,8 +40,10 @@ import { authorSpaces, blocksAroundSelection, looseBreaks, normaliseContent, tid
 import { Canvas, PENDING_COL, dropTypingLines, endsWithoutText, isEmptyContent, stripUiAttrs, textOffsetOf } from './ui/canvas';
 import { ensureCaretBlock } from './edit/nav';
 import { InputRouter } from './edit/input';
+import { flags } from './edit/flags';
+import { cutSelection, dropFromCanvas, installStructuralInput, pasteTransfer } from './edit/structural';
 import type { StoredMarks } from './edit/marks';
-import { isCollapsed, resolveSel, writeSel, type Sel } from './edit/position';
+import { elementAt, isCollapsed, resolveSel, writeSel, type Sel } from './edit/position';
 import { validate } from './edit/schema';
 import { normalise, type NormaliseCtx } from './edit/normalise';
 import { normaliseSel } from './edit/sel-points';
@@ -264,6 +266,8 @@ export class Editor {
 			else this.redo();
 			return true;
 		});
+		// Enter, line breaks, deletes over blocks and ranges, cut, paste and drop: the editor's own (flag `input`)
+		installStructuralInput(this);
 
 		let initial = opts.value;
 		if (target instanceof HTMLTextAreaElement) {
@@ -957,16 +961,23 @@ export class Editor {
 			if (doc.activeElement !== root || !doc.hasFocus()) root.focus({ preventScroll: true });
 			if (legacy) writeSel(doc, sel);
 			const tr = new Transaction(doc, root, col, sel, this.storedMarks);
+			// The block the caret was in, for a legacy command that leaves it empty beside what it made
+			const caretBlock = legacy && !sel.focus.gap ? elementAt(root, sel.focus.block) : null;
 			observer.observe(root, { childList: true, subtree: true, characterData: true, attributes: true });
 			if (fn(tr) === false) return false;
 			// 5. Normalise what fn changed. A legacy command's own clean-up (the whole
 			// column, as before) first; it placed the selection in the DOM itself
+			let records = observer.takeRecords();
 			if (legacy) {
-				normaliseContent(root);
+				// The old whole-column clean-up (it removes the author's <p></p> too); with structural
+				// input on, only the empty paragraphs the command itself left (execCommand's lists and blocks)
+				if (!flags.input) normaliseContent(root);
+				else dropEmptyParagraphs(root, [...touchedByMutations(root, records), ...(caretBlock && !caretBlock.contains(doc.getSelection()?.focusNode ?? null) ? [caretBlock] : [])]);
 				tidyEdgeSpaces(blocksAroundSelection(root));
 				tr.setSel(this.canvas.selIn(col) ?? tr.sel);
+				records = [...records, ...observer.takeRecords()];
 			}
-			const touched = [...new Set([...tr.touched, ...touchedByMutations(root, observer.takeRecords())])].filter((n) => n.isConnected && root.contains(n));
+			const touched = [...new Set([...tr.touched, ...touchedByMutations(root, records)])].filter((n) => n.isConnected && root.contains(n));
 			if (touched.length) {
 				const ctx = { root, created: tr.made, separate: authorSpaces };
 				const n = normaliseSel(touched, ctx, tr.sel);
@@ -1258,7 +1269,8 @@ export class Editor {
 		// Edits that can join or split blocks: the browser may wrap the moved text in styled spans
 		const sel = this.canvas.doc.getSelection();
 		const joins = /^(delete|insertParagraph|insertLineBreak|insertFromDrop)/.test(e.inputType) || (/^insert(Text|ReplacementText)$/.test(e.inputType) && !!sel && !sel.isCollapsed);
-		this.spanSnap = joins ? { col: colId, snap: snapshotSpans(this.canvas.content(colId)!) } : null;
+		// (With structural input on, the editor makes every edit that can join or split blocks)
+		this.spanSnap = joins && !flags.input ? { col: colId, snap: snapshotSpans(this.canvas.content(colId)!) } : null;
 	}
 
 	/** The legacy input handling: the browser made the change; tidy it and commit the column. */
@@ -1274,7 +1286,7 @@ export class Editor {
 		if (snap && content) tidySpans(content, snap);
 		if (content && colId !== PENDING_COL) {
 			tidyEdgeSpaces(blocksAroundSelection(content));
-			if (e.inputType?.startsWith('delete')) looseBreaks(content);
+			if (e.inputType?.startsWith('delete') && !flags.input) looseBreaks(content);
 			// Not during a composition: the input method owns the text until it ends
 			if (!e.isComposing) {
 				this.locked++;
@@ -1301,10 +1313,12 @@ export class Editor {
 		}
 		if (this.handleShortcut(e)) return;
 		if (dividerKey(this, e)) return;
-		if (quoteEnter(this, e)) return;
+		// With structural input on, Enter and typing between blocks or over a divider are
+		// transactions (src/edit/structural.ts): nothing changes the DOM on keydown
+		if (!flags.input && quoteEnter(this, e)) return;
 		// Typing with the caret between blocks (selectionchange not yet in), or over a
 		// selected divider: into a block first, a new line when there's none
-		if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing && (e.key.length === 1 || e.key === 'Enter')) {
+		if (!flags.input && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing && (e.key.length === 1 || e.key === 'Enter')) {
 			// The selection before the line is made, for undo of the typing that follows (a selected divider comes back selected)
 			// (Read only where typingSpot may act: not for a caret in text, the usual keystroke)
 			const ds = this.canvas.doc.getSelection();
@@ -1537,6 +1551,7 @@ export class Editor {
 	 * copy of the canvas. Otherwise the browser copies as usual.
 	 */
 	onCanvasCopy(e: ClipboardEvent): void {
+		if (flags.input && e.type === 'cut') return cutSelection(this, e);
 		if (e.defaultPrevented || !e.clipboardData) return;
 		const sel = this.canvas.doc.getSelection();
 		if (!sel?.rangeCount || sel.isCollapsed) return;
@@ -1576,6 +1591,7 @@ export class Editor {
 	 * and take the picture only when there's nothing else.
 	 */
 	insertTransfer(data: DataTransfer, label: string): void {
+		if (flags.input) return pasteTransfer(this, data, label);
 		const files = Array.from(data.files ?? []).filter((f) => f.type.startsWith('image/'));
 		const html = data.getData('text/html');
 		const text = data.getData('text/plain');
@@ -1663,6 +1679,8 @@ export class Editor {
 		const data = e.dataTransfer;
 		const fromCanvas = this.dragFromCanvas;
 		this.dragFromCanvas = false;
+		// Text moved within the page: one transaction (src/edit/structural.ts), or the browser's
+		if (content && fromCanvas && dropFromCanvas(this, e)) return;
 		if (!content || !data || fromCanvas) return;
 		const types = Array.from(data.types ?? []);
 		if (!types.includes('Files') && !types.includes('text/html') && !types.includes('text/plain')) return;
@@ -1834,4 +1852,22 @@ function matchKey(shortcut: string, e: KeyboardEvent): boolean {
 	const mod = isMac ? e.metaKey : e.ctrlKey;
 	const same = key.length === 1 ? e.key.toLowerCase() === key.toLowerCase() : e.key === key;
 	return same && e.shiftKey === want.shift && e.altKey === want.alt && mod === want.mod;
+}
+
+/**
+ * Paragraphs with nothing in them (not even a <br>), and line breaks loose in
+ * the column beside blocks, among the nodes a legacy command changed:
+ * execCommand leaves them around the blocks it makes. Untouched ones (the
+ * author's) stay.
+ */
+function dropEmptyParagraphs(root: Element, nodes: Node[]): void {
+	for (const n of nodes) {
+		if (n.nodeType !== 1 || !n.isConnected) continue;
+		const el = n as Element;
+		if (el.localName === 'br' && el.parentElement === root && root.children.length > 1) {
+			el.remove();
+			continue;
+		}
+		for (const p of [el, ...Array.from(el.querySelectorAll('p'))]) if (p.localName === 'p' && !p.firstChild && p.isConnected) p.remove();
+	}
 }

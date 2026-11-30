@@ -167,6 +167,46 @@ export class CaretNav {
 		this.pendingDown?.();
 		this.navKey = isNavKey(e.key);
 		if (e.key === 'ArrowDown' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) this.downPastBlocks();
+		if (e.key === 'ArrowUp' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) this.upPastTable();
+	}
+
+	/**
+	 * ArrowUp from the first line of a table that starts the column: Chrome
+	 * puts the caret before the table, Firefox can't leave the cell. When the
+	 * caret hasn't left that line, it goes before the table (a point between
+	 * blocks: typing or pasting there makes a line, ensureCaretBlock).
+	 */
+	private upPastTable(): void {
+		const host = this.host;
+		const sel = host.doc.getSelection();
+		if (!sel?.rangeCount || !sel.isCollapsed) return;
+		const r = sel.getRangeAt(0);
+		const colId = host.colOf(r.startContainer);
+		const content = colId ? host.content(colId) : null;
+		if (!content || colId === PENDING_COL) return;
+		let block: Node | null = r.startContainer;
+		while (block && block.parentNode !== content) block = block.parentNode;
+		if (!block || block.nodeType !== 1 || !(block as Element).matches('table')) return;
+		for (let n = block.previousSibling; n; n = n.previousSibling) if (significant(n)) return;
+		const node = r.startContainer;
+		const offset = r.startOffset;
+		const top = r.getBoundingClientRect().top;
+		const table = block as Element;
+		host.win.setTimeout(() => {
+			const now = host.doc.getSelection();
+			if (!now?.rangeCount || !now.isCollapsed) return;
+			const nr = now.getRangeAt(0);
+			if (!table.contains(nr.startContainer)) return;
+			const same = nr.startContainer === node && nr.startOffset === offset;
+			const rect = nr.getBoundingClientRect();
+			// Still on the line it was on (or a line below: nowhere above to go in the table)
+			if (!same && !(rect.top >= top - 2 && (rect.top || rect.bottom))) return;
+			const before = host.doc.createRange();
+			before.setStart(content, Array.prototype.indexOf.call(content.childNodes, table));
+			now.removeAllRanges();
+			now.addRange(before);
+			host.saveSelection();
+		}, 0);
 	}
 
 	/** Keyup on the canvas document: a navigation key's caret goes into a block. */

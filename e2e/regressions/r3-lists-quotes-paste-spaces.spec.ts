@@ -30,10 +30,8 @@ test('R3-2 the author\'s divs survive typing elsewhere in the column', async ({ 
 	expect(await colHtml(page)).toBe('<div>Plain div line</div><div class="box">Boxed</div><p>paraX</p>');
 });
 
-test('R3-3 paste above a leading table goes before it', async ({ page, isMobile, browserName }) => {
+test('R3-3 paste above a leading table goes before it', async ({ page, isMobile }) => {
 	test.skip(isMobile, 'Arrow keys');
-	// Firefox: ArrowUp from the second table's cell twice stays in the first cell, so the paste goes there
-	test.fail(browserName === 'firefox', 'R3-3 (Firefox): the caret never reaches the place above a leading table');
 	await load(page, `${T('a')}${T('b|')}<p>end</p>`);
 	await page.keyboard.press('ArrowUp');
 	await page.keyboard.press('ArrowUp');
@@ -45,7 +43,6 @@ test('R3-3 paste above a leading table goes before it', async ({ page, isMobile,
 });
 
 test('NEW-2 a paste changes nothing outside the place it goes in (no re-formatting of other blocks)', async ({ page }) => {
-	test.fail(true, 'NEW-2: blockLineBreaks after a paste re-formats the white space of the whole column, also in the saved HTML');
 	await load(page, `<p>x|</p>${T('a')}<ul><li>i</li></ul><p>end</p>`);
 	await paste(page, { 'text/plain': 'plain' });
 	expect(await colHtml(page)).toBe(`<p>xplain</p>${T('a')}<ul><li>i</li></ul><p>end</p>`);
@@ -91,9 +88,7 @@ test('R3-6 ArrowDown past a trailing embed, then type: a new paragraph after it'
 	expect(await colHtml(page)).toBe(`<p>x</p>${YT_SAVED}<p>new</p>`);
 });
 
-test('R3-7 pasted HTML gets no copied computed styles (WebKit spans)', async ({ page, browserName }) => {
-	// Firefox puts the first pasted paragraph after the one the caret is in instead of joining it (plan 2.9 insertFragment)
-	test.fail(browserName === 'firefox', 'R3-7 (Firefox): the first pasted block is not merged into the paragraph at the caret');
+test('R3-7 pasted HTML gets no copied computed styles (WebKit spans)', async ({ page }) => {
 	await load(page, null, { cols: ['<p>fox</p>', '<p>r|</p>'] });
 	await paste(page, { 'text/html': '<p>one</p><p>two <b>bold</b></p>', 'text/plain': 'one\n\ntwo bold' });
 	expect(await colHtml(page, 0)).toBe('<p>fox</p>');

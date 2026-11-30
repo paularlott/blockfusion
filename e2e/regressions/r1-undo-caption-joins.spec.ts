@@ -40,9 +40,7 @@ for (const [name, fixture, want] of [
 	['paragraph into heading', '<p>a[b</p><h2>He]ad</h2>', '<p>aad</p>'],
 	['coloured paragraph into heading', '<h2>He[ad</h2><p><span style="color: rgb(200, 0, 0);">r]ed</span> tail</p>', '<h2>He<span style="color: rgb(200, 0, 0);">ed</span> tail</h2>'],
 ] as const) {
-	test(`R1-3 delete across blocks (${name}) leaves no computed-style span`, async ({ page, browserName }) => {
-		// Firefox's join moves the rest of the line into the author's span (" tail" turns red)
-		test.fail(name.startsWith('coloured') && browserName === 'firefox', 'R1-3 (Firefox): joined text taken into a styled span');
+	test(`R1-3 delete across blocks (${name}) leaves no computed-style span`, async ({ page }) => {
 		await load(page, fixture);
 		await page.keyboard.press('Backspace');
 		await settle(page, 150);

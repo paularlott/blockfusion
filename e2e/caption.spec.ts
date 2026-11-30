@@ -67,8 +67,9 @@ test('pasting paragraphs into a caption keeps one caption, lines as line breaks'
 	await paste(page, { 'text/html': '<p>One</p><p>Two</p>', 'text/plain': 'One\nTwo' });
 	await expect.poll(() => savedTable(page)).toContain('<caption>CapOne<br>Two</caption>');
 	await expect(canvas.locator('caption')).toHaveCount(1);
+	// Every block a line of its own (a list item too: plan 2.9, insertFragment into a caption)
 	await paste(page, { 'text/html': '<h2>Big</h2><ul><li>item</li></ul>' });
-	await expect.poll(() => savedTable(page)).toContain('<caption>CapOne<br>TwoBig item</caption>');
+	await expect.poll(() => savedTable(page)).toContain('<caption>CapOne<br>TwoBig<br>item</caption>');
 	await expect(canvas.locator('caption')).toHaveCount(1);
 });
 

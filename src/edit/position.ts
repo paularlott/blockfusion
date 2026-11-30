@@ -438,10 +438,12 @@ function resolveOnce(root: Element, pos: Pos): Pos {
 		const i = Math.max(0, Math.min(pos.offset, el.children.length));
 		const before = el.children[i - 1];
 		const after = el.children[i];
-		// A table that ends its container is passed like an atom-block: the caret after
-		// it stays a gap (a typing line goes there: ensureCaretBlock), not its last cell
-		const pass = before && !(before.tagName === 'TABLE' && !after);
-		const p = (pass && lastCaretIn(root, before)) || (after && firstCaretIn(root, after));
+		// A table is passed like an atom-block: a caret beside it goes to the text on its
+		// other side, or stays a gap (a typing line goes there: ensureCaretBlock) when there
+		// is none (after a table that ends its container, before one that starts it,
+		// between two tables), never into its cells
+		const isTable = (el: Element | undefined) => !!el && el.tagName === 'TABLE';
+		const p = (before && !isTable(before) && lastCaretIn(root, before)) || (after && !isTable(after) && firstCaretIn(root, after));
 		return p || { block: pos.block.slice(), offset: i, gap: true };
 	}
 	const s = holderScan(root, el);

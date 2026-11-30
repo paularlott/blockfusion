@@ -18,6 +18,6 @@ export interface EditFlags {
 export const flags: EditFlags = {
 	marks: false,
 	blocks: true,
-	input: false,
+	input: true,
 	typing: false,
 };
