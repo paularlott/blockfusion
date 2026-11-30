@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { normalizeBlock, normalizeSpan } from '../src/blocks/normalize';
 import { DEFAULT_BLOCKS } from '../src/blocks/defaults';
@@ -54,5 +56,22 @@ describe('block JSON format', () => {
 		expect(out('fusioncss')).toMatch(/span-/);
 		expect(out('tailwind')).toContain('md:col-span-6');
 		expect(out('foundation6')).toContain('large-6'); // Foundation's large is the neutral md
+	});
+	it('writes the demo and built-in blocks in the neutral classes, so every framework maps them', () => {
+		const demo = JSON.parse(readFileSync(resolve(__dirname, '../demo/blocks.json'), 'utf8')).map(normalizeBlock);
+		// Foundation's own button classes are also neutral ones, so it can't tell them apart here
+		const ids = ['fusioncss', 'bootstrap3', 'bootstrap5', 'bootstrap6', 'tailwind', 'cssgrid'];
+		for (const b of [...DEFAULT_BLOCKS, ...demo] as typeof DEFAULT_BLOCKS) {
+			if (typeof b.rows === 'string') continue;
+			for (const col of b.rows.flatMap((r) => r.cols)) {
+				if (col.kind !== 'rich') continue;
+				for (const id of ids) expect(getConverter(id)!.mapHtml(col.html, 'in'), `${b.id} in ${id}`).toBe(col.html);
+			}
+		}
+		// The demo card hidden on phones: hidden in Bootstrap too, and unchanged in fusionCSS
+		const cards = demo.find((b: { id: string }) => b.id === 'demo-cards')!;
+		const out = (id: string) => getConverter(id)!.render({ rows: cards.rows as Row[] });
+		expect(out('fusioncss')).toContain('<p class="hidden-t">Hidden on small screens.</p>');
+		expect(out('bootstrap5')).toContain('<p class="d-none d-sm-block">Hidden on small screens.</p>');
 	});
 });
