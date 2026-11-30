@@ -9,6 +9,7 @@ import { create } from '../../src/index';
 import type { Editor } from '../../src/editor';
 import { domFromPos, readSel, type Pos } from '../../src/edit/position';
 import { deleteRange, insertText, splitBlock } from '../../src/edit/dom';
+import { cachedBlock } from '../../src/edit/serialise';
 
 let ed: Editor | null = null;
 
@@ -128,7 +129,31 @@ describe('undo in a long column', () => {
 		e.redo();
 		e.redo();
 		expect(Array.from(root.children)[0]).toBe(kids[0]);
-		expect(Array.from(root.children).at(-1)).toBe(kids[4]);
+		expect(root.lastElementChild).toBe(kids[4]);
+	});
+});
+
+describe('the block cache and provisional spaces (P6 with P7)', () => {
+	it('a provisional space ending its block is saved as a space, read after read, and never cached as the live form', async () => {
+		const e = await editor(['<p>abc</p><p>next</p>']);
+		const col = colId(e);
+		const root = e.canvas.content(col)!;
+		caret(e, col, P([0], 3));
+		type(e, ' ');
+		// Live: a no-break space so the caret shows after it; saved: an ordinary space
+		expect(root.firstElementChild!.textContent).toBe('abc\u00a0');
+		expect(html(e)).toBe('<p>abc </p><p>next</p>');
+		expect(e.readCol(col)).toBe('<p>abc </p><p>next</p>');
+		expect(e.readCol(col)).toBe('<p>abc </p><p>next</p>');
+		// The swap back to U+00A0 invalidated the block: what is cached is never stale
+		const hit = cachedBlock(root.firstElementChild!);
+		expect(hit === undefined || hit === '<p>abc </p>').toBe(true);
+		expect(cachedBlock(root.lastElementChild!)).toBe('<p>next</p>');
+		type(e, 'd');
+		expect(html(e)).toBe('<p>abc d</p><p>next</p>');
+		expect(root.firstElementChild!.textContent).toBe('abc d');
+		e.undo();
+		expect(html(e)).toBe('<p>abc</p><p>next</p>');
 	});
 });
 

@@ -16,12 +16,13 @@ import { deleteRange, insertFragment, insertLineBreak, insertText, joinBackward,
 import { flags } from './flags';
 import { isCollapsed, isNodeSel, posFromDom, resolveSel, readSel, type Pos, type Sel } from './position';
 import type { EditOptions, Tr } from './transaction';
+import { isComposing, keepSpaceVisible, nativeDeleteOk } from './typing';
 
 const isText = (n: Node | null | undefined): n is Text => !!n && n.nodeType === 3;
 
 /** The column and selection a structural input event applies to, or null to leave it alone. */
 function target(editor: Editor, e: Event): { col: string; root: HTMLElement; sel: Sel } | null {
-	if (editor.locked || e.defaultPrevented || (e as InputEvent).isComposing || !(e as InputEvent).cancelable) return null;
+	if (editor.locked || e.defaultPrevented || (e as InputEvent).isComposing || isComposing(editor) || !(e as InputEvent).cancelable) return null;
 	const col = editor.canvas.colOf(e.target as Node);
 	if (!col || col === PENDING_COL) return null;
 	const root = editor.canvas.content(col);
@@ -142,9 +143,12 @@ function onDelete(editor: Editor, e: InputEvent): boolean {
 	const type = e.inputType;
 	const back = /Backward$/.test(type);
 	if (type === 'deleteContent' || isNodeSel(root, sel) || !isCollapsed(sel)) {
-		// A range inside one text node: the browser's
-		if (!isNodeSel(root, sel) && !isCollapsed(sel) && inOneText(editor.canvas.doc) && type !== 'deleteContent') return false;
-		return run(editor, e, 'Delete text', (tr) => void deleteRange(tr));
+		// A range inside one text node: the browser's (away from white space it would rebalance)
+		if (!isNodeSel(root, sel) && !isCollapsed(sel) && inOneText(editor.canvas.doc) && type !== 'deleteContent') {
+			const s = editor.canvas.doc.getSelection()!;
+			if (nativeDeleteOk(root, s.anchorNode as Text, Math.min(s.anchorOffset, s.focusOffset), Math.max(s.anchorOffset, s.focusOffset))) return false;
+		}
+		return run(editor, e, 'Delete text', (tr) => void (deleteRange(tr), keepSpaceVisible(tr)));
 	}
 	const p = sel.focus;
 	if (p.gap) return run(editor, e, 'Delete text', () => false);
@@ -154,7 +158,7 @@ function onDelete(editor: Editor, e: InputEvent): boolean {
 	// Inside a block: native when what goes is in one text node
 	const tr0 = e.getTargetRanges?.()[0];
 	if (tr0) {
-		if (tr0.startContainer === tr0.endContainer && isText(tr0.startContainer)) return false;
+		if (tr0.startContainer === tr0.endContainer && isText(tr0.startContainer) && nativeDeleteOk(root, tr0.startContainer, tr0.startOffset, tr0.endOffset)) return false;
 		let from = posFromDom(root, tr0.startContainer, tr0.startOffset);
 		let to = posFromDom(root, tr0.endContainer, tr0.endOffset);
 		if (!from || !to) return false;
@@ -163,16 +167,16 @@ function onDelete(editor: Editor, e: InputEvent): boolean {
 		if (!sameHolder(to, p)) to = { block: p.block, offset: Number.MAX_SAFE_INTEGER };
 		const f = from;
 		const g = to;
-		return run(editor, e, 'Delete text', (tr) => void deleteRange(tr, f, g));
+		return run(editor, e, 'Delete text', (tr) => void (deleteRange(tr, f, g), keepSpaceVisible(tr)));
 	}
 	// No target range (some browsers): a character next to the caret in its own text node is the browser's
 	if (/^deleteContent/.test(type)) {
 		const s = editor.canvas.doc.getSelection()!;
 		const n = s.focusNode;
-		if (isText(n) && (back ? s.focusOffset > 0 : s.focusOffset < n.length)) return false;
+		if (isText(n) && (back ? s.focusOffset > 0 : s.focusOffset < n.length) && nativeDeleteOk(root, n, back ? s.focusOffset - 1 : s.focusOffset, back ? s.focusOffset : s.focusOffset + 1)) return false;
 		const from: Pos = back ? { block: p.block, offset: p.offset - 1 } : p;
 		const to: Pos = back ? p : { block: p.block, offset: p.offset + 1 };
-		return run(editor, e, 'Delete text', (tr) => void deleteRange(tr, from, to));
+		return run(editor, e, 'Delete text', (tr) => void (deleteRange(tr, from, to), keepSpaceVisible(tr)));
 	}
 	return false;
 }

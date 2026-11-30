@@ -85,6 +85,20 @@ All notable changes to BlockFusion are recorded here. The format follows
   Firefox. Adjacent identical marks in an edited block merge (`<strong>a</strong><strong>b</strong>`
   becomes `<strong>ab</strong>`); untouched blocks, including an author's `<b>`, are saved as they were.
   New `debugEditing` option.
+- Spaces are the editor's: a space typed where it would not show (at the end or start of a line,
+  next to another space) is written as a no-break space while you type and becomes an ordinary
+  space once a word follows it, or when it ends its paragraph; no other no-break space is ever
+  changed, so one inserted as a special character, or already in the content, stays one (after
+  undo too). Letters typed inside words are still the browser's own; next to white space, the
+  editor types and deletes them so every browser gives the same result.
+- Input methods (Japanese, Chinese, Korean, dead keys, accents): nothing is tidied while you
+  compose, and each composition is one undo step, joined with the typing just before it when the
+  caret didn't move. Formatting turned on
+  at the caret applies to the composed text when the composition ends. On keyboards whose edits
+  can't be cancelled (Android), Enter and deletes are put back and made by the editor.
+- Dictation, special characters, the slash menu, the assistant's text inserts and the table and
+  embed inserts go through the editor's own text operations (no browser editing commands). New
+  `editor.insertText(text, label?)` and `editor.insertContent(html, label?)`.
 - The image bar is Edit…, Align and Size, then Remove as a bin icon (as on the table bar); Replace… is gone, since Edit… (with Browse images… when there is a file manager) does the same. The video bar's Remove is the bin icon too.
 - Glass: the Add a block cards are light outlined cards, like the Add row layouts, instead of solid chips.
 - The Insert menu lists Row… before Block…, as the "+" menus on rows do.

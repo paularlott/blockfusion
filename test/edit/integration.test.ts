@@ -228,6 +228,7 @@ describe('random edits over the corpus', () => {
 
 	const fixtures = [...Object.values(CONTEXTS), ...ALL].filter((h) => h.trim());
 
+	// (About a second alone; a full suite on a busy machine can take it past the 5 s default, on core before P6 and P7 too)
 	it('validate is empty, positions round-trip, the selection resolves, untouched blocks are identical', () => {
 		let steps = 0;
 		for (let k = 0; k < 600; k++) {
@@ -288,5 +289,5 @@ describe('random edits over the corpus', () => {
 			steps++;
 		}
 		expect(steps).toBeGreaterThan(450);
-	});
+	}, 30_000);
 });

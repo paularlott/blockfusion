@@ -147,10 +147,11 @@ export class Canvas {
 		d.addEventListener('pointerdown', (e) => ed.onCanvasPointerDown(e));
 		// A caret an arrow key or the pointer leaves between blocks goes into one when the
 		// key is released or the press ends (src/edit/nav.ts), never on selectionchange
-		d.addEventListener('keydown', (e) => this.nav.keyDown(e), true);
-		d.addEventListener('keyup', (e) => this.nav.keyUp(e));
-		d.addEventListener('pointerup', () => this.nav.pointerUp());
-		d.addEventListener('compositionstart', () => ed.onCanvasCompositionStart());
+		// (never while an input method composes: it owns the text and the caret until it ends)
+		d.addEventListener('keydown', (e) => !ed.composing && this.nav.keyDown(e), true);
+		d.addEventListener('keyup', (e) => !ed.composing && this.nav.keyUp(e));
+		d.addEventListener('pointerup', () => !ed.composing && this.nav.pointerUp());
+		d.addEventListener('compositionstart', (e) => ed.onCanvasCompositionStart(e));
 		d.addEventListener('compositionend', (e) => ed.onCanvasCompositionEnd(e));
 		ed.drag.attach(d);
 		this.applyTheme();

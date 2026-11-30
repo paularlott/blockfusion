@@ -8,7 +8,6 @@
  * closes and focus goes back to the text.
  */
 import { addRecent, charGroups, recentChars, searchGroups, type CharGroup } from '../../commands/specialchars';
-import { authorSpaces } from '../../commands/normalise-legacy';
 import type { Editor } from '../../editor';
 import type { NamedValue } from '../../types';
 import { field, input, openDialog } from '../dialog';
@@ -36,25 +35,13 @@ function remember(value: string): void {
 	}
 }
 
-/** Put a character at the caret (one undo step). */
+/**
+ * Put a character at the caret (one undo step). It goes in as it is: a
+ * non-breaking space stays one (only the spaces the editor writes for
+ * typing are ever made ordinary spaces again, src/edit/typing.ts).
+ */
 export function insertChar(editor: Editor, ch: NamedValue): boolean {
-	const done = editor.runText('Insert character', (d) => {
-		if (ch.value.trim()) return void d.execCommand('insertText', false, ch.value);
-		// A space (the non-breaking one): the browser's own insertText turns it back
-		// into an ordinary space where it thinks that reads the same, so put it in directly
-		const sel = d.getSelection()!;
-		const r = sel.getRangeAt(0);
-		r.deleteContents();
-		const text = d.createTextNode(ch.value);
-		// The author's own: never made an ordinary space (see tidyEdgeSpaces)
-		authorSpaces.add(text);
-		r.insertNode(text);
-		const caret = d.createRange();
-		caret.setStartAfter(text);
-		caret.collapse(true);
-		sel.removeAllRanges();
-		sel.addRange(caret);
-	});
+	const done = editor.insertText(ch.value, 'Insert character');
 	if (done) {
 		remember(ch.value);
 		editor.announce(`Inserted ${ch.name.toLowerCase()}`);

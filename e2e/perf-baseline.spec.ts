@@ -8,7 +8,7 @@
  * Off unless BF_PERF is set: timings need a quiet machine and one worker,
  * not a busy parallel run. `record` replaces this browser's numbers in the
  * baseline file; `compare` fails a scenario that got slower than the
- * baseline by more than BF_PERF_TOLERANCE (default 1.25, plus 2 ms for
+ * baseline by more than BF_PERF_TOLERANCE (default 1.25, plus BF_PERF_NOISE ms, default 5, for
  * noise). P7's target: per-key time at 1000 rows within 20% of 10 rows, and
  * no worse than this baseline at 200.
  *
@@ -24,6 +24,8 @@ import { TWO_COLS } from './helpers';
 
 const MODE = process.env.BF_PERF;
 const TOLERANCE = Number(process.env.BF_PERF_TOLERANCE ?? 1.25);
+// Timings come in steps of about 1.7 ms (the display's frames): a 5 ms key can measure 10 from one run to the next
+const NOISE = Number(process.env.BF_PERF_NOISE ?? 5);
 const FILE = resolve('e2e/perf-baseline.json');
 
 interface Numbers {
@@ -104,7 +106,7 @@ test.describe('per-key cost against the baseline', () => {
 			const was = read().results[info.project.name]?.[s.id];
 			test.skip(!was, `No baseline for ${info.project.name} ${s.id}`);
 			for (const k of Object.keys(got) as Array<keyof Numbers>) {
-				expect.soft(got[k], `${k}: ${got[k]} ms a key, baseline ${was![k]} ms`).toBeLessThanOrEqual(was![k] * TOLERANCE + 2);
+				expect.soft(got[k], `${k}: ${got[k]} ms a key, baseline ${was![k]} ms`).toBeLessThanOrEqual(was![k] * TOLERANCE + NOISE);
 			}
 		});
 	}

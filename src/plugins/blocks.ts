@@ -77,7 +77,7 @@ class BlockPopover {
 				// line can still start with one
 				if (refocus && this.bySlash && !this.picked && !this.dragging) {
 					editor.canvas.restoreSelection();
-					editor.canvas.doc?.execCommand('insertText', false, '/');
+					editor.insertText('/', 'Typing');
 				}
 				this.bySlash = false;
 				editor.toolbar.update();

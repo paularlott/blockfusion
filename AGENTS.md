@@ -61,6 +61,12 @@ doesn't work from `file://`). After changing `extensions/ai`, build it too
   `insertText`, `insertFragment`, `insertBlockAtom`) inside `editor.edit`;
   `src/edit/structural.ts` routes the input, clipboard and drop events to them. Use them for
   new inserts and deletes rather than DOM ranges or `execCommand`.
+- **Typing is mostly the browser's, spaces are the editor's** (`src/edit/typing.ts`). Never
+  turn an existing U+00A0 into a space or back: only the provisional space the editor wrote is
+  ever changed. Insert text with `editor.insertText(text)` (or `insertText(tr, text)` in a
+  transaction), content with `editor.insertContent(html)`; no `execCommand`. Nothing may change
+  the canvas DOM or selection while `editor.composing` is true, and nothing invisible
+  (zero-width characters) may be written into content.
 - **Plugins** register commands, toolbar items and menu items through the editor API:
   `registerCommand`, `addToolbarItem`, and `addHandleAction` for the row and column menus.
   Built-in features are plugins too (`src/plugins`). Add a feature as a plugin, not by

@@ -4,14 +4,18 @@
  * as they are heard (in grey, still changing) and settle into the text.
  * Press Dictate again, or Escape, to stop.
  *
- * Settled text goes in with the browser's insertText, so it is ordinary
- * typing: one undo step per pause, merged like typing. The grey interim text
- * is an editor-only marker that never reaches the saved content.
+ * Settled text goes in through the editor's own text primitives
+ * (src/edit/dom.ts), so it is ordinary typing: one undo step per pause,
+ * merged like typing. The grey interim text is an editor-only marker that
+ * never reaches the saved content.
  *
  * Spoken commands: "new line", "new paragraph", and "delete last" (or
  * "scratch that") to remove the last phrase or break dictated.
  */
 import type { Editor } from '../editor';
+import { atHolderEdge, deleteRange, holderOf, insertLineBreak, insertText, joinBackward, splitBlock } from '../edit/dom';
+import { domFromPos } from '../edit/position';
+import type { Tr } from '../edit/transaction';
 import type { DictationProvider, DictationSession, Plugin } from '../types';
 
 type RecognitionLike = {
@@ -205,8 +209,10 @@ class Dictation {
 		}
 		const d = ed.canvas.doc;
 		// Selected text is replaced by what is said.
-		if (!range.collapsed) d.execCommand('delete');
-		const at = d.getSelection()!.getRangeAt(0);
+		if (!range.collapsed) ed.edit('Dictation', (tr) => void deleteRange(tr, undefined, undefined, { keepSpaces: true }));
+		const live = d.getSelection();
+		if (!live?.rangeCount) return;
+		const at = live.getRangeAt(0);
 		const marker = d.createElement('span');
 		marker.className = 'bf-dictation';
 		marker.setAttribute('contenteditable', 'false');
@@ -292,38 +298,45 @@ class Dictation {
 		sel.removeAllRanges();
 		sel.addRange(r);
 		// Spoken commands (and line breaks some services write for them), then the
-		// words between them. Services that punctuate ("New line.") leave a full
+		// words between them, as one transaction (typing: it merges with what
+		// came just before). Services that punctuate ("New line.") leave a full
 		// stop after a command; it's dropped.
-		let afterCommand = false;
-		for (const part of text.split(/(\bnew paragraph\b|\bnew line\b|\bdelete last\b|\bscratch that\b|\n+)/i)) {
-			let p = afterCommand ? part.replace(/^\s*[.,;:!?]+/, '') : part;
-			afterCommand = false;
-			const word = p.trim() || p;
-			if (/^(new paragraph|\n{2,})$/i.test(word)) {
-				d.execCommand('insertParagraph');
-				this.inserted.push({ kind: 'break' });
-				afterCommand = true;
-				continue;
-			}
-			if (/^(new line|\n)$/i.test(word)) {
-				d.execCommand('insertLineBreak');
-				this.inserted.push({ kind: 'break' });
-				afterCommand = true;
-				continue;
-			}
-			if (/^(delete last|scratch that)$/i.test(word)) {
-				this.deleteLast(d);
-				afterCommand = true;
-				continue;
-			}
-			p = p.trim();
-			if (!p) continue;
-			const t = this.spaced(p, this.textBeforeCaret(d));
-			d.execCommand('insertText', false, t);
-			// Services that punctuate send several sentences at once: "delete
-			// last" takes back one sentence at a time.
-			for (const piece of t.match(/\s*[^.!?]+(?:[.!?]+|$)|\s*[.!?]+/g) ?? [t]) this.inserted.push({ kind: 'text', text: piece });
-		}
+		ed.edit(
+			'Dictation',
+			(tr) => {
+				let afterCommand = false;
+				for (const part of text.split(/(\bnew paragraph\b|\bnew line\b|\bdelete last\b|\bscratch that\b|\n+)/i)) {
+					let p = afterCommand ? part.replace(/^\s*[.,;:!?]+/, '') : part;
+					afterCommand = false;
+					const word = p.trim() || p;
+					if (/^(new paragraph|\n{2,})$/i.test(word)) {
+						splitBlock(tr);
+						this.inserted.push({ kind: 'break' });
+						afterCommand = true;
+						continue;
+					}
+					if (/^(new line|\n)$/i.test(word)) {
+						insertLineBreak(tr);
+						this.inserted.push({ kind: 'break' });
+						afterCommand = true;
+						continue;
+					}
+					if (/^(delete last|scratch that)$/i.test(word)) {
+						this.deleteLast(tr);
+						afterCommand = true;
+						continue;
+					}
+					p = p.trim();
+					if (!p) continue;
+					const t = this.spaced(p, this.textBeforeCaret(tr));
+					insertText(tr, t);
+					// Services that punctuate send several sentences at once: "delete
+					// last" takes back one sentence at a time.
+					for (const piece of t.match(/\s*[^.!?]+(?:[.!?]+|$)|\s*[.!?]+/g) ?? [t]) this.inserted.push({ kind: 'text', text: piece });
+				}
+			},
+			{ merge: 'typing', inserting: true },
+		);
 		// The empty page's typing area becomes a real row on its first words
 		// (the canvas re-renders): carry on in the column that now has the caret
 		if (!content.isConnected) {
@@ -351,36 +364,32 @@ class Dictation {
 	 * Remove the last phrase or break this session dictated, if it's still
 	 * just before the caret (not changed by typing since).
 	 */
-	private deleteLast(d: Document): void {
+	private deleteLast(tr: Tr): void {
 		const last = this.inserted.pop();
 		if (!last) {
 			this.editor.announce('Nothing dictated to delete');
 			return;
 		}
+		const p = tr.sel.focus;
 		if (last.kind === 'break') {
-			d.execCommand('delete');
+			if (atHolderEdge(tr.root, p, false)) joinBackward(tr);
+			else if (!p.gap && p.offset > 0) deleteRange(tr, { block: p.block, offset: p.offset - 1 }, p);
 			this.editor.announce('Deleted the line break');
 			return;
 		}
-		const sel = d.getSelection()!;
-		const caret = sel.getRangeAt(0);
-		let node: Node = caret.startContainer;
-		let end = caret.startOffset;
-		if (node.nodeType !== 3) {
+		const pt = !p.gap && holderOf(tr.root, p) ? domFromPos(tr.root, p) : null;
+		let node: Node | null = pt?.node ?? null;
+		let end = pt?.offset ?? 0;
+		if (node && node.nodeType !== 3) {
 			// Caret between nodes: use the text node just before it
-			const prev = node.childNodes[end - 1];
-			if (!prev || prev.nodeType !== 3) return this.cannotDelete(last.text);
-			node = prev;
-			end = prev.textContent!.length;
+			const prev: Node | undefined = node.childNodes[end - 1];
+			node = prev && prev.nodeType === 3 ? prev : null;
+			end = node ? node.textContent!.length : 0;
 		}
-		const before = node.textContent!.slice(0, end);
-		if (!before.endsWith(last.text)) return this.cannotDelete(last.text);
-		const r = d.createRange();
-		r.setStart(node, end - last.text.length);
-		r.setEnd(node, end);
-		sel.removeAllRanges();
-		sel.addRange(r);
-		d.execCommand('delete');
+		// (spaces compared as spaces: the editor may have written one as a no-break space to show it)
+		const flat = (t: string) => t.replace(/\u00a0/g, ' ');
+		if (!node || !flat(node.textContent!.slice(0, end)).endsWith(flat(last.text))) return this.cannotDelete(last.text);
+		deleteRange(tr, { block: p.block, offset: p.offset - last.text.length }, p);
 		this.editor.announce(`Deleted: ${last.text.trim()}`);
 	}
 
@@ -395,17 +404,17 @@ class Dictation {
 		return ' ' + text;
 	}
 
-	/** The text just before the caret within its line. */
-	private textBeforeCaret(d: Document): string {
-		const sel = d.getSelection();
-		if (!sel?.rangeCount) return '';
-		const r = sel.getRangeAt(0);
-		const c = r.startContainer;
+	/** The text just before the transaction's caret within its line. */
+	private textBeforeCaret(tr: Tr): string {
+		const p = tr.sel.focus;
+		const pt = p.gap ? null : domFromPos(tr.root, p);
+		if (!pt) return '';
+		const c = pt.node;
 		if (c.nodeType === 3) {
-			const t = (c.textContent ?? '').slice(0, r.startOffset);
+			const t = (c.textContent ?? '').slice(0, pt.offset);
 			return t || this.textBefore(c);
 		}
-		const child = c.childNodes[r.startOffset];
+		const child = c.childNodes[pt.offset];
 		if (child) return this.textBefore(child);
 		const last = c.lastChild;
 		return last ? (last.nodeName === 'BR' ? '' : (last.textContent ?? '')) : '';

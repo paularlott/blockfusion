@@ -21,6 +21,7 @@ import { marksAt, toRuns } from './runs';
 import { effectiveMarks, storedAt } from './marks';
 import { outdentList } from './blocks';
 import { keepingSel } from './sel-points';
+import { flags } from './flags';
 import type { Tr } from './transaction';
 
 /* ------------------------------------------------------------------ */
@@ -39,10 +40,14 @@ export const markHooks: {
 } = {};
 
 /**
- * Text nodes holding an author's no-break space (legacy `authorSpaces`, until
- * P6's provisional-space rule): insertText never turns those into a space.
+ * Space hooks. `authored`: text nodes holding an author's no-break space
+ * (legacy `authorSpaces`, with the `typing` flag off): insertText never turns
+ * those into a space. `typed` (P6, src/edit/typing.ts): insertText wrote a
+ * space as a no-break one so it shows (at a line's start or end, beside
+ * another space): the provisional space of CORE-PLAN N7, which becomes an
+ * ordinary space again once it is between words.
  */
-export const spaceHooks: { authored?: { has(node: Node): boolean } } = {};
+export const spaceHooks: { authored?: { has(node: Node): boolean }; typed?: (tr: Tr, at: Pos) => void } = {};
 
 /**
  * A no-break space the browser typed just before `pt`, after a word, becomes
@@ -206,7 +211,7 @@ function removeEmpty(el: Element | null, root: Element, tr: Tr, stop?: Element |
 export function insertionPoint(tr: Tr): Pos {
 	const root = tr.root;
 	if (isNodeSel(root, tr.sel)) return replaceAtomWithText(tr);
-	let p = isCollapsed(tr.sel) ? tr.sel.focus : deleteRange(tr);
+	let p = isCollapsed(tr.sel) ? tr.sel.focus : deleteRange(tr, undefined, undefined, { keepSpaces: true });
 	p = resolveCaret(root, p);
 	if (p.gap) {
 		p = ensureCaretBlock(root, p);
@@ -239,7 +244,7 @@ export function replaceAtomWithText(tr: Tr): Pos {
 /* ------------------------------------------------------------------ */
 
 /** The character before a DOM point inside a holder ('' at its start, '\n' after a <br>). */
-function charBefore(holder: Element, pt: DomPoint): string {
+export function charBefore(holder: Element, pt: DomPoint): string {
 	const r = holder.ownerDocument.createRange();
 	r.setStart(holder, 0);
 	r.setEnd(pt.node, pt.offset);
@@ -251,7 +256,7 @@ function charBefore(holder: Element, pt: DomPoint): string {
 }
 
 /** The character after a DOM point inside a holder ('' at its end, '\n' before a <br>). */
-function charAfter(holder: Element, pt: DomPoint): string {
+export function charAfter(holder: Element, pt: DomPoint): string {
 	const r = holder.ownerDocument.createRange();
 	r.setStart(pt.node, pt.offset);
 	r.setEnd(holder, holder.childNodes.length);
@@ -312,14 +317,25 @@ export function insertText(tr: Tr, text: string): Pos {
 	realise(holder);
 	const pt = pastLinkEnd(holder, domFromPos(root, p)!);
 	const pre = keepsWhitespace(pt.node, root);
-	const s = visibleText(text.replace(/\r\n?/g, '\n').replace(/\n/g, pre ? '\n' : ' '), charBefore(holder, pt), charAfter(holder, pt), pre);
-	if (!pre && charBefore(holder, pt) === '\u00a0' && s[0] !== ' ' && s[0] !== '\u00a0') ordinarySpaceBefore(holder, pt);
+	const raw = text.replace(/\r\n?/g, '\n').replace(/\n/g, pre ? '\n' : ' ');
+	const s = visibleText(raw, charBefore(holder, pt), charAfter(holder, pt), pre);
+	// (With the typing flag on, N7's provisional-space rule does this, for the editor's own spaces only)
+	if (!flags.typing && !pre && charBefore(holder, pt) === '\u00a0' && s[0] !== ' ' && s[0] !== '\u00a0') ordinarySpaceBefore(holder, pt);
 	if (isText(pt.node)) pt.node.insertData(pt.offset, s);
 	else {
 		const node = pt.node.childNodes[pt.offset] ?? null;
 		pt.node.insertBefore(tr.doc.createTextNode(s), node);
 		// The placeholder of an empty leaf goes (N3 would leave a lone <br> after text alone too)
 		if (isEl(node) && tag(node) === 'br' && isPlaceholder(holder, node)) node.remove();
+	}
+	// The last space written as a no-break one to show is provisional (N7)
+	if (spaceHooks.typed && !pre) {
+		for (let i = s.length - 1; i >= 0; i--) {
+			if (s[i] === '\u00a0' && raw[i] === ' ') {
+				spaceHooks.typed(tr, { block: p.block, offset: p.offset + i });
+				break;
+			}
+		}
 	}
 	tr.touch(holder);
 	const end = { block: p.block, offset: p.offset + s.length };
@@ -430,7 +446,7 @@ function insertNewline(tr: Tr, holder: Element, p: Pos): Pos {
  * edge; a table wholly covered goes. A cell or a caption is never joined
  * with anything.
  */
-export function deleteRange(tr: Tr, from0?: Pos, to0?: Pos): Pos {
+export function deleteRange(tr: Tr, from0?: Pos, to0?: Pos, opts: { keepSpaces?: boolean } = {}): Pos {
 	const root = tr.root;
 	const doc = tr.doc;
 	const { from, to } = from0 && to0 ? { from: from0, to: to0 } : selRange(tr.sel);
@@ -474,7 +490,8 @@ export function deleteRange(tr: Tr, from0?: Pos, to0?: Pos): Pos {
 	if (join && tag(leafB!) === 'caption') join = false;
 	// A table, divider or embed in the way: removed with the rest (wholly covered)
 	range.deleteContents();
-	collapseSpaces(caret);
+	// (not when something goes in its place: "one [two] three" typed over reads "one x three")
+	if (!opts.keepSpaces) collapseSpaces(caret);
 	if (leafA && !leafA.isConnected) leafA = null;
 	if (leafB && !leafB.isConnected) leafB = null;
 	if (join && leafA && leafB) {

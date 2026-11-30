@@ -44,6 +44,7 @@ import { InputRouter } from './edit/input';
 import { spaceHooks } from './edit/dom';
 import { flags } from './edit/flags';
 import { cutSelection, dropFromCanvas, installStructuralInput, pasteTransfer } from './edit/structural';
+import { compositionEnd, compositionStart, insertContentAt, insertPlainText, installTypingInput, isComposing, savedForm, spaceCtx } from './edit/typing';
 import type { StoredMarks } from './edit/marks';
 import { elementAt, isCollapsed, resolveSel, writeSel, type Sel } from './edit/position';
 import { validate } from './edit/schema';
@@ -272,6 +273,8 @@ export class Editor {
 		spaceHooks.authored = authorSpaces;
 		// Formatting input types and typing with stored marks (phase P3, flag marks)
 		installMarkInput(this);
+		// Typing, input methods and spaces (phase P6, flag typing)
+		installTypingInput(this);
 
 		let initial = opts.value;
 		if (target instanceof HTMLTextAreaElement) {
@@ -923,6 +926,20 @@ export class Editor {
 	}
 
 	/**
+	 * Insert plain text at the caret (replacing the selection) as one undo
+	 * step, as typing would: spaces kept visible, stored marks applied. Several
+	 * lines go in as a plain-text paste does (paragraphs at blank lines).
+	 */
+	insertText(text: string, label = 'Insert text'): boolean {
+		return insertPlainText(this, text, label);
+	}
+
+	/** Insert HTML (or a fragment of the canvas document) in place of the selection, as one undo step. */
+	insertContent(content: string | DocumentFragment, label = 'Insert'): boolean {
+		return insertContentAt(this, content, label);
+	}
+
+	/**
 	 * Run a text command in the column that last had the caret, as one
 	 * history step. `fn` gets the canvas document with the selection restored.
 	 *
@@ -980,7 +997,7 @@ export class Editor {
 				// input on, only the empty paragraphs the command itself left (execCommand's lists and blocks)
 				if (!flags.input) normaliseContent(root);
 				else dropEmptyParagraphs(root, [...touchedByMutations(root, records), ...(caretBlock && !caretBlock.contains(doc.getSelection()?.focusNode ?? null) ? [caretBlock] : [])]);
-				tidyEdgeSpaces(blocksAroundSelection(root));
+				if (!flags.typing) tidyEdgeSpaces(blocksAroundSelection(root));
 				// Canonical tags in what the command changed only (the saved copy no longer does the whole column)
 				if (flags.marks) semanticInlineIn(root, touchedByMutations(root, records));
 				tr.setSel(this.canvas.selIn(col) ?? tr.sel);
@@ -988,8 +1005,10 @@ export class Editor {
 			}
 			const touched = [...new Set([...tr.touched, ...touchedByMutations(root, [...records, ...observer.takeRecords()])])].filter((n) => n.isConnected && root.contains(n));
 			if (touched.length) {
-				const ctx = { root, created: tr.made, materialised: tr.materialised, separate: authorSpaces };
+				const space = spaceCtx(this, col, tr);
+				const ctx = { root, created: tr.made, materialised: tr.materialised, ...space.ctx };
 				const n = normaliseSel(touched, ctx, tr.sel);
+				space.done();
 				tr.setSel(n.sel);
 				// A legacy command's selection is in the DOM already: written again only when normalising moved it
 				if (legacy && n.changed) writeSel(doc, tr.sel);
@@ -1042,26 +1061,47 @@ export class Editor {
 	 * selection. The selection is written back only when normalising moved
 	 * something, so the browser's typing state is kept otherwise.
 	 */
-	private normaliseNative(colId: string, content: HTMLElement): void {
+	private normaliseNative(colId: string, content: HTMLElement, extra: Node[] = []): void {
 		const records = [...(this.nativeRecords ?? []), ...(this.nativeChanges?.takeRecords() ?? [])];
 		this.nativeRecords = null;
-		const touched = touchedByMutations(content, records.filter((r) => content.contains(r.target)));
+		const touched = [...new Set([...touchedByMutations(content, records.filter((r) => content.contains(r.target))), ...extra.filter((n) => n.isConnected && content.contains(n))])];
 		if (!touched.length) return;
 		const sel = this.canvas.selIn(colId);
-		// A non-breaking space the author inserted stays a text node of its own (legacy, until P6)
-		const ctx = { root: content, separate: authorSpaces };
+		// The provisional space (typing flag), or the author's no-break spaces kept in text nodes of their own (legacy)
+		const space = spaceCtx(this, colId);
+		const ctx = { root: content, ...space.ctx };
 		if (!sel) normalise(touched, ctx);
 		else {
 			const n = normaliseSel(touched, ctx, sel);
 			if (n.changed) writeSel(this.canvas.doc, n.sel);
 		}
-		this.debugCheck('Typing', content, touched.filter((t) => t.isConnected && content.contains(t)), { separate: authorSpaces });
+		space.done();
+		this.debugCheck('Typing', content, touched.filter((t) => t.isConnected && content.contains(t)), space.ctx);
+	}
+
+	/**
+	 * The native route's commit (CORE-PLAN 2.10): what the browser changed in
+	 * a column (plus `touch`) normalised, and recorded as typing from the
+	 * selection `was`. Used at the end of a composition.
+	 */
+	private commitNative(colId: string, label: string, was: Sel | null, touch: Node[] = []): void {
+		const content = this.canvas.content(colId);
+		if (content && colId !== PENDING_COL) {
+			this.locked++;
+			try {
+				this.normaliseNative(colId, content, touch);
+			} finally {
+				this.locked--;
+			}
+		}
+		this.commitCol(colId, label, colId === PENDING_COL ? 'typing:' : `typing:${colId}`, was);
 	}
 
 	/** Read a column's content from the canvas into the model (neutral classes). */
 	readCol(colId: string): string | null {
 		const el = this.canvas.content(colId);
-		return el ? serialiseCol(el, this.converter) : null;
+		// (A provisional space that ends its block is saved as an ordinary space: src/edit/typing.ts)
+		return el ? savedForm(this, colId, () => serialiseCol(el, this.converter)) : null;
 	}
 
 	/**
@@ -1129,6 +1169,9 @@ export class Editor {
 
 	/** Typing with an input method: the empty page's typing area waits for the composed text. */
 	onCanvasCompositionEnd(e: Event): void {
+		// One step for the composition, normalised now it has ended; it joins the typing run before it
+		// only where the caret carried on (`was` is the selection at compositionstart)
+		if (flags.typing && compositionEnd(this, e, (col, was, touch) => this.commitNative(col, 'Typing', was, touch))) return;
 		if (this.canvas.colOf(e.target as Node) === PENDING_COL) this.commitCol(PENDING_COL, 'Typing', 'typing:');
 		// Composed into stored marks: the caret's placeholder goes, as part of the same typing step
 		const col = endComposition(this);
@@ -1296,8 +1339,12 @@ export class Editor {
 			this.nativeChanges.observe(this.canvas.root, { childList: true, subtree: true, characterData: true, attributes: true });
 			this.cleanups.push(() => this.nativeChanges?.disconnect());
 		}
-		this.nativeChanges?.takeRecords();
-		this.nativeRecords = [];
+		// (An input method's changes are collected until it ends: they are normalised then)
+		const composing = flags.typing && isComposing(this);
+		if (!composing || !this.nativeRecords) {
+			this.nativeChanges?.takeRecords();
+			this.nativeRecords = [];
+		}
 		// A style turned off at the caret: the letter goes in outside it
 		if (typeOutsideStyles(this, e.inputType === 'insertText' && !e.isComposing ? (e.data ?? '') : '')) {
 			e.preventDefault();
@@ -1326,12 +1373,14 @@ export class Editor {
 		if (!colId) return;
 		// Re-rendering mid-composition would lose it: wait for compositionend
 		if (colId === PENDING_COL && e.isComposing) return;
+		// An input method owns the text until it ends: nothing is normalised or recorded before compositionend
+		if (flags.typing && (e.isComposing || isComposing(this))) return;
 		const snap = this.spanSnap?.col === colId ? this.spanSnap.snap : null;
 		this.spanSnap = null;
 		const content = this.canvas.content(colId);
 		if (snap && content) tidySpans(content, snap);
 		if (content && colId !== PENDING_COL) {
-			tidyEdgeSpaces(blocksAroundSelection(content));
+			if (!flags.typing) tidyEdgeSpaces(blocksAroundSelection(content));
 			if (e.inputType?.startsWith('delete') && !flags.input) looseBreaks(content);
 			// Not during a composition: the input method owns the text until it ends
 			if (!e.isComposing) {
@@ -1351,13 +1400,20 @@ export class Editor {
 	}
 
 	/** An input method starts composing: with stored marks, their elements go in first for the text to land in. */
-	onCanvasCompositionStart(): void {
-		// A composition joins the typing run only where the caret carried on; inside it, the input
-		// method may move the caret as it likes (see legacyInput)
+	onCanvasCompositionStart(e: Event): void {
+		// (Typing on: nothing is recorded until compositionend, as one step: src/edit/typing.ts)
+		if (flags.typing) return compositionStart(this, e);
+		// Legacy: a composition joins the typing run only where the caret carried on; inside it, the
+		// input method may move the caret as it likes (see legacyInput)
 		const live = this.locked ? null : this.canvas.currentSel();
 		const root = live && this.canvas.content(live.col);
 		if (live && root && !this.history.carriesOn(live.col, savedSel(root, live))) this.history.seal();
 		if (flags.marks && this.storedMarks && !this.locked) materialiseForComposition(this);
+	}
+
+	/** Whether an input method is composing in the canvas: nothing may change its DOM or selection until it ends. */
+	get composing(): boolean {
+		return isComposing(this);
 	}
 
 	onCanvasKeyDown(e: KeyboardEvent): void {
