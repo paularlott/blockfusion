@@ -1,10 +1,146 @@
 /**
  * Block operations on the canvas selection: block type, lists, indent,
- * quotes and alignment. Moved from text.ts unchanged.
+ * quotes and alignment, and the toolbar state they show.
+ *
+ * With the `blocks` flag on (src/edit/flags.ts) each is one transaction
+ * (`editor.edit`) running a transform of src/edit/blocks.ts, the same in
+ * every browser, and the state is read from the model's view of the
+ * selection (`blockStateOf`), never `queryCommandState`. With it off the
+ * legacy commands below run (execCommand and its clean-up; removed in P8).
  */
 import type { Editor } from '../editor';
+import { applyBlock, blockStateOf, leavesOf, type Align, type BlockOp, type BlockState, type ListKind } from '../edit/blocks';
+import { flags } from '../edit/flags';
+import { findCol } from '../model/doc';
 import { blockCommand } from './normalise-legacy';
+import { commandState, inlineState, toggleInline } from './inline';
 import { ALIGNABLE, elementOf, selectionNode } from './text';
+
+// ---------------------------------------------------------------------------
+// The editor's own block commands (flag `blocks`)
+
+/**
+ * Run a block transform on the selection as one undo step. Nothing is
+ * recorded when it changes nothing (indenting a first list item, a block
+ * type the leaves already have). Returns whether it changed the content.
+ */
+export function blockEdit(editor: Editor, label: string, op: BlockOp): boolean {
+	let changed = false;
+	editor.edit(label, (tr) => {
+		const r = applyBlock(tr.root, tr.sel, op);
+		if (!r.changed) return false;
+		changed = true;
+		for (const el of r.touched) tr.touch(el);
+		tr.setSel(r.sel);
+	});
+	// A caret left where it was, in a block that was empty without its <br>
+	// (an author's <p></p>, now given one): WebKit keeps the caret it had
+	// before the line had height and types into a new paragraph before it,
+	// unless the selection is set again (writeSel leaves an unchanged one)
+	const ds = changed ? editor.canvas.doc.getSelection() : null;
+	if (ds?.rangeCount && ds.isCollapsed && ds.anchorNode) ds.setBaseAndExtent(ds.anchorNode, ds.anchorOffset, ds.anchorNode, ds.anchorOffset);
+	return changed;
+}
+
+const stateCache = new WeakMap<Editor, { key: string; html: string | undefined; state: BlockState | null }>();
+
+/**
+ * Block state at the selection, for the toolbar (plan oracle 8). One toolbar
+ * update asks for it once per block command, so it is kept until the next
+ * microtask while the selection and the column's content are the same.
+ */
+export function blockState(editor: Editor): BlockState | null {
+	const sel = editor.canvas.currentSel();
+	const root = sel && editor.canvas.content(sel.col);
+	if (!sel || !root) return null;
+	const key = JSON.stringify(sel);
+	const html = findCol(editor.doc, sel.col)?.col.html;
+	const hit = stateCache.get(editor);
+	if (hit && hit.key === key && hit.html === html) return hit.state;
+	const state = blockStateOf(root, sel);
+	if (!hit) queueMicrotask(() => stateCache.delete(editor));
+	stateCache.set(editor, { key, html, state });
+	return state;
+}
+
+const LIST_LABEL: Record<ListKind, string> = { ul: 'Bulleted list', ol: 'Numbered list' };
+const LIST_NATIVE: Record<ListKind, string> = { ul: 'insertUnorderedList', ol: 'insertOrderedList' };
+
+/** Bulleted or numbered list on, off, or from the other kind (see toggleList in src/edit/blocks.ts). */
+export function toggleList(editor: Editor, kind: ListKind, label = LIST_LABEL[kind]): boolean {
+	if (!flags.blocks) return toggleInline(editor, label, LIST_NATIVE[kind]);
+	const on = blockState(editor)?.list === kind;
+	return blockEdit(editor, on ? `${label} off` : label, { type: 'toggleList', kind });
+}
+
+/** Whether the selection is in a list of this kind (toolbar state). */
+export function listActive(editor: Editor, kind: ListKind): boolean {
+	if (!flags.blocks) return inlineState(editor, LIST_NATIVE[kind]);
+	return blockState(editor)?.list === kind;
+}
+
+const ALIGN_NATIVE: Record<Align, string> = { left: 'justifyLeft', center: 'justifyCenter', right: 'justifyRight', justify: 'justifyFull' };
+
+/** The alignment at the selection (toolbar state), or null when there is no text selection. */
+export function currentAlign(editor: Editor): Align | null {
+	if (!flags.blocks) {
+		for (const a of ['center', 'right', 'justify'] as const) if (commandState(editor, ALIGN_NATIVE[a])) return a;
+		return commandState(editor, 'justifyLeft') ? 'left' : null;
+	}
+	return blockState(editor)?.align ?? null;
+}
+
+/**
+ * Tab and Shift+Tab in a list item (flag `blocks`): Tab nests the item under
+ * the one before it, Shift+Tab takes a nested item out one level. Where that
+ * can't be done (the first item, a top-level item) the key is left alone, so
+ * Tab still moves on out of the editor and never traps focus. True when it
+ * handled the key.
+ */
+export function listTab(editor: Editor, e: KeyboardEvent): boolean {
+	if (!flags.blocks || e.key !== 'Tab' || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || e.isComposing) return false;
+	const target = e.target as HTMLElement;
+	if (!target.hasAttribute?.('data-bf-content')) return false;
+	const sel = editor.canvas.currentSel();
+	const root = sel && editor.canvas.content(sel.col);
+	if (!sel || !root || root !== target) return false;
+	const leaves = leavesOf(root, sel);
+	const items = leaves.map((l) => l.closest('li')).filter((li): li is HTMLLIElement => !!li && root.contains(li) && /^(UL|OL)$/.test(li.parentElement?.tagName ?? ''));
+	if (!items.length || items.length !== leaves.length) return false;
+	const first = items[0];
+	if (e.shiftKey ? first.parentElement?.parentElement?.tagName !== 'LI' : first.previousElementSibling?.tagName !== 'LI') return false;
+	e.preventDefault();
+	if (e.shiftKey) indent(editor, -1);
+	else indent(editor, 1);
+	editor.announce(e.shiftKey ? 'Item moved out a level' : 'Item moved in a level');
+	return true;
+}
+
+/**
+ * Block commands the browser can send as input events (a context menu,
+ * a keyboard shortcut of the platform): the editor's own, like the toolbar's.
+ */
+export function registerBlockInput(editor: Editor): () => void {
+	const run = (fn: () => void) => (e: InputEvent) => {
+		e.preventDefault();
+		fn();
+		return true;
+	};
+	const ALIGN_INPUT: Record<string, Align> = { formatJustifyLeft: 'left', formatJustifyCenter: 'center', formatJustifyRight: 'right', formatJustifyFull: 'justify' };
+	const offs = Object.entries(ALIGN_INPUT).map(([type, value]) => editor.input.onBeforeInput([type], run(() => void align(editor, ALIGN_LABEL[value], value)), 'blocks'));
+	offs.push(
+		editor.input.onBeforeInput(['formatIndent'], run(() => void indent(editor, 1)), 'blocks'),
+		editor.input.onBeforeInput(['formatOutdent'], run(() => void indent(editor, -1)), 'blocks'),
+		editor.input.onBeforeInput(['insertUnorderedList'], run(() => void toggleList(editor, 'ul')), 'blocks'),
+		editor.input.onBeforeInput(['insertOrderedList'], run(() => void toggleList(editor, 'ol')), 'blocks'),
+	);
+	return () => offs.forEach((off) => off());
+}
+
+const ALIGN_LABEL: Record<Align, string> = { left: 'Align left', center: 'Align centre', right: 'Align right', justify: 'Justify' };
+
+// ---------------------------------------------------------------------------
+// The commands (each the editor's with the flag on, the legacy one off)
 
 /** The innermost text blocks a range touches (a caret: the one it is in). */
 function textBlocksIn(content: HTMLElement, range: Range): HTMLElement[] {
@@ -35,6 +171,7 @@ function textBlocksIn(content: HTMLElement, range: Range): HTMLElement[] {
  * header cell), when it is set.
  */
 export function align(editor: Editor, label: string, value: 'left' | 'center' | 'right' | 'justify'): boolean {
+	if (flags.blocks) return blockEdit(editor, label, { type: 'align', value });
 	return editor.runText(label, (d, content) => {
 		const sel = d.getSelection();
 		if (!sel?.rangeCount) return;
@@ -67,6 +204,7 @@ function blocksInRange(content: HTMLElement, range: Range): HTMLElement[] {
  */
 export function indent(editor: Editor, delta: 1 | -1): boolean {
 	const label = delta > 0 ? 'Increase indent' : 'Decrease indent';
+	if (flags.blocks) return blockEdit(editor, label, { type: delta > 0 ? 'indent' : 'outdent' });
 	return editor.runText(label, (d, content) => {
 		const sel = d.getSelection();
 		if (!sel?.rangeCount) return;
@@ -90,6 +228,7 @@ const BLOCK_TAGS = ['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'pre', 'blockquote'
 
 /** Tag of the block holding the caret ('p', 'h2', 'pre', ...). */
 export function currentBlock(editor: Editor): string | null {
+	if (flags.blocks) return blockState(editor)?.tag ?? null;
 	let el = elementOf(selectionNode(editor));
 	while (el && !el.hasAttribute('data-bf-content')) {
 		const tag = el.tagName.toLowerCase();
@@ -100,11 +239,13 @@ export function currentBlock(editor: Editor): string | null {
 }
 
 export function inBlockquote(editor: Editor): boolean {
+	if (flags.blocks) return !!blockState(editor)?.quote;
 	const el = elementOf(selectionNode(editor));
 	return !!el?.closest('blockquote') && !!el.closest('[data-bf-content]')?.contains(el.closest('blockquote'));
 }
 
 export function setBlock(editor: Editor, tag: string, label: string): boolean {
+	if (flags.blocks) return /^(p|h[1-6]|pre)$/.test(tag) ? blockEdit(editor, label, { type: 'setBlockType', tag: tag as 'p' }) : false;
 	return editor.runText(label, (d, content) => blockCommand(d, content, 'formatBlock', `<${tag}>`));
 }
 
@@ -245,6 +386,7 @@ function unquote(content: HTMLElement, bq: Element): void {
 
 export function toggleBlockquote(editor: Editor): boolean {
 	const inside = inBlockquote(editor);
+	if (flags.blocks) return blockEdit(editor, inside ? 'Remove quote' : 'Quote', { type: 'toggleQuote' });
 	return editor.runText(inside ? 'Remove quote' : 'Quote', (d, content) => {
 		const el = elementOf(d.getSelection()?.anchorNode ?? null);
 		const bq = el?.closest('blockquote');
@@ -269,6 +411,10 @@ export function quoteEnter(editor: Editor, e: KeyboardEvent): boolean {
 	if (!content || !line || !bq || !content.contains(bq) || (line !== bq && line.parentElement !== bq)) return false;
 	if ((line.textContent ?? '').trim() || line.querySelector('img, video, audio, iframe, table, hr')) return false;
 	e.preventDefault();
+	if (flags.blocks) {
+		blockEdit(editor, 'Leave quote', { type: 'lift' });
+		return true;
+	}
 	editor.canvas.saveSelection();
 	editor.runText('Leave quote', (d) => {
 		let out: Element;

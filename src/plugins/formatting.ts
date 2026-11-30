@@ -1,6 +1,6 @@
 /** Text formatting: block styles, fonts, inline styles, lists, alignment, colour. */
 import { applyInlineStyle, clearFormatting, commandState, currentStyle, inlineState, toggleInline } from '../commands/inline';
-import { align, currentBlock, inBlockquote, indent, setBlock, toggleBlockquote } from '../commands/block';
+import { align, currentAlign, currentBlock, inBlockquote, indent, listActive, listTab, registerBlockInput, setBlock, toggleBlockquote, toggleList } from '../commands/block';
 import { exec } from '../commands/text';
 import type { Editor } from '../editor';
 import { textColorDialog } from '../ui/dialogs/color';
@@ -199,8 +199,8 @@ export const formattingPlugin: Plugin = {
 		add({ id: 'clear', label: 'Clear formatting', icon: 'clear', shortcut: 'Mod+\\', run: (ed) => void clearFormatting(ed) }, false);
 		editor.addToolbarItem({ type: 'separator', id: 'sep-inline' });
 
-		simple('ul', 'Bulleted list', 'ul', 'insertUnorderedList', 'Mod+Shift+8');
-		simple('ol', 'Numbered list', 'ol', 'insertOrderedList', 'Mod+Shift+7');
+		add({ id: 'ul', label: 'Bulleted list', icon: 'ul', shortcut: 'Mod+Shift+8', run: (ed) => void toggleList(ed, 'ul'), isActive: (ed) => listActive(ed, 'ul') });
+		add({ id: 'ol', label: 'Numbered list', icon: 'ol', shortcut: 'Mod+Shift+7', run: (ed) => void toggleList(ed, 'ol'), isActive: (ed) => listActive(ed, 'ol') });
 		add({ id: 'outdent', label: 'Decrease indent', icon: 'outdent', shortcut: 'Mod+[', run: (ed) => void indent(ed, -1) }, false);
 		add({ id: 'indent', label: 'Increase indent', icon: 'indent', shortcut: 'Mod+]', run: (ed) => void indent(ed, 1) }, false);
 		add({ id: 'quote', label: 'Quote', icon: 'quote', shortcut: 'Mod+Shift+9', run: (ed) => void toggleBlockquote(ed), isActive: inBlockquote });
@@ -215,23 +215,40 @@ export const formattingPlugin: Plugin = {
 			{ id: 'alignJustify', label: 'Justify', name: 'Justify', native: 'justifyFull', value: 'justify', shortcut: 'Mod+Shift+J' },
 		] as const;
 		for (const a of ALIGNS) {
-			editor.registerCommand({ id: a.id, label: a.label, icon: a.id, shortcut: a.shortcut, text: true, isEnabled: hasText, run: (ed) => void align(ed, a.label, a.value), isActive: (ed) => commandState(ed, a.native) });
+			editor.registerCommand({ id: a.id, label: a.label, icon: a.id, shortcut: a.shortcut, text: true, isEnabled: hasText, run: (ed) => void align(ed, a.label, a.value), isActive: (ed) => currentAlign(ed) === a.value });
 		}
-		const currentAlign = (ed: Editor) => ALIGNS.find((a) => a.id !== 'alignLeft' && commandState(ed, a.native)) ?? ALIGNS[0];
+		const alignItem = (ed: Editor) => ALIGNS.find((a) => a.id !== 'alignLeft' && currentAlign(ed) === a.value) ?? ALIGNS[0];
 		editor.addToolbarItem({
 			type: 'menu',
 			id: 'align',
 			label: 'Align',
 			icon: 'alignLeft',
 			isEnabled: hasText,
-			iconOf: (ed) => currentAlign(ed).id,
-			value: (ed) => currentAlign(ed).name,
+			iconOf: (ed) => alignItem(ed).id,
+			value: (ed) => alignItem(ed).name,
 			valueHidden: true,
 			items: (ed) => {
-				const cur = currentAlign(ed).id;
+				const cur = alignItem(ed).id;
 				return ALIGNS.map<MenuItem>((a) => ({ label: a.name, icon: a.id, checked: a.id === cur, shortcut: describeShortcut(a.shortcut).text, run: () => ed.exec(a.id) }));
 			},
 		});
 		editor.addToolbarItem({ type: 'separator', id: 'sep-align' });
+
+		// Block commands sent as input events, and Tab in list items (flag `blocks`)
+		const offInput = registerBlockInput(editor);
+		let off = () => {};
+		let gone = false;
+		void editor.canvas.ready.then(() => {
+			const doc = editor.canvas.doc;
+			if (gone || !doc) return;
+			const key = (e: KeyboardEvent) => void listTab(editor, e);
+			doc.addEventListener('keydown', key);
+			off = () => doc.removeEventListener('keydown', key);
+		});
+		return () => {
+			gone = true;
+			off();
+			offInput();
+		};
 	},
 };

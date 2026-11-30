@@ -24,6 +24,7 @@ export const helpPlugin: Plugin = {
 					['Resize a column', 'Alt+Shift+Left / Right on its handle'],
 					['Delete a row or column', 'Delete on its handle'],
 				];
+				if (ed.commands.has('indent')) rows.push(['Nest a list item under the one before, or take it out a level', 'Tab / Shift+Tab']);
 				if (ed.commands.has('find')) rows.push(['Next or previous match, in the find bar', 'Enter / Shift+Enter'], ['Replace all, in the Replace with field', describeShortcut('Mod+Enter').text]);
 				for (const cmd of ed.commands.values()) {
 					const keys = commandKeys(ed, cmd);

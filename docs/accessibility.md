@@ -182,6 +182,7 @@ Code rows and columns aren't checked, and neither is anything outside the editor
 | Bulleted / numbered list | Mod+Shift+8 / Mod+Shift+7 |
 | Quote (Enter on an empty line of a quote leaves it) | Mod+Shift+9 |
 | Indent / outdent | Mod+] / Mod+[ |
+| Nest a list item under the one before / take it out a level (where it can't, Tab moves on as usual) | Tab / Shift+Tab |
 | Align left / centre / right / justify | Mod+Shift+L / E / R / J |
 | Link | Mod+K |
 | Find and replace / replace | Mod+F / ⌥⌘F on macOS, Ctrl+H elsewhere |
