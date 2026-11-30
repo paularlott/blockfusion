@@ -152,19 +152,29 @@ export class Canvas {
 			});
 			this.emptyObs.observe(this.root, { childList: true, characterData: true, subtree: true });
 		}
+		// Auto height: the iframe grows to fit, so the canvas never scrolls itself. A
+		// scrollbar showing for a moment before it grows would change the width, and
+		// the content's size with it (a resize loop, and a jump)
+		if (this.editor.options.height === 'auto') this.doc.documentElement.style.overflowY = 'hidden';
 		if (typeof ResizeObserver !== 'undefined') {
-			// In the next frame, not in the callback: growing the iframe resizes
-			// the page it observes, which in the same frame is a loop (WebKit
-			// reports it as an error)
+			// Typing fits the height at once, on input, outside any ResizeObserver,
+			// so a growing page gets no extra repaint. The observer catches every
+			// other change (images loading, a narrower window) in the next frame:
+			// changing the iframe inside its callback can resize what it observes
+			// again in the same frame (a host page's scrollbar appearing narrows the
+			// editor), a loop that WebKit reports as an error.
+			this.doc.addEventListener('input', () => this.fitHeight(), true);
 			this.resizeObs = new ResizeObserver(() => {
-				this.fitHeight();
 				if (this.resizeFrame) return;
 				this.resizeFrame = requestAnimationFrame(() => {
 					this.resizeFrame = 0;
+					this.fitHeight();
 					this.layoutControls();
 				});
 			});
-			this.resizeObs.observe(this.doc.documentElement);
+			this.resizeObs.observe(this.root);
+			// The page's width (the window resized): controls are placed again
+			this.win.addEventListener('resize', () => this.layoutControls(), { passive: true });
 		}
 	}
 
