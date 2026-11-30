@@ -58,6 +58,14 @@ All notable changes to BlockFusion are recorded here. The format follows
   changed are tidied, the selection is written once, and undo and redo put back the whole selection
   (anchor and focus), not just the caret. Selecting no longer changes the content: a caret left
   between blocks by an arrow key or a click is moved when the key is released or the press ends.
+- Bold, italic, underline, strikethrough, subscript, superscript, fonts, sizes, colours, highlight,
+  letter case, Clear formatting and links are the editor's own (no browser editing commands). Over a
+  selection they change only the selected text; at the caret they set the formatting for what is
+  typed next (stored marks, kept across Enter and a plain-text paste, dropped when the caret moves
+  or on undo), and that now includes fonts, sizes and colours. The toolbar's pressed buttons and
+  menu values come from the marks at the selection, so a heading no longer shows Bold pressed in
+  Firefox. Adjacent identical marks in an edited block merge (`<strong>a</strong><strong>b</strong>`
+  becomes `<strong>ab</strong>`); untouched blocks, including an author's `<b>`, are saved as they were.
   New `debugEditing` option.
 - The image bar is Edit…, Align and Size, then Remove as a bin icon (as on the table bar); Replace… is gone, since Edit… (with Browse images… when there is a file manager) does the same. The video bar's Remove is the bin icon too.
 - Glass: the Add a block cards are light outlined cards, like the Add row layouts, instead of solid chips.
@@ -84,6 +92,9 @@ All notable changes to BlockFusion are recorded here. The format follows
 - Bold then Italic from the toolbar, then typing, gives both (the second button no longer resets the
   first's pending style).
 - Turning bold off and pressing Enter no longer carries bold into the new line.
+- Turning bold off inside a link in bold no longer splits the link or leaves an empty one.
+- A plain-text paste after turning bold off is not bold, and a space typed after turning a style off
+  is saved as an ordinary space, not `&nbsp;`.
 - Clicks, arrow keys and focus no longer add empty paragraphs to the saved page. Where the caret has
   no block to type in (beside a table, divider or embed), the editor gives it a typing line that is
   only saved while it holds text (typed in and emptied again, it isn't saved either), wherever it

@@ -133,13 +133,13 @@ export function markKey(ref: MarkRef): string {
 
 /**
  * Whether two refs are the same open element for rendering. Opaque refs: the same source
- * element (or the same ref object). Marks: the same source element when both have one,
- * otherwise the same mark identity.
+ * element (or the same ref object). Marks: the same mark identity, even from separate
+ * source elements (owner decision 3: adjacent identical marks merge in edited blocks,
+ * as N4 merges them; only edited leaves are rendered).
  */
 export function sameRef(a: MarkRef, b: MarkRef): boolean {
 	if (a === b) return true;
 	if (a.opaque || b.opaque) return a.opaque && b.opaque && !!a.src && a.src === b.src;
-	if (a.src && b.src) return a.src === b.src;
 	return a.tag === b.tag && markKey(a) === markKey(b);
 }
 
@@ -808,4 +808,93 @@ export function renderInto(leaf: Element, runs: Run[]): void {
 /** Read a leaf, transform its runs, and render the result back into it. */
 export function editLeaf(leaf: Element, fn: (runs: Run[]) => Run[]): void {
 	renderInto(leaf, fn(toRuns(leaf)));
+}
+
+/* ------------------------------------------------- typing, marks and links (P3) */
+
+const isBr = (r: Run) => !!r.atom && r.atom.nodeType === 1 && (r.atom as Element).localName === 'br';
+
+/**
+ * Insert `text` at `offset`, inside the inline elements of the run beside it on `side`
+ * (-1 the run before, 1 the run after; the other one when there is none). In an empty leaf
+ * the placeholder `<br>` goes and the text takes the placeholder's elements. The new run
+ * has no source, so it joins the neighbouring text node when their stacks are the same.
+ */
+export function insertText(runs: Run[], offset: number, text: string, side: -1 | 1 = -1): Run[] {
+	let base: MarkRef[] | null = null;
+	let rs = runs;
+	if (runsLength(runs) === 0) {
+		base = runs.find(r => !r.pass && isBr(r))?.stack ?? runs.find(r => !r.pass)?.stack ?? null;
+		rs = runs.filter(r => r.pass || !isBr(r));
+	}
+	rs = splitAt(rs, [offset]);
+	const ws = runWidths(rs);
+	const st = startsOf(ws);
+	let i = rs.length;
+	for (let k = 0; k < rs.length; k++) {
+		if (st[k] >= offset) {
+			i = k;
+			break;
+		}
+	}
+	let before: Run | undefined;
+	for (let k = i - 1; k >= 0 && !before; k--) if (!rs[k].pass && ws[k] > 0) before = rs[k];
+	let after: Run | undefined;
+	for (let k = i; k < rs.length && !after; k++) if (!rs[k].pass && ws[k] > 0) after = rs[k];
+	const nb = side < 0 ? (before ?? after) : (after ?? before);
+	const stack = nb?.stack ?? base ?? [];
+	return [...rs.slice(0, i), { text, stack }, ...rs.slice(i)];
+}
+
+/** The characters just before and just after an offset (null at the leaf's edge or beside an atom: `br` gives '\n'). */
+export function charsAround(runs: Run[], offset: number): [string | null, string | null] {
+	const ws = runWidths(runs);
+	const st = startsOf(ws);
+	let prev: string | null = null;
+	let next: string | null = null;
+	runs.forEach((r, i) => {
+		if (!ws[i] || r.pass) return;
+		const ch = (k: number) => (r.text !== undefined ? r.text[k] : isBr(r) ? '\n' : '\ufffc');
+		if (st[i] < offset && offset <= st[i] + ws[i]) prev = ch(offset - st[i] - 1);
+		if (st[i] <= offset && offset < st[i] + ws[i]) next = ch(offset - st[i]);
+	});
+	return [prev, next];
+}
+
+/**
+ * Make [from, to) carry exactly `want`: marks it has that are not wanted come off (a style
+ * property whole), wanted ones it lacks go on. Marks only part of the range has are left.
+ */
+export function setMarks(runs: Run[], from: number, to: number, want: Mark[]): Run[] {
+	let rs = runs;
+	for (const m of marksIn(rs, from, to)) {
+		if (want.some(w => sameMark(w, m))) continue;
+		rs = removeMark(rs, from, to, m.type === 'style' ? { style: m.prop } : m.type);
+	}
+	for (const w of want) {
+		if (marksIn(rs, from, to).some(m => sameMark(m, w))) continue;
+		rs = addMark(rs, from, to, w);
+	}
+	return rs;
+}
+
+/**
+ * Make [from, to) a link with these attributes: links already in the range are taken off
+ * there, and the new one goes above the marks the covered runs don't all share, so it is
+ * one element (marks split around it rather than the link).
+ */
+export function addLink(runs: Run[], from: number, to: number, attrs: Array<[string, string]>): Run[] {
+	const ref: MarkRef = { tag: 'a', attrs, opaque: true };
+	return editRange(runs, from, to, (stack, ctx) => {
+		const s = stack.filter(r => r.tag !== 'a');
+		const shared = ctx.shared.filter(r => r.tag !== 'a');
+		let k = 0;
+		while (k < s.length && k < shared.length && sameIdentity(s[k], shared[k])) k++;
+		return [...s.slice(0, k), ref, ...s.slice(k)];
+	});
+}
+
+/** Take links off [from, to) (their text and its marks stay). */
+export function removeLinks(runs: Run[], from: number, to: number): Run[] {
+	return editRange(runs, from, to, stack => (stack.some(r => r.tag === 'a') ? stack.filter(r => r.tag !== 'a') : stack));
 }

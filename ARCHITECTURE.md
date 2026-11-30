@@ -91,6 +91,7 @@ Plugins can add toolbar items, commands, panels, row and column menu items, bloc
 
 - **What a history step holds.** Each structural command is one entry with the document snapshot from before and after. Text typing is merged into one entry per pause or per column.
 - **Text edits are transactions** (`editor.edit`, `src/edit/transaction.ts`; `runText` wraps it for plugins). A transaction reads the selection, runs its change, normalises only the blocks it touched (`src/edit/normalise.ts`), writes the selection once and records one entry. Text entries carry the selection before and after (anchor and focus, as `src/edit/position.ts` positions valid against the saved HTML), so undo and redo put the whole selection back.
+- **Marks.** Inline formatting goes through the inline model (`src/edit/runs.ts`) in a transaction; a toggle at a caret only sets the editor's stored marks (`editor.storedMarks`, `src/edit/marks.ts`) and records nothing. Text typed or pasted as plain text at that caret takes them; they are cleared when the caret moves, on undo and redo, and by any transaction that does not set them.
 - **Keys.** Ctrl/Cmd+Z undoes, and Ctrl/Cmd+Shift+Z or Ctrl+Y redoes. Toolbar buttons mirror these, and their accessible labels say which step they would undo or redo.
 
 ## Accessibility

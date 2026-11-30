@@ -13,6 +13,7 @@ export type Step =
 	| { press: string }
 	| { exec: string; arg?: unknown }
 	| { toolbar: string }
+	| { click: string }
 	| { paste: Record<string, string> }
 	| { copy: true }
 	| { caret: [string, number] }
@@ -65,6 +66,25 @@ export const OPERATIONS: Operation[] = [
 	{ id: 'bold-off', description: 'Bold (off, inside bold)', kind: 'mark', steps: [{ press: 'ControlOrMeta+b' }], on: 'caret' },
 	{ id: 'bold-off-enter', description: 'Bold off, Enter', kind: 'mark', steps: [{ press: 'ControlOrMeta+b' }, { press: 'Enter' }], on: 'caret', reach: { after: 1 } },
 	{ id: 'bold-off-paste', description: 'Bold off, paste plain text', kind: 'mark', steps: [{ press: 'ControlOrMeta+b' }, { paste: { 'text/plain': 'PLAIN' } }], on: 'caret' },
+	{ id: 'bold-type', description: 'Bold (on or off), type', kind: 'mark', steps: [{ press: 'ControlOrMeta+b' }, { type: 'X' }], on: 'caret' },
+	{ id: 'italic-type', description: 'Italic (on or off), type', kind: 'mark', steps: [{ press: 'ControlOrMeta+i' }, { type: 'X' }], on: 'caret' },
+	{ id: 'underline-type', description: 'Underline, type', kind: 'mark', steps: [{ press: 'ControlOrMeta+u' }, { type: 'X' }], on: 'caret', styles: ['text-decoration-line'] },
+	{ id: 'strike-type', description: 'Strikethrough, type', kind: 'mark', steps: [{ exec: 'strike' }, { type: 'X' }], on: 'caret' },
+	{ id: 'sub-type', description: 'Subscript, type', kind: 'mark', steps: [{ exec: 'subscript' }, { type: 'X' }], on: 'caret' },
+	{ id: 'sub-sup-type', description: 'Subscript, superscript, type', kind: 'mark', steps: [{ exec: 'subscript' }, { exec: 'superscript' }, { type: 'X' }], on: 'caret' },
+	{ id: 'sub-sup', description: 'Subscript, then superscript', kind: 'mark', steps: [{ exec: 'subscript' }, { exec: 'superscript' }] },
+	{ id: 'bold-twice-type', description: 'Bold on and off, type', kind: 'mark', steps: [{ press: 'ControlOrMeta+b' }, { press: 'ControlOrMeta+b' }, { type: 'X' }], on: 'caret' },
+	{ id: 'bold-italic-type', description: 'Bold, Italic, type', kind: 'mark', steps: [{ press: 'ControlOrMeta+b' }, { press: 'ControlOrMeta+i' }, { type: 'X' }], on: 'caret' },
+	{ id: 'bold-move-type', description: 'Bold, caret left and back, type (stored marks cleared)', kind: 'mark', steps: [{ press: 'ControlOrMeta+b' }, { press: 'ArrowLeft' }, { press: 'ArrowRight' }, { type: 'X' }], on: 'caret', reach: { before: 1, after: 1 } },
+	{ id: 'clear-type', description: 'Clear formatting at a caret, type', kind: 'mark', steps: [{ exec: 'clear' }, { type: 'X' }], on: 'caret' },
+	{ id: 'color', description: 'Text colour (the first one)', kind: 'inline', steps: [{ exec: 'color' }], styles: ['color'] },
+	{ id: 'highlight', description: 'Highlight (the first one)', kind: 'inline', steps: [{ exec: 'highlight' }], styles: ['background-color'] },
+	{ id: 'uppercase', description: 'Uppercase', kind: 'inline', steps: [{ exec: 'uppercase' }], styles: ['text-transform'] },
+	{ id: 'color-type', description: 'Text colour at a caret, type', kind: 'inline', steps: [{ exec: 'color' }, { type: 'X' }], styles: ['color'], on: 'caret' },
+	// Links, through the link dialog (the address field has focus; Enter adds)
+	{ id: 'link-add', description: 'Add a link to #n', kind: 'inline', steps: [{ press: 'ControlOrMeta+k' }, { wait: 100 }, { type: '#n' }, { press: 'Enter' }] },
+	{ id: 'link-edit', description: 'Change a link to #e', kind: 'inline', steps: [{ press: 'ControlOrMeta+k' }, { wait: 100 }, { press: 'ControlOrMeta+a' }, { type: '#e' }, { press: 'Enter' }] },
+	{ id: 'link-remove', description: 'Remove a link', kind: 'inline', steps: [{ press: 'ControlOrMeta+k' }, { wait: 100 }, { click: '.bf-dialog .bf-btn-danger' }] },
 	// Blocks
 	{ id: 'p', description: 'Paragraph', kind: 'block', steps: [{ exec: 'block-p' }] },
 	{ id: 'h1', description: 'Heading 1', kind: 'block', steps: [{ exec: 'block-h1' }] },
@@ -81,7 +101,7 @@ export const OPERATIONS: Operation[] = [
 	{ id: 'align-right', description: 'Align right', kind: 'block', steps: [{ press: 'ControlOrMeta+Shift+R' }], styles: ['text-align'] },
 	{ id: 'align-center-left', description: 'Align centre, then left', kind: 'block', steps: [{ press: 'ControlOrMeta+Shift+E' }, { press: 'ControlOrMeta+Shift+L' }], styles: ['text-align'] },
 	// Inline extras
-	{ id: 'clear', description: 'Clear formatting', kind: 'inline', steps: [{ exec: 'clear' }] },
+	{ id: 'clear', description: 'Clear formatting', kind: 'mark', steps: [{ exec: 'clear' }] },
 	// Clipboard
 	{ id: 'paste-plain', description: 'paste plain text', kind: 'clipboard', steps: [{ paste: { 'text/plain': 'PASTED' } }] },
 	{ id: 'paste-lines', description: 'paste plain text of two lines', kind: 'clipboard', steps: [{ paste: { 'text/plain': 'one\ntwo' } }], reach: { after: 2 } },

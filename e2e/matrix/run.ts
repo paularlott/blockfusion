@@ -60,6 +60,8 @@ export async function playStep(page: Page, step: Step): Promise<void> {
 	else if ('press' in step) await page.keyboard.press(step.press);
 	else if ('exec' in step) await exec(page, step.exec, step.arg);
 	else if ('toolbar' in step) await page.locator(`.bf-toolbar [data-id="${step.toolbar}"]`).click();
+	// (not there, such as Remove link with no link: the dialog is closed instead)
+	else if ('click' in step) await page.locator(step.click).click({ timeout: 2000 }).catch(() => page.keyboard.press('Escape'));
 	else if ('paste' in step) await paste(page, step.paste);
 	else if ('caret' in step) await caretAt(page, step.caret[0], step.caret[1]);
 	else if ('undo' in step) await page.evaluate(() => (window as any).ed.undo());

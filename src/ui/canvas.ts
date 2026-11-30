@@ -145,6 +145,7 @@ export class Canvas {
 		d.addEventListener('keydown', (e) => this.nav.keyDown(e), true);
 		d.addEventListener('keyup', (e) => this.nav.keyUp(e));
 		d.addEventListener('pointerup', () => this.nav.pointerUp());
+		d.addEventListener('compositionstart', () => ed.onCanvasCompositionStart());
 		d.addEventListener('compositionend', (e) => ed.onCanvasCompositionEnd(e));
 		ed.drag.attach(d);
 		this.applyTheme();

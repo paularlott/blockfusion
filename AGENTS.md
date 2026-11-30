@@ -39,9 +39,14 @@ doesn't work from `file://`). After changing `extensions/ai`, build it too
   => ...)` is the compatibility wrapper for plugins that edit the DOM and its selection
   directly (changes are picked up by a MutationObserver). Don't mutate the canvas DOM or
   `editor.doc` directly.
-- **Content is read back through `editor.readCol()`**, which strips editor-only markup and
-  normalises semantics: `<b>`/`<i>` become `<strong>`/`<em>`, and `<u>` becomes an underlined
-  span (`semanticInline` in `src/commands/normalise-legacy.ts`). Keep that a single place.
+- **Content is read back through `editor.readCol()`**, which strips editor-only markup. Tags
+  are made canonical (`<b>`/`<i>` to `<strong>`/`<em>`, `<u>` to an underlined span) by the
+  normaliser's N5 in the blocks an edit touched only, never on read-back.
+- **Inline formatting never uses `execCommand` or `queryCommandState`.** Marks go through
+  `src/edit/runs.ts` (`addMark`, `removeMark`, `setStyle`, `clearMarks`, `addLink`) and the
+  stored marks of `src/edit/marks.ts`; toolbar state reads `currentMarks(editor)`
+  (`src/commands/marks.ts`). Code inserting text at a caret calls `insertMarkedText(tr, text)`
+  so stored marks apply.
 - **The canvas is a same-origin iframe** carrying the site's own stylesheets, so content looks
   as it will on the site. Selection lives in the iframe document. The stored selection is
   `canvas.sel` (a `Sel`, recorded on selectionchange, so it survives a dialog taking focus);
