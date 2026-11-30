@@ -8,6 +8,10 @@ import {
 	isBlockRole,
 	LEAF_TAGS,
 	leafBlockOf,
+	isBareInline,
+	isMixedHolder,
+	isN1Container,
+	isTextHolder,
 	LIST_TAGS,
 	markKey,
 	parseStyle,
@@ -140,12 +144,12 @@ describe('schema roleOf', () => {
 	}
 
 	it('every block-role tag is block-role in a flow container', () => {
-		for (const t of [...LEAF_TAGS, ...DUAL_TAGS, ...LIST_TAGS, 'table', 'hr']) {
+		for (const t of [...LEAF_TAGS, ...DUAL_TAGS, ...LIST_TAGS, 'table', 'tbody', 'tr', 'col', 'hr']) {
 			const root = column('');
 			root.appendChild(document.createElement(t));
 			expect(isBlockRole(root.firstElementChild!), t).toBe(true);
 		}
-		for (const t of ['tbody', 'tr', 'col', 'strong', 'a', 'img', 'br', 'span']) {
+		for (const t of ['strong', 'a', 'img', 'br', 'span']) {
 			const root = column('');
 			root.appendChild(document.createElement(t));
 			expect(isBlockRole(root.firstElementChild!), t).toBe(false);
@@ -153,7 +157,8 @@ describe('schema roleOf', () => {
 	});
 
 	it('isBlockRole agrees with roleOf', () => {
-		const block: Role[] = ['leaf', 'flow', 'list', 'atom-block'];
+		// Table parts count too: position.ts walks tables through them
+		const block: Role[] = ['leaf', 'flow', 'list', 'table-part', 'atom-block'];
 		for (const row of ROLES) {
 			const root = column(row.html);
 			for (const el of Array.from(root.querySelectorAll('*'))) {
@@ -198,13 +203,27 @@ describe('schema leafBlockOf', () => {
 		{ name: 'a table part gives null', html: T('x'), from: 'tr', leaf: null },
 		{ name: 'an atom-block gives null', html: '<hr>', from: 'hr', leaf: null },
 		{ name: 'inside an embed gives null', html: '<div data-bf-embed=""><span>x</span></div>', from: 'span', leaf: null },
-		{ name: 'text directly in the root gives null', html: 'loose<p>x</p>', from: ':root-text', leaf: null },
+		{ name: 'text directly in the root gives the root (mixed holder)', html: 'loose<p>x</p>', from: ':root-text', leaf: 'div' },
+		{ name: 'text in a mixed td gives the td', html: T('x<p>y</p>'), from: 'td', text: true, leaf: 'td' },
+		{ name: 'text in a mixed div gives the div', html: '<div>x<p>y</p></div>', from: 'div', text: true, leaf: 'div' },
+		{ name: 'a mark in a mixed li gives the li', html: '<ul><li><b>x</b><ul><li>y</li></ul></li></ul>', from: 'b', leaf: 'li' },
+		{ name: 'whitespace between blocks gives null', html: '<div><p>x</p> <p>y</p></div>', from: ':ws', leaf: null },
+		{ name: 'a space between two inline nodes of a mixed li is bare', html: '<ul><li><b>x</b> <i>y</i><ul><li>z</li></ul></li></ul>', from: ':li-space', leaf: 'li' },
 		{ name: 'RTL text', html: '<p dir="rtl">שלום</p>', from: 'p', text: true, leaf: 'p' },
 	];
 	for (const r of rows) {
 		it(r.name, () => {
 			const root = column(r.html);
-			const from = r.from === ':root-text' ? root.firstChild! : r.text ? root.querySelector(r.from)!.firstChild! : root.querySelector(r.from)!;
+			const from =
+				r.from === ':root-text'
+					? root.firstChild!
+					: r.from === ':ws'
+						? root.querySelector('p')!.nextSibling!
+						: r.from === ':li-space'
+							? root.querySelector('b')!.nextSibling!
+							: r.text
+								? root.querySelector(r.from)!.firstChild!
+								: root.querySelector(r.from)!;
 			const leaf = leafBlockOf(from, root);
 			expect(leaf ? leaf.localName : null).toBe(r.leaf);
 		});
@@ -213,6 +232,43 @@ describe('schema leafBlockOf', () => {
 		const root = column('<p>x</p>');
 		expect(leafBlockOf(document.createElement('p'), root)).toBeNull();
 		expect(leafBlockOf(root, root)).toBeNull();
+	});
+});
+
+describe('schema mixed holders (the mixed-holder rule)', () => {
+	const rows: Array<{ html: string; at: string; holder: boolean; mixed: boolean; n1: boolean }> = [
+		{ html: '<p>x</p>', at: 'p', holder: true, mixed: false, n1: false },
+		{ html: '<ul><li>x</li></ul>', at: 'li', holder: true, mixed: false, n1: false },
+		{ html: '<ul><li>x<ul><li>y</li></ul></li></ul>', at: 'li', holder: true, mixed: true, n1: false },
+		{ html: '<ul><li> <ul><li>y</li></ul></li></ul>', at: 'li', holder: false, mixed: false, n1: false },
+		{ html: '<ul><li><!-- c --><ul><li>y</li></ul></li></ul>', at: 'li', holder: false, mixed: false, n1: false },
+		{ html: '<ul><li>&nbsp;<ul><li>y</li></ul></li></ul>', at: 'li', holder: true, mixed: true, n1: false },
+		{ html: T('x<p>y</p>'), at: 'td', holder: true, mixed: true, n1: false },
+		{ html: '<div class="box">x<p>y</p></div>', at: 'div', holder: true, mixed: true, n1: false },
+		{ html: '<blockquote>x<p>y</p></blockquote>', at: 'blockquote', holder: true, mixed: true, n1: true },
+		{ html: '<blockquote><p>y</p></blockquote>', at: 'blockquote', holder: false, mixed: false, n1: true },
+		{ html: '<blockquote>x</blockquote>', at: 'blockquote', holder: true, mixed: false, n1: false },
+		{ html: '<ul><li>x</li></ul>', at: 'ul', holder: false, mixed: false, n1: false },
+	];
+	for (const r of rows) {
+		it(`${r.at} in ${r.html}`, () => {
+			const el = column(r.html).querySelector(r.at)!;
+			expect(isTextHolder(el), 'holder').toBe(r.holder);
+			expect(isMixedHolder(el), 'mixed').toBe(r.mixed);
+			expect(isN1Container(el), 'n1').toBe(r.n1);
+		});
+	}
+	it('the root is a mixed holder with loose text, and always an N1 container', () => {
+		const root = column('loose<p>a</p>');
+		expect(isTextHolder(root, root)).toBe(true);
+		expect(isMixedHolder(root, root)).toBe(true);
+		expect(isN1Container(root, root)).toBe(true);
+		expect(isTextHolder(column('<p>a</p> <p>b</p>'))).toBe(false);
+	});
+	it('isBareInline: whitespace counts only between inline nodes', () => {
+		const root = column('<p>a</p> x <b>y</b> <i>z</i> <p>b</p>');
+		const kids = Array.from(root.childNodes);
+		expect(kids.map((n) => isBareInline(n))).toEqual([false, true, true, true, true, false, false]);
 	});
 });
 

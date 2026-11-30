@@ -20,8 +20,12 @@
  * whole; headings are moved, never unwrapped; nothing outside the range is
  * touched.
  */
-import { isBlockRole, isDualRole, isTextBlock, roleOf } from './_stub-schema';
-import { comparePos, type Pos, type Sel } from './_stub-position';
+import { isBareInline, isBlockRole, isDualRole, isN1Container, isTextHolder, roleOf } from './schema';
+import { comparePos, domFromPos, elementAt, pathOf, type Pos, type Sel } from './position';
+import { keepingSel } from './sel-points';
+
+/** A leaf, or a mixed holder (`<li>text<ul>…</ul></li>`): see the mixed-holder rule in schema.ts. */
+const isTextBlock = (el: Element): boolean => isTextHolder(el);
 
 /** Element children `[from, to)` of a flow container (or the root). */
 export interface BlockRange {
@@ -84,18 +88,6 @@ const significant = (n: Node) => (n.nodeType === 3 ? !!n.textContent?.trim() : n
 const isBlockEl = (n: Node): n is Element => n.nodeType === 1 && isBlockRole(n as Element);
 const indexIn = (el: Element) => Array.prototype.indexOf.call(el.parentElement!.children, el) as number;
 const isFlowLike = (el: Element, root: Element) => el === root || roleOf(el) === 'flow';
-
-function pathOf(root: Element, el: Element): number[] {
-	const path: number[] = [];
-	for (let e: Element = el; e !== root; e = e.parentElement!) path.unshift(indexIn(e));
-	return path;
-}
-
-function elementAt(root: Element, path: number[]): Element | null {
-	let el: Element | null = root;
-	for (const i of path) el = el?.children[i] ?? null;
-	return el;
-}
 
 /** Copy every attribute; `id` is dropped when the source stays in the document. */
 function copyAttrs(from: Element, to: Element, opts: { skip?: string[] } = {}): void {
@@ -209,9 +201,12 @@ function ordered(sel: Sel): [Pos, Pos] {
 	return comparePos(sel.anchor, sel.focus) <= 0 ? [sel.anchor, sel.focus] : [sel.focus, sel.anchor];
 }
 
-/** Every text block under `root`, in document order. */
+/**
+ * Every text block under `root`, in document order (the root first when it holds bare
+ * inline content: its positions sort before its children's, as in `comparePos`).
+ */
 export function textBlocks(root: Element): Element[] {
-	const out: Element[] = [];
+	const out: Element[] = isTextHolder(root, root) ? [root] : [];
 	const walk = (el: Element) => {
 		for (const c of Array.from(el.children)) {
 			const role = roleOf(c);
@@ -291,7 +286,8 @@ export function blockRangeOf(root: Element, sel: Sel): BlockRange | null {
 		while (e.parentElement !== c) e = e.parentElement!;
 		return e;
 	};
-	return { container: c, from: indexIn(childOf(fromEl)), to: indexIn(childOf(toEl)) + 1 };
+	// An end that is the root's own bare text (a mixed holder) spans from its start or to its end
+	return { container: c, from: c === fromEl ? 0 : indexIn(childOf(fromEl)), to: c === toEl ? c.children.length : indexIn(childOf(toEl)) + 1 };
 }
 
 // ---------------------------------------------------------------------------
@@ -435,6 +431,7 @@ function liftItem(li: Element, t?: Track): void {
 		last.remove();
 	}
 	if (!list.children.length) list.remove();
+	else TOUCH(t, list);
 	TOUCH(t, ...(out.filter((n) => n.nodeType === 1) as Element[]));
 }
 
@@ -785,12 +782,64 @@ function restore(root: Element, m: Mark | null, fallback: Pos, t: Track): Pos {
 }
 
 /**
+ * The mixed-holder rule (schema.ts) for block transforms: bare inline content
+ * of the root or of a blockquote is N1's to wrap, so a transform that touches
+ * it first wraps each touched run in a `<p>` (the shape the normaliser would
+ * give it) and works on those paragraphs. Bare content of other containers
+ * (`<li>text<ul>…</ul></li>`, a cell, an author div) stays a text block for
+ * block type and alignment; range transforms (`rangeOp`: lists, quotes) wrap
+ * it too, except in a list item (which lists handle as an item).
+ */
+function wrapTouchedBareRuns(root: Element, sel: Sel, t: Track, rangeOp: boolean): Sel {
+	const holders = leavesOf(root, sel).filter((l) => roleOf(l) !== 'leaf' && (isN1Container(l, root) || (rangeOp && l.tagName !== 'LI')));
+	if (!holders.length) return sel;
+	const pa = domFromPos(root, sel.anchor);
+	const pb = domFromPos(root, sel.focus);
+	if (!pa || !pb) return sel;
+	const range = root.ownerDocument.createRange();
+	range.setStart(pa.node, pa.offset);
+	if (range.comparePoint(pb.node, pb.offset) < 0) range.setStart(pb.node, pb.offset);
+	else range.setEnd(pb.node, pb.offset);
+	const doc = root.ownerDocument;
+	return keepingSel(root, sel, () => {
+		for (const h of holders) {
+			const runs: Node[][] = [];
+			let run: Node[] = [];
+			for (const n of Array.from(h.childNodes)) {
+				if (isBareInline(n)) run.push(n);
+				else if (run.length) {
+					runs.push(run);
+					run = [];
+				}
+			}
+			if (run.length) runs.push(run);
+			for (const r of runs) {
+				const ends: Array<[Node, number]> = [
+					[range.startContainer, range.startOffset],
+					[range.endContainer, range.endOffset],
+				];
+				const touched =
+					r.some((n) => range.intersectsNode(n) || ends.some(([c]) => n === c || n.contains(c))) ||
+					ends.some(([c, o]) => c === h && (r.includes(h.childNodes[o - 1]) || r.includes(h.childNodes[o])));
+				if (!touched) continue;
+				const p = doc.createElement('p');
+				h.insertBefore(p, r[0]);
+				p.append(...r);
+				TOUCH(t, p);
+			}
+		}
+	});
+}
+
+/**
  * Run one block transform for a selection in a column root and return the
  * new selection (same leaves and offsets, paths remapped), the elements to
  * mark touched, and whether anything changed (when not, record nothing).
  */
-export function applyBlock(root: Element, sel: Sel, op: BlockOp): BlockResult {
+export function applyBlock(root: Element, sel0: Sel, op: BlockOp): BlockResult {
 	const t = track();
+	const rangeOp = op.type === 'toggleList' || op.type === 'toggleQuote' || op.type === 'wrapQuote';
+	const sel = wrapTouchedBareRuns(root, sel0, t, rangeOp);
 	const [a, b] = ordered(sel);
 	const forwards = a === sel.anchor;
 	const mA = bookmark(root, a, false);

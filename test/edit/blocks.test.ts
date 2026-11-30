@@ -10,84 +10,7 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { alignOf, applyBlock, blockRangeOf, blockStateOf, leavesOf, type BlockOp } from '../../src/edit/blocks';
-import { domFromPos, posFromDom, type Sel } from '../../src/edit/_stub-position';
-
-// ---------------------------------------------------------------------------
-// Markers
-
-const TO: Record<string, string> = { '|': '', '[': '', ']': '' };
-const FROM: Record<string, string> = { '': '|', '': '[', '': ']' };
-const ANY = /[-]/;
-
-const encode = (s: string) => s.split(/(<[^>]*>)/).map((part, i) => (i % 2 ? part : part.replace(/[|[\]]/g, (c) => TO[c]))).join('');
-
-function load(marked: string): { root: HTMLElement; sel: Sel } {
-	const root = document.createElement('div');
-	root.setAttribute('data-bf-content', '');
-	root.innerHTML = encode(marked);
-	document.body.replaceChildren(root);
-	const points: Record<string, { node: Node; offset: number }> = {};
-	for (;;) {
-		const walker = document.createTreeWalker(root, 4);
-		let found: Text | null = null;
-		for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-			if (ANY.test((n as Text).data)) {
-				found = n as Text;
-				break;
-			}
-		}
-		if (!found) break;
-		const i = found.data.search(ANY);
-		const ch = found.data[i];
-		found.deleteData(i, 1);
-		if (found.data) points[ch] = { node: found, offset: i };
-		else {
-			const parent = found.parentNode!;
-			points[ch] = { node: parent, offset: Array.prototype.indexOf.call(parent.childNodes, found) };
-			found.remove();
-		}
-	}
-	const pos = (p: { node: Node; offset: number } | undefined) => (p ? posFromDom(root, p.node, p.offset) : null);
-	const caret = pos(points['']);
-	const anchor = caret ?? pos(points['']);
-	const focus = caret ?? pos(points['']);
-	if (!anchor || !focus) throw new Error(`no selection in ${marked}`);
-	return { root, sel: { col: 'c', anchor, focus } };
-}
-
-function print(root: HTMLElement, sel: Sel): string {
-	const a = domFromPos(root, sel.anchor);
-	const f = domFromPos(root, sel.focus);
-	if (!a || !f) throw new Error('selection does not resolve: ' + JSON.stringify(sel));
-	const collapsed = a.node === f.node && a.offset === f.offset;
-	const marks = collapsed ? [{ ...a, ch: '|' }] : [{ ...a, ch: '[' }, { ...f, ch: ']' }];
-	// Insert the later point first, so the earlier one's offset still holds
-	const r = document.createRange();
-	marks.sort((x, y) => {
-		r.setStart(x.node, x.offset);
-		return -r.comparePoint(y.node, y.offset);
-	});
-	const clone = root.cloneNode(true) as HTMLElement;
-	const map = (n: Node): Node => {
-		const path: number[] = [];
-		for (let e = n; e !== root; e = e.parentNode!) path.unshift(Array.prototype.indexOf.call(e.parentNode!.childNodes, e));
-		let m: Node = clone;
-		for (const i of path) m = m.childNodes[i];
-		return m;
-	};
-	for (const m of marks) {
-		const node = map(m.node);
-		if (node.nodeType === 3) (node as Text).insertData(m.offset, m.ch);
-		else node.insertBefore(document.createTextNode(m.ch), node.childNodes[m.offset] ?? null);
-	}
-	return clone.innerHTML;
-}
-
-/** A marked string as the stub positions print it (canonical caret placement). */
-function canonical(marked: string): string {
-	const { root, sel } = load(marked);
-	return print(root, sel);
-}
+import { canonical, load, print } from './sel-markers';
 
 // ---------------------------------------------------------------------------
 // Rows
@@ -307,6 +230,7 @@ const alignRows: Row[] = [
 	{ name: 'pre', html: '<pre>a|</pre>', op: CENTER, expect: '<pre style="text-align: center;">a|</pre>' },
 	{ name: 'li', html: '<ul><li>a|</li><li>b</li></ul>', op: CENTER, expect: '<ul><li style="text-align: center;">a|</li><li>b</li></ul>' },
 	{ name: 'nested li', html: '<ul><li>outer<ul><li>in|ner</li></ul></li></ul>', op: CENTER, expect: '<ul><li>outer<ul><li style="text-align: center;">in|ner</li></ul></li></ul>' },
+	{ name: 'mixed root text: wrapped, then aligned', html: 'te|xt<p>a</p>', op: CENTER, expect: '<p style="text-align: center;">te|xt</p><p>a</p>' },
 	{ name: 'mixed li', html: '<ul><li>out|er<ul><li>inner</li></ul></li></ul>', op: CENTER, expect: '<ul><li style="text-align: center;">out|er<ul><li>inner</li></ul></li></ul>' },
 	{ name: 'li>p: the paragraph', html: '<ul><li><p>a|</p></li></ul>', op: CENTER, expect: '<ul><li><p style="text-align: center;">a|</p></li></ul>' },
 	{ name: 'blockquote>p: the paragraph', html: '<blockquote><p>a|</p></blockquote>', op: CENTER, expect: '<blockquote><p style="text-align: center;">a|</p></blockquote>' },
@@ -385,6 +309,8 @@ const rangeRows: RangeRow[] = [
 	{ name: 'mixed item and its nested item: the list', html: '<ul><li>[o<ul><li>a]</li></ul></li></ul>', range: ':0-1', leaves: 2 },
 	{ name: 'quote>p: the quote', html: '<blockquote><p>a|</p></blockquote>', range: '0:0-1', leaves: 1 },
 	{ name: 'bare quote: inline', html: '<blockquote>a|</blockquote>', range: '0:0-0', leaves: 1 },
+	{ name: 'mixed root text is a text block', html: 'lo|ose<p>a</p>', range: ':0-1', leaves: 1 },
+	{ name: 'mixed td text is a text block (range ops wrap it first)', html: tbl('<td>a|<p>x</p></td>'), range: ':0-1', leaves: 1 },
 	{ name: 'caption: the table', html: '<table><caption>c|</caption><tbody><tr><td>a</td></tr></tbody></table>', range: ':0-1', leaves: 1 },
 	{ name: 'node-selected hr', html: '<p>a</p>[<hr>]<p>b</p>', range: ':1-2', leaves: 0 },
 ];

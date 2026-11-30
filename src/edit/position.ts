@@ -12,16 +12,19 @@
  * container: `offset` is the index of the child it is before. A block atom
  * (`hr`, an embed) selected as a node is `anchor = gap(i)`, `focus = gap(i+1)`.
  *
- * Two kinds of text holder carry a caret:
+ * Two kinds of text holder carry a caret (the mixed-holder rule in schema.ts):
  * - a leaf block (`p`, `h2`, a bare-text `td`, ...);
  * - a flow container's own bare inline content (`<li>outer<ul>…</ul></li>`,
  *   legacy bare text in the root). Its position has the container's path and
- *   no `gap`; the offset counts its inline children only (block children and
- *   whitespace between blocks are skipped).
+ *   no `gap`; the offset counts its bare inline children only (`isBareInline`:
+ *   block children and whitespace between blocks are skipped).
+ *
+ * Offsets agree exactly with runs.ts (`runsLength(toRuns(holder))`, run by
+ * run); test/edit/integration.test.ts checks every holder in the corpus.
  *
  * Everything here is pure except `writeSel` (which sets the DOM selection).
  */
-import { isAtom, roleOf, type Role } from './_stub-schema';
+import { isAtom, isBareInline, isBlockRole as isBlockRoleEl, roleOf, type Role } from './schema';
 
 export interface Pos {
 	/** Element-child indexes from the column root down to the leaf (for a gap: to the flow container; [] is the root). */
@@ -54,8 +57,7 @@ export type SelHost = Document | { doc: Document | null | undefined };
 
 const roleIn = (el: Element, root: Element): Role => (el === root ? 'root' : roleOf(el));
 
-const BLOCKY = new Set<Role>(['root', 'flow', 'leaf', 'list', 'table-part', 'atom-block']);
-const isBlockRole = (el: Element, root: Element) => BLOCKY.has(roleIn(el, root));
+const isBlockRole = (el: Element, root: Element) => el === root || isBlockRoleEl(el);
 const isFlow = (el: Element, root: Element) => {
 	const r = roleIn(el, root);
 	return r === 'root' || r === 'flow';
@@ -101,21 +103,6 @@ function elementsBefore(el: Node, k: number): number {
 	return n;
 }
 
-const significant = (n: Node | null, root: Element): boolean =>
-	!!n && ((isText(n) && /\S/.test(n.data)) || (isEl(n) && !isBlockRole(n, root)));
-
-/**
- * Whether a child of a flow container is part of its bare inline content.
- * Whitespace-only text counts only between two inline neighbours (elsewhere it
- * is formatting between blocks).
- */
-function isInlineChild(n: Node, root: Element): boolean {
-	if (isEl(n)) return !isBlockRole(n, root);
-	if (!isText(n) || !n.length) return false;
-	if (/\S/.test(n.data)) return true;
-	return significant(n.previousSibling, root) && significant(n.nextSibling, root);
-}
-
 /* ------------------------------------------------------------------ */
 /* Scanning a text holder                                              */
 /* ------------------------------------------------------------------ */
@@ -153,7 +140,7 @@ function scan(root: Element, el: Element, anon: boolean, pt?: DomPoint): Scan {
 			if (pt && !at && pt.node === parent && pt.offset === i) at = { offset: total, chain };
 			if (i === kids.length) break;
 			const n = kids[i];
-			if (parent === el && anon && !isInlineChild(n, root)) continue;
+			if (parent === el && anon && !isBareInline(n)) continue;
 			if (isText(n)) {
 				if (n.length) {
 					if (pt && pt.node === n) at = { offset: total + Math.min(Math.max(pt.offset, 0), n.length), chain };
@@ -254,7 +241,7 @@ function edgeCaret(root: Element, el: Element, dir: 1 | -1): Pos | null {
 		if (isEl(k) && isBlockRole(k, root)) {
 			const p = edgeCaret(root, k, dir);
 			if (p) return p;
-		} else if ((role === 'root' || role === 'flow') && isInlineChild(k, root)) {
+		} else if ((role === 'root' || role === 'flow') && isBareInline(k)) {
 			const s = scan(root, el, true);
 			return holderPos(root, s, dir === 1 ? 0 : s.total);
 		}
@@ -310,12 +297,12 @@ export function posFromDom(root: Element, node: Node, offset: number, dir?: -1 |
 		let gapAt: number;
 		if (c === e) {
 			const kids = e.childNodes;
-			inline = (k > 0 && isInlineChild(kids[k - 1], root)) || (k < kids.length && isInlineChild(kids[k], root));
+			inline = (k > 0 && isBareInline(kids[k - 1])) || (k < kids.length && isBareInline(kids[k]));
 			gapAt = elementsBefore(e, k);
 		} else {
 			let child: Node = c;
 			while (child.parentNode !== e) child = child.parentNode!;
-			inline = isInlineChild(child, root);
+			inline = isBareInline(child);
 			gapAt = elementsBefore(e, indexOf(child));
 		}
 		if (!inline) return { block: pathOf(root, e), offset: gapAt, gap: true };
@@ -372,7 +359,7 @@ function structPos(root: Element, s: Element, c: Node, k: number, dir?: -1 | 1):
 function holderScan(root: Element, el: Element): Scan | null {
 	const role = roleIn(el, root);
 	if (role === 'leaf') return scan(root, el, false);
-	if ((role === 'root' || role === 'flow') && Array.from(el.childNodes).some((n) => isInlineChild(n, root))) return scan(root, el, true);
+	if ((role === 'root' || role === 'flow') && Array.from(el.childNodes).some((n) => isBareInline(n))) return scan(root, el, true);
 	return null;
 }
 
@@ -487,21 +474,44 @@ export function resolveSel(root: Element, sel: Sel): Sel {
 /**
  * Document order: -1, 0 or 1. Paths compare lexicographically, a gap's offset
  * acting as one more path step taken before that child's content; within one
- * leaf, offsets then side. A leaf position compares before blocks nested in
- * the same element (the bare text of `<li>outer<ul>…</ul></li>` comes first).
+ * leaf, offsets then side.
+ *
+ * A mixed holder's own position against a position inside one of its block
+ * children (`<li>ab<ul>…</ul>cd</li>`: is "cd" before or after the nested
+ * item?) can't be told from the paths alone. With `root`, the DOM decides.
+ * Without it, the holder's position sorts first (right for the common
+ * `<li>text<ul>…</ul></li>`, where the bare text leads).
  */
-export function comparePos(a: Pos, b: Pos): -1 | 0 | 1 {
+export function comparePos(a: Pos, b: Pos, root?: Element): -1 | 0 | 1 {
 	const ka = a.gap ? [...a.block, a.offset] : a.block;
 	const kb = b.gap ? [...b.block, b.offset] : b.block;
 	const n = Math.min(ka.length, kb.length);
 	for (let i = 0; i < n; i++) if (ka[i] !== kb[i]) return ka[i] < kb[i] ? -1 : 1;
-	if (ka.length !== kb.length) return ka.length < kb.length ? -1 : 1;
+	if (ka.length !== kb.length) {
+		if (root) {
+			const [h, o, sign] = ka.length < kb.length ? [a, kb, 1] : [b, ka, -1];
+			const d = !h.gap ? holderOrder(root, h, o[h.block.length]) : 0;
+			if (d) return (d * sign) as -1 | 1;
+		}
+		return ka.length < kb.length ? -1 : 1;
+	}
 	if (!!a.gap !== !!b.gap) return a.gap ? -1 : 1;
 	if (a.gap) return 0;
 	if (a.offset !== b.offset) return a.offset < b.offset ? -1 : 1;
 	const sa = a.side ?? -1;
 	const sb = b.side ?? -1;
 	return sa === sb ? 0 : sa < sb ? -1 : 1;
+}
+
+/** A holder position against element child `i` of the holder: -1 when it is before that child, 1 after, 0 unknown. */
+function holderOrder(root: Element, h: Pos, i: number): -1 | 0 | 1 {
+	const el = elementAt(root, h.block);
+	const child = el?.children[i];
+	const pt = child && domFromPos(root, h);
+	if (!child || !pt) return 0;
+	const r = root.ownerDocument.createRange();
+	r.setStart(pt.node, pt.offset);
+	return r.comparePoint(child, 0) >= 0 ? -1 : 1;
 }
 
 /** The same position (a missing side is -1). Compare resolved positions: `resolveCaret` makes side canonical. */
@@ -541,7 +551,7 @@ export function positionsIn(root: Element): Pos[] {
 			const kids = el.childNodes;
 			for (let i = 0; i <= el.children.length; i++) {
 				const k = nodeIndexOfElement(el, i);
-				const near = (k > 0 && isInlineChild(kids[k - 1], root)) || (k < kids.length && isInlineChild(kids[k], root));
+				const near = (k > 0 && isBareInline(kids[k - 1])) || (k < kids.length && isBareInline(kids[k]));
 				if (!near) out.push({ block: pathOf(root, el), offset: i, gap: true });
 			}
 		}

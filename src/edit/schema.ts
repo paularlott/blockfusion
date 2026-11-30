@@ -110,7 +110,7 @@ function atBlockLevel(el: Element): boolean {
 
 /** Tags that are blocks whatever their content or position. */
 function isBlockTag(t: string): boolean {
-	return LEAF_TAGS.has(t) || DUAL_TAGS.has(t) || LIST_TAGS.has(t) || t === 'table' || t === 'hr';
+	return LEAF_TAGS.has(t) || DUAL_TAGS.has(t) || LIST_TAGS.has(t) || TABLE_PART_TAGS.has(t) || t === 'hr';
 }
 
 const MEDIA_ONLY = set('img picture video audio iframe svg object embed canvas');
@@ -132,8 +132,10 @@ function isMediaFigure(el: Element): boolean {
 
 /**
  * True when the element is block-role in its parent: leaf-only, dual-role,
- * list, table or atom-block. Used for the dual-role test, so it never needs the
- * element's own flow/leaf role (no recursion).
+ * list, table part or atom-block. Used for the dual-role test, so it never
+ * needs the element's own flow/leaf role (no recursion). Agrees with
+ * `roleOf`: true exactly when the role is root, flow, leaf, list, table-part
+ * or atom-block (tested over the corpus).
  */
 export function isBlockRole(el: Element): boolean {
 	if (isRoot(el)) return true;
@@ -200,6 +202,11 @@ export function roleOf(el: Element): Role {
 	return 'opaque';
 }
 
+/** Dual-role by tag (blockquote, li, td, div, ...): a flow container or a leaf depending on content. */
+export function isDualRole(el: Element): boolean {
+	return DUAL_TAGS.has(tagOf(el));
+}
+
 /** True for the inline roles: mark, opaque, inline-atom. */
 export function isInlineRole(r: Role): boolean {
 	return r === 'mark' || r === 'opaque' || r === 'inline-atom';
@@ -237,30 +244,107 @@ export function atomAncestor(node: Node, root: Element): Element | null {
 	return found;
 }
 
+// ---- Text holders: leaves and bare inline content beside blocks -------------
+//
+// THE MIXED-HOLDER RULE (one rule for schema, position, runs, normalise, blocks)
+//
+// Inline content normally lives in a leaf. Author HTML also has bare inline
+// content directly in a flow container next to block children:
+// `<li>text<ul>…</ul></li>`, `<td>text<p>x</p></td>`, `<div>text<p>…</p></div>`,
+// legacy `loose<p>a</p>` in the column root. Such a container is a *mixed
+// holder*: the text holder of its bare inline children.
+//
+// - Bare inline children (`isBareInline`): inline elements (any inline role),
+//   and text that is not collapsible whitespace. Collapsible whitespace counts
+//   only between two such children (`a <b>b</b>`); elsewhere it is source
+//   formatting between blocks. Comments never count.
+// - `leafBlockOf(node)` gives the holder (the root included) for a node in or
+//   under a bare inline child; null for whitespace between blocks.
+// - Positions (position.ts) use the holder's path with no `gap`. Offsets count
+//   its bare inline children only, in document order, across every run of them
+//   in the container (block children and whitespace between blocks count 0).
+// - Runs (runs.ts): `toRuns(holder)` reads the same children; block children
+//   and whitespace between blocks are zero-width pass-through runs that no
+//   operation changes, so `runsLength` equals the position total.
+// - Normalise: N1 wraps each touched run in a `<p>` in the root and in a flow
+//   `blockquote` (those are never mixed hosts for N3-N7). In every other
+//   container (li, td, th, div, dd, ...) the bare content stays (valid,
+//   common): N4-N7 apply to its inline children when touched; N3 never does.
+// - Blocks (blocks.ts): li/td/div... holders are text blocks (retag wraps the
+//   bare content; lists/quotes move it). A transform touching the bare content
+//   of the root or a blockquote first wraps its runs in `<p>` (N1's shape) and
+//   works on those paragraphs.
+
+/** A child node that is significant beside blocks: an inline element, or text that is not collapsible whitespace. */
+function significantInline(n: Node | null): boolean {
+	if (!n) return false;
+	if (n.nodeType === 3) return !isCollapsible((n as Text).data);
+	return n.nodeType === 1 && !isBlockRole(n as Element);
+}
+
 /**
- * The leaf block holding a node, below `root`.
+ * True when a child node of a flow container (or the root) is part of its
+ * bare inline content (see the mixed-holder rule above).
+ */
+export function isBareInline(n: Node): boolean {
+	if (n.nodeType === 1) return !isBlockRole(n as Element);
+	if (n.nodeType !== 3 || !(n as Text).length) return false;
+	if (!isCollapsible((n as Text).data)) return true;
+	return significantInline(n.previousSibling) && significantInline(n.nextSibling);
+}
+
+/** True when the container has at least one bare inline child. */
+export function hasBareInline(el: Element): boolean {
+	for (let n = el.firstChild; n; n = n.nextSibling) if (isBareInline(n)) return true;
+	return false;
+}
+
+/** True for the root itself (by identity, or by its attribute). */
+const isRootOf = (el: Element, root?: Element): boolean => el === root || isRoot(el);
+
+/**
+ * True when the element holds inline content directly and carries a caret:
+ * a leaf, or a flow container or root with bare inline content (a mixed holder).
+ */
+export function isTextHolder(el: Element, root?: Element): boolean {
+	if (isRootOf(el, root)) return hasBareInline(el);
+	const r = roleOf(el);
+	return r === 'leaf' || (r === 'flow' && hasBareInline(el));
+}
+
+/** True for a mixed holder: a flow container or the root holding bare inline content beside its blocks. */
+export function isMixedHolder(el: Element, root?: Element): boolean {
+	return (isRootOf(el, root) || roleOf(el) === 'flow') && hasBareInline(el);
+}
+
+/** The containers N1 wraps bare inline runs in (root, flow blockquote): never mixed hosts for the leaf rules. */
+export function isN1Container(el: Element, root?: Element): boolean {
+	return isRootOf(el, root) || (tagOf(el) === 'blockquote' && roleOf(el) === 'flow');
+}
+
+/**
+ * The text holder of a node, below or at `root` (see the mixed-holder rule).
  *
  * - Inline content (text, marks, opaque elements, inline atoms) gives its leaf.
  * - A leaf gives itself.
- * - Inline content directly in a flow container other than the root (the
- *   mixed case `<li>text<ul>…</ul></li>`, which N1 leaves as it is) gives
- *   that container: it acts as the leaf for its inline children.
- * - Inline content directly in the root, a flow container itself, a list, a
- *   table part or anything inside an atom-block gives null.
+ * - A bare inline child of a flow container or the root (or anything inside
+ *   one) gives that container.
+ * - Whitespace between blocks, a flow container, a list, a table part,
+ *   anything inside an atom-block, and the root itself give null.
  */
 export function leafBlockOf(node: Node, root: Element): Element | null {
 	if (!root.contains(node) || node === root) return null;
-	let el: Element | null = node.nodeType === 1 ? (node as Element) : node.parentElement;
-	let fromInline = node.nodeType !== 1;
-	for (; el && el !== root; el = el.parentElement) {
-		const r = roleOf(el);
+	if (node.nodeType === 1) {
+		const r = roleOf(node as Element);
+		if (r === 'leaf') return node as Element;
+		if (!isInlineRole(r)) return null;
+	}
+	let child: Node = node;
+	for (let el = node.parentElement; el; child = el, el = el.parentElement) {
+		const r = isRootOf(el, root) ? 'root' : roleOf(el);
 		if (r === 'leaf') return el;
-		if (isInlineRole(r)) {
-			fromInline = true;
-			continue;
-		}
-		if (r === 'flow') return fromInline ? el : null;
-		return null; // list, table-part, atom-block
+		if (r === 'root' || r === 'flow') return isBareInline(child) ? el : null;
+		if (!isInlineRole(r)) return null; // list, table-part, atom-block
 	}
 	return null;
 }

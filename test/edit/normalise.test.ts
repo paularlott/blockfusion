@@ -27,6 +27,10 @@ const N1: NRow[] = [
 	{ name: 'RTL: neighbour attributes untouched', touch: 'root', html: '<p dir="rtl">שלום</p>עולם', expect: '<p dir="rtl">שלום</p><p>עולם</p>' },
 	{ name: 'caret stays in the wrapped text', seed: 'loose', html: '<p>a</p>lo|ose', expect: '<p>a</p><p>lo|ose</p>' },
 	{ name: 'typing line is left as it is', touch: 'root', html: `${TYPING}text`, expect: `${TYPING}<p>text</p>` },
+	// The mixed-holder rule (schema.ts): root and quote runs are N1's; the untouched run keeps its legacy tags
+	{ name: 'mixed root: the untouched run is left byte-identical', seed: 'two', html: '<b>one</b><p>a</p>two', expect: '<b>one</b><p>a</p><p>two</p>' },
+	{ name: 'mixed quote: only the touched run is wrapped, the other keeps <i>', seed: 'two', html: '<blockquote><i>one</i><p>a</p>two</blockquote>', expect: '<blockquote><i>one</i><p>a</p><p>two</p></blockquote>' },
+	{ name: 'mixed li: text after the nested list is left too (negative)', html: '<ul data-t><li>a<ul><li>n</li></ul>b</li></ul>', expect: '<ul><li>a<ul><li>n</li></ul>b</li></ul>' },
 	{ name: 'text deep in a mark directly in the root', seed: 'deep', html: '<p>a</p><strong><em>deep</em></strong>', expect: '<p>a</p><p><strong><em>deep</em></strong></p>' },
 ];
 
@@ -140,6 +144,7 @@ const N4: NRow[] = [
 	{ name: 'a mark holding only a space is kept', html: '<p data-t>a<strong> </strong>b</p>', expect: '<p>a<strong> </strong>b</p>' },
 	{ name: 'caret survives a merge', html: '<p data-t><strong>a</strong><strong>|b</strong></p>', expect: '<p><strong>a|b</strong></p>' },
 	{ name: 'untouched neighbour keeps its adjacent marks', html: '<p><strong>a</strong><strong>b</strong></p><p data-t>x</p>', expect: '<p><strong>a</strong><strong>b</strong></p><p>x</p>' },
+	{ name: 'mixed td: its inline children are normalised, its paragraph is not', html: `<table>${TABLE('<b data-t>x</b><p><b>y</b></p>')}</table>`, expect: `<table>${TABLE('<strong>x</strong><p><b>y</b></p>')}</table>`, rule: 'N5' },
 	{ name: 'mixed li: its inline children are normalised', html: '<ul><li data-t><strong>a</strong><strong>b</strong><ul><li>n</li></ul></li></ul>', expect: '<ul><li><strong>ab</strong><ul><li>n</li></ul></li></ul>' },
 	{ name: 'merge keeps the attributes of the mark (title)', html: '<p data-t><em title="t">a</em><em title="t">b</em></p>', expect: '<p><em title="t">ab</em></p>' },
 ];

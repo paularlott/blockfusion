@@ -25,6 +25,8 @@ import {
 	isFlow,
 	isInlineRole,
 	isKeptEmpty,
+	isMixedHolder,
+	isN1Container,
 	isRoot,
 	keepsWhitespace,
 	LEAF_TAGS,
@@ -41,11 +43,9 @@ import {
 	type ViolationRule,
 } from './schema';
 
-/** A DOM point: a node and an offset (characters in a text node, child index in an element). */
-export interface DomPoint {
-	node: Node;
-	offset: number;
-}
+import type { DomPoint } from './position';
+
+export type { DomPoint };
 
 export interface NormaliseCtx {
 	/** The column root ([data-bf-content]). */
@@ -398,9 +398,10 @@ class Engine {
 			while (top.parentElement && top.parentElement !== this.root && isInlineRole(roleOf(top.parentElement))) top = top.parentElement;
 			const parent = top.parentElement;
 			if (!parent) return;
-			if (isRoot(parent) || (tagOf(parent) === 'blockquote' && roleOf(parent) === 'flow')) seed(parent, top);
+			if (isN1Container(parent, this.root)) seed(parent, top);
 			const leaf = leafBlockOf(n, this.root);
-			if (leaf) {
+			// Bare inline content of the root or a quote is N1's (wrapped in a <p>), never a mixed host
+			if (leaf && !(roleOf(leaf) !== 'leaf' && isN1Container(leaf, this.root))) {
 				s.hosts.add(leaf);
 				anchors.push(leaf);
 				// A touched inline node stands for its leaf from now on (it may be retagged or merged away)
@@ -611,7 +612,7 @@ class Engine {
 	// ---- N1: bare inline in flow ----
 
 	private n1(flow: Element, which: 'all' | Set<Node>): void {
-		if (!(isRoot(flow) || (tagOf(flow) === 'blockquote' && roleOf(flow) === 'flow'))) return;
+		if (!isN1Container(flow, this.root)) return;
 		const runs: Node[][] = [];
 		let run: Node[] = [];
 		for (const c of Array.from(flow.childNodes)) {

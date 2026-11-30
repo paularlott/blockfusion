@@ -9,12 +9,19 @@
  * still open from the previous run, so content nobody touched re-renders to the same markup
  * byte for byte, and `renderInto` only replaces the leaf children that actually changed.
  *
- * Offsets follow the position encoding (2.4): each UTF-16 code unit of text counts 1, each
- * inline atom counts 1, element boundaries count 0, and the placeholder `<br>` of an empty
- * leaf counts 0. Comments count 0 (see `runWidths`).
+ * Offsets follow the position encoding (2.4) exactly, run by run: each UTF-16 code unit of
+ * text counts 1, each atom counts 1, element boundaries count 0, and the placeholder `<br>`
+ * of an empty leaf counts 0. Comments, empty elements (an `<a id>` target) and pass-through
+ * runs count 0 (see `runWidths`).
+ *
+ * A mixed holder (schema.ts, the mixed-holder rule: `<li>text<ul>…</ul></li>`, bare text in
+ * the root) is read like a leaf over its bare inline children; its block children and the
+ * whitespace between blocks become zero-width pass-through runs (`pass`) that no operation
+ * changes and rendering puts back as they are. A block met inside a leaf (before N2 hoists
+ * it) is a pass-through run too.
  */
 
-import { isAtom, roleOf } from './_stub-schema';
+import { formatStyle, isAtom, isBareInline, isBlockRole, parseStyle, roleOf } from './schema';
 import { STYLE_PROPS, sameMark, type Mark, type MarkSpec, type MarkType } from './marks';
 
 /** One inline ancestor of a run. Marks are splittable and mergeable; opaque elements are not. */
@@ -31,6 +38,8 @@ export interface Run {
 	text?: string;
 	atom?: Node;
 	stack: MarkRef[];
+	/** A zero-width node carried through unchanged: a block child of a mixed holder or of a leaf, or whitespace between blocks. */
+	pass?: true;
 	/** The text node this run was read from (kept by the first piece when a run is split). */
 	src?: Text;
 }
@@ -46,14 +55,20 @@ function refOf(el: Element): MarkRef {
 	};
 }
 
-/** Flatten a leaf's inline content into runs, in document order. */
+/**
+ * Flatten a text holder's inline content into runs, in document order: a leaf, or a mixed
+ * holder (its bare inline children; the rest pass through).
+ */
 export function toRuns(leaf: Element): Run[] {
 	const out: Run[] = [];
+	const mixed = roleOf(leaf) !== 'leaf';
 	const walk = (node: Node, stack: MarkRef[]): void => {
 		for (const child of Array.from(node.childNodes)) {
-			if (child.nodeType === 3) out.push({ text: (child as Text).data, stack, src: child as Text });
+			if (node === leaf && mixed && !isBareInline(child)) out.push({ atom: child, stack, pass: true });
+			else if (child.nodeType === 3) out.push({ text: (child as Text).data, stack, src: child as Text });
 			else if (child.nodeType !== 1) out.push({ atom: child, stack });
-			else if (isAtom(child) || blockInLeaf(child as Element)) out.push({ atom: child, stack });
+			else if (isAtom(child)) out.push({ atom: child, stack });
+			else if (isBlockRole(child as Element)) out.push({ atom: child, stack, pass: true });
 			else {
 				const inner = [...stack, refOf(child as Element)];
 				// An empty inline element still renders: keep it as a zero-width run.
@@ -66,15 +81,9 @@ export function toRuns(leaf: Element): Run[] {
 	return out;
 }
 
-/** A block-role element met inside a leaf is not entered (the normaliser hoists it; N2). */
-function blockInLeaf(el: Element): boolean {
-	const r = roleOf(el);
-	return r === 'leaf' || r === 'flow' || r === 'list' || r === 'table-part';
-}
-
 /** Width of each run in offset units. */
 export function runWidths(runs: Run[]): number[] {
-	const ws = runs.map(r => (r.text !== undefined ? r.text.length : r.atom!.nodeType === 1 ? 1 : 0));
+	const ws = runs.map(r => (r.pass ? 0 : r.text !== undefined ? r.text.length : r.atom!.nodeType === 1 ? 1 : 0));
 	// The placeholder <br> of an empty leaf counts 0: an empty leaf has one position.
 	let units = 0;
 	let br = -1;
@@ -93,41 +102,6 @@ export function runsLength(runs: Run[]): number {
 }
 
 /* ------------------------------------------------------------- mark identity */
-
-/** Split a style attribute into declarations, keeping values as written. */
-export function parseStyle(style: string): Array<[string, string]> {
-	const out: Array<[string, string]> = [];
-	let depth = 0;
-	let quote = '';
-	let start = 0;
-	const push = (decl: string): void => {
-		const i = decl.indexOf(':');
-		if (i < 0) return;
-		const prop = decl.slice(0, i).trim().toLowerCase();
-		const value = decl.slice(i + 1).trim();
-		if (prop) out.push([prop, value]);
-	};
-	for (let i = 0; i < style.length; i++) {
-		const c = style[i];
-		if (quote) {
-			if (c === '\\') i++;
-			else if (c === quote) quote = '';
-		} else if (c === '"' || c === "'") quote = c;
-		else if (c === '(') depth++;
-		else if (c === ')') depth = Math.max(0, depth - 1);
-		else if (c === ';' && depth === 0) {
-			push(style.slice(start, i));
-			start = i + 1;
-		}
-	}
-	push(style.slice(start));
-	return out;
-}
-
-/** Serialise declarations the way browsers write `style`: `a: 1; b: 2;`. */
-export function serialiseStyle(decls: Array<[string, string]>): string {
-	return decls.map(([p, v]) => `${p}: ${v};`).join(' ');
-}
 
 function attr(ref: MarkRef, name: string): string | undefined {
 	return ref.attrs.find(a => a[0] === name)?.[1];
@@ -175,33 +149,54 @@ function decorationTokens(value: string): string[] {
 	return value.toLowerCase().split(/\s+/).filter(Boolean);
 }
 
-/** The marks a ref carries (none for opaque refs). */
-export function refMarks(ref: MarkRef): Mark[] {
-	if (ref.opaque) return [];
-	switch (ref.tag) {
+/** A `font-weight` value that reads as bold: `bold`, `bolder`, or 700 and up. */
+function isBoldWeight(v: string): boolean {
+	const w = v.trim().toLowerCase();
+	if (w === 'bold' || w === 'bolder') return true;
+	const n = Number(w);
+	return Number.isFinite(n) && n >= 700;
+}
+
+/** The mark a tag carries, if any. */
+function tagMark(tag: string): Mark | null {
+	switch (tag) {
 		case 'strong':
 		case 'b':
-			return [{ type: 'bold' }];
+			return { type: 'bold' };
 		case 'em':
 		case 'i':
-			return [{ type: 'italic' }];
+			return { type: 'italic' };
 		case 'u':
-			return [{ type: 'underline' }];
+			return { type: 'underline' };
 		case 's':
 		case 'strike':
 		case 'del':
-			return [{ type: 'strike' }];
+			return { type: 'strike' };
 		case 'sub':
-			return [{ type: 'sub' }];
+			return { type: 'sub' };
 		case 'sup':
-			return [{ type: 'sup' }];
+			return { type: 'sup' };
 	}
+	return null;
+}
+
+/**
+ * The marks a ref carries (none for opaque refs): its tag's mark, then what its style says
+ * (`text-decoration` underline/line-through, `font-weight` bold or 700+, and the style mark
+ * properties).
+ */
+export function refMarks(ref: MarkRef): Mark[] {
+	if (ref.opaque) return [];
 	const out: Mark[] = [];
+	const t = tagMark(ref.tag);
+	if (t) out.push(t);
 	for (const [p, v] of declsOf(ref)) {
 		if (DECORATION.includes(p)) {
-			const t = decorationTokens(v);
-			if (t.includes('underline')) out.push({ type: 'underline' });
-			if (t.includes('line-through')) out.push({ type: 'strike' });
+			const tk = decorationTokens(v);
+			if (tk.includes('underline')) out.push({ type: 'underline' });
+			if (tk.includes('line-through')) out.push({ type: 'strike' });
+		} else if (p === 'font-weight') {
+			if (isBoldWeight(v)) out.push({ type: 'bold' });
 		} else if ((STYLE_PROPS as readonly string[]).includes(p)) out.push({ type: 'style', prop: p, value: v });
 	}
 	return out;
@@ -258,7 +253,7 @@ export function markRef(mark: Mark): MarkRef {
 		case 'sup':
 			return make('sup');
 		case 'style':
-			return make('span', serialiseStyle([[mark.prop, mark.value]]));
+			return make('span', formatStyle([[mark.prop, mark.value]]));
 	}
 }
 
@@ -271,8 +266,8 @@ function withStyle(ref: MarkRef, decls: Array<[string, string]>): MarkRef | null
 	}
 	const i = ref.attrs.findIndex(a => a[0] === 'style');
 	const attrs = ref.attrs.slice();
-	if (i < 0) attrs.push(['style', serialiseStyle(decls)]);
-	else attrs[i] = ['style', serialiseStyle(decls)];
+	if (i < 0) attrs.push(['style', formatStyle(decls)]);
+	else attrs[i] = ['style', formatStyle(decls)];
 	return { tag: ref.tag, attrs, opaque: false };
 }
 
@@ -290,6 +285,11 @@ function without(ref: MarkRef, spec: MarkSpec): MarkRef | null {
 	if (ref.opaque) return ref;
 	if (typeof spec === 'string') {
 		if (TAGS_OF[spec].includes(ref.tag)) return null;
+		if (spec === 'bold') {
+			const decls = declsOf(ref);
+			const next = decls.filter(([p, v]) => !(p === 'font-weight' && isBoldWeight(v)));
+			return next.length === decls.length ? ref : withStyle(ref, next);
+		}
 		if (spec !== 'underline' && spec !== 'strike') return ref;
 		const token = spec === 'underline' ? 'underline' : 'line-through';
 		const decls = declsOf(ref);
@@ -369,6 +369,23 @@ function startsOf(ws: number[]): number[] {
 interface EditCtx {
 	/** The ref continues outside the edited range (it is open in a neighbouring run). */
 	external(ref: MarkRef): boolean;
+	/** The refs every covered run's stack starts with (marks by identity, opaque refs by element). */
+	shared: MarkRef[];
+}
+
+/** Same element for sharing: opaque refs by source, marks by identity (edited marks lose their source and merge). */
+function sameIdentity(a: MarkRef, b: MarkRef): boolean {
+	if (a.opaque || b.opaque) return sameRef(a, b);
+	return a.tag === b.tag && markKey(a) === markKey(b);
+}
+
+/** The longest prefix the stacks share (by `sameIdentity`). */
+function sharedPrefix(stacks: MarkRef[][]): MarkRef[] {
+	if (!stacks.length) return [];
+	const s0 = stacks[0];
+	let n = 0;
+	while (n < s0.length && stacks.every(s => n < s.length && sameIdentity(s[n], s0[n]))) n++;
+	return s0.slice(0, n);
 }
 
 function sameStack(a: MarkRef[], b: MarkRef[]): boolean {
@@ -402,10 +419,12 @@ function editRange(runs: Run[], from: number, to: number, f: (stack: MarkRef[], 
 	for (let i = last + 1; i < rs.length; i++) if (ws[i] > 0) { after = rs[i].stack; break; }
 	const ctx: EditCtx = {
 		external: ref => before.some(r => sameRef(r, ref)) || after.some(r => sameRef(r, ref)),
+		shared: sharedPrefix(rs.filter((r, i) => covered(i) && ws[i] > 0).map(r => r.stack)),
 	};
 	const out: Run[] = [];
 	rs.forEach((orig, i) => {
-		if (!covered(i)) {
+		// Pass-through runs (blocks of a mixed holder) are never formatted.
+		if (!covered(i) || orig.pass) {
 			out.push(orig);
 			return;
 		}
@@ -453,14 +472,31 @@ function pruneEdges(runs: Run[], from: number, to: number): Run[] {
 }
 
 /** Index at which a new ref of `rank` goes: below opaque and continuing refs, then by rank. */
+/**
+ * Index at which a new ref of `rank` goes in one covered run's stack.
+ *
+ * Canonical slot (2.3): below opaque refs and refs that continue outside the range, then by
+ * rank. Owner decision: fewer elements win over strict canonical order, so the new ref never
+ * goes deeper than the prefix all covered runs share. Italic over `ab<strong>cd</strong>ef`
+ * gives one `em` around the strong (`a<em>b<strong>cd</strong>e</em>f`), and bold over
+ * `x<a>link</a>y` one `strong` around the link. A ref that continues outside the range (a
+ * link only partly covered) always stays above the new one, so an opaque element is never
+ * split (R5): the new mark goes inside it.
+ */
 function slotFor(stack: MarkRef[], rank: number, ctx: EditCtx): number {
 	let base = 0;
 	stack.forEach((r, i) => {
-		if (r.opaque || ctx.external(r)) base = i + 1;
+		if (ctx.external(r)) base = i + 1;
 	});
-	let i = base;
-	while (i < stack.length && rankOf(stack[i]) <= rank) i++;
-	return i;
+	let canonical = 0;
+	stack.forEach((r, i) => {
+		if (r.opaque) canonical = i + 1;
+	});
+	canonical = Math.max(canonical, base);
+	while (canonical < stack.length && rankOf(stack[canonical]) <= rank) canonical++;
+	let shared = 0;
+	while (shared < stack.length && shared < ctx.shared.length && sameIdentity(stack[shared], ctx.shared[shared])) shared++;
+	return Math.max(base, Math.min(canonical, shared));
 }
 
 /* --------------------------------------------------------------- operations */

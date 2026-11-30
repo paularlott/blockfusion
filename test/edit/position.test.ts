@@ -226,6 +226,13 @@ const posRows: PosRow[] = [
 	{ name: 'div: bare', html: '<div>te|xt</div>', pos: P([0], 2) },
 	{ name: 'figure: caption', html: '<figure><img src="x.png" alt=""><figcaption>c|ap</figcaption></figure>', pos: P([0, 1], 1) },
 	{ name: 'root: legacy bare text', html: 'bare| text<p>x</p>', pos: P([], 4) },
+	// The mixed-holder rule (schema.ts): container path, offsets over bare inline children only
+	{ name: 'mixed: root text after a block continues the count', html: 'ab<p>x</p>c|d', pos: P([], 3) },
+	{ name: 'mixed: loose br in the root counts 1', html: 'loose<p>a</p><br>|<p>b</p>', pos: P([], 6), canon: 'loose<p>a</p><br>|<p>b</p>' },
+	{ name: 'mixed: li text after a nested list', html: '<ul><li>ab<ul><li>x</li></ul>c|d</li></ul>', pos: P([0, 0], 3) },
+	{ name: 'mixed: td text beside a paragraph', html: '<table><tbody><tr><td>te|xt<p>x</p></td></tr></tbody></table>', pos: P([0, 0, 0, 0], 2) },
+	{ name: 'mixed: author div, whitespace between blocks skipped', html: '<div class="b"><p>x</p> ab|c <p>y</p></div>', pos: P([0], 3) },
+	{ name: 'mixed: mark in a mixed li', html: '<ul><li><b>a|b</b><ul><li>x</li></ul></li></ul>', pos: P([0, 0], 1) },
 
 	// Gaps
 	{ name: 'gap: empty column', html: '|', pos: G([], 0) },
@@ -465,7 +472,7 @@ describe('round trip over the corpus', () => {
 			for (const a of all) {
 				for (const b of all) {
 					const dom = Math.sign(domOrder(a.d, b.d));
-					const pos = comparePos(a.p, b.p);
+					const pos = comparePos(a.p, b.p, root);
 					if (dom !== 0) expect(pos, `${html} ${JSON.stringify(a.p)} vs ${JSON.stringify(b.p)}`).toBe(dom);
 					else expect(pos, `${html} ${JSON.stringify(a.p)} vs ${JSON.stringify(b.p)}`).toBe(0);
 				}

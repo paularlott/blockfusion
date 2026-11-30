@@ -8,7 +8,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { roleOf } from '../../src/edit/_stub-schema';
+import { roleOf } from '../../src/edit/schema';
 import type { Mark, MarkSpec } from '../../src/edit/marks';
 import {
 	addMark,
@@ -194,10 +194,16 @@ const ROWS: Row[] = [
 	{ name: 'italic inside bold', html: '<strong>bold text</strong>', op: italic, from: 5, to: 9, expect: '<strong>bold <em>text</em></strong>' },
 	{ name: 'bold inside italic', html: '<em>italic</em>', op: bold, from: 2, to: 4, expect: '<em>it<strong>al</strong>ic</em>' },
 	{ name: 'bold over a whole em: canonical order', html: '<em>x</em>', op: bold, from: 0, to: 1, expect: '<strong><em>x</em></strong>' },
-	{ name: 'italic across a bold edge', html: 'ab<strong>cd</strong>ef', op: italic, from: 1, to: 5, expect: 'a<em>b</em><strong><em>cd</em></strong><em>e</em>f' },
+	// Owner decision: fewer elements over strict canonical order
+	{ name: 'italic across a bold edge: one em around the strong', html: 'ab<strong>cd</strong>ef', op: italic, from: 1, to: 5, expect: 'a<em>b<strong>cd</strong>e</em>f' },
+	{ name: 'bold across an em: one strong', html: 'ab<em>cd</em>ef', op: bold, from: 0, to: 6, expect: '<strong>ab<em>cd</em>ef</strong>' },
+	{ name: 'italic over part of a bold run stays inside it', html: '<strong>abcd</strong>', op: italic, from: 1, to: 3, expect: '<strong>a<em>bc</em>d</strong>' },
+	{ name: 'bold over text and a whole code element: one strong', html: 'a <code>b</code> c', op: bold, from: 0, to: 5, expect: '<strong>a <code>b</code> c</strong>' },
+	{ name: 'bold over a link partly covered: inside the link, link not split', html: LINK, op: bold, from: 6, to: 17, expect: 'see <a href="#l">th<strong>is link</strong></a><strong> end</strong>' },
 	{ name: 'italic over two adjacent strongs merges them', html: '<strong>a</strong><strong>b</strong>', op: italic, from: 0, to: 2, expect: '<strong><em>ab</em></strong>' },
 	{ name: 'bold into a link: marks go inside, one link', html: LINK, op: bold, from: 2, to: 7, expect: 'se<strong>e </strong><a href="#l"><strong>thi</strong>s link</a> end' },
-	{ name: 'bold over a whole link', html: LINK, op: bold, from: 0, to: 17, expect: '<strong>see </strong><a href="#l"><strong>this link</strong></a><strong> end</strong>' },
+	{ name: 'bold over a link and the text around it: one strong', html: LINK, op: bold, from: 0, to: 17, expect: '<strong>see <a href="#l">this link</a> end</strong>' },
+	{ name: 'bold over exactly a whole link: inside it', html: LINK, op: bold, from: 4, to: 13, expect: 'see <a href="#l"><strong>this link</strong></a> end' },
 	{ name: 'bold inside a link keeps its attributes', html: '<a href="/x" class="btn" target="_blank">click here</a>', op: bold, from: 0, to: 5, expect: '<a href="/x" class="btn" target="_blank"><strong>click</strong> here</a>' },
 	{ name: 'italic inside a mark keeps its attributes', html: '<strong title="t" data-x="1">abc</strong>', op: italic, from: 1, to: 2, expect: '<strong title="t" data-x="1">a<em>b</em>c</strong>' },
 	{ name: 'underline', html: 'abc', op: { add: { type: 'underline' } }, from: 0, to: 1, expect: '<span style="text-decoration-line: underline;">a</span>bc' },
@@ -232,6 +238,10 @@ const ROWS: Row[] = [
 	{ name: 'bold off <b>', html: '<b>bold</b> and <i>italic</i>', op: unbold, from: 0, to: 4, expect: 'bold and <i>italic</i>' },
 	{ name: 'bold off the middle of <b>', html: '<b>bold</b> and <i>italic</i>', op: unbold, from: 1, to: 3, expect: '<b>b</b>ol<b>d</b> and <i>italic</i>' },
 	{ name: 'bold off keeps the mark attributes on both halves', html: '<strong title="t" data-x="1">abc</strong>', op: unbold, from: 1, to: 2, expect: '<strong title="t" data-x="1">a</strong>b<strong title="t" data-x="1">c</strong>' },
+	{ name: 'bold over font-weight bold is a no-op', html: '<span style="font-weight: bold;">ab</span>', op: bold, from: 0, to: 2, expect: '<span style="font-weight: bold;">ab</span>' },
+	{ name: 'bold off takes font-weight: 700 off a style span', html: '<span style="color: red; font-weight: 700;">ab</span>', op: unbold, from: 0, to: 2, expect: '<span style="color: red;">ab</span>' },
+	{ name: 'bold off drops a span that only had font-weight', html: 'a<span style="font-weight: bold;">b</span>c', op: unbold, from: 0, to: 3, expect: 'abc' },
+	{ name: 'bold off leaves font-weight: 400', html: '<span style="font-weight: 400;">ab</span>', op: unbold, from: 0, to: 2, expect: '<span style="font-weight: 400;">ab</span>' },
 	{ name: 'italic off nested in bold', html: '<strong><em>both</em></strong>', op: { remove: 'italic' }, from: 0, to: 4, expect: '<strong>both</strong>' },
 	{ name: 'bold off inside em', html: '<em>a<strong>b</strong>c</em>', op: unbold, from: 0, to: 3, expect: '<em>abc</em>' },
 	{ name: 'bold off splits strong around code (code hoisted)', html: 'x<strong>a<code>bc</code>d</strong>', op: unbold, from: 2, to: 3, expect: 'x<strong>a</strong><code>b<strong>c</strong></code><strong>d</strong>' },
@@ -309,6 +319,13 @@ describe('marksAt / marksIn', () => {
 		{ html: '<span class="x" style="color: red;">opaque</span>', at: 2, expect: [] },
 		{ html: '<strong><br></strong>', at: 0, expect: ['bold'] },
 		{ html: '<sub>2</sub>', at: 1, expect: ['sub'] },
+		// Owner decision: font-weight bold / 700+ in a style span reads as bold
+		{ html: '<span style="font-weight: bold;">x</span>', at: 1, expect: ['bold'] },
+		{ html: '<span style="font-weight: 700;">x</span>', at: 1, expect: ['bold'] },
+		{ html: '<span style="font-weight: 900; color: red;">x</span>', at: 1, expect: ['bold', 'color=red'] },
+		{ html: '<span style="font-weight: 600;">x</span>', at: 1, expect: [] },
+		{ html: '<span style="font-weight: normal;">x</span>', at: 1, expect: [] },
+		{ html: '<span class="x" style="font-weight: bold;">x</span>', at: 1, expect: [] },
 		{ html: 'שלום <strong>עולם</strong>', at: 7, expect: ['bold'] },
 		// marksIn
 		{ html: '<strong>ab</strong>c', at: 0, to: 3, expect: [] },
@@ -322,6 +339,49 @@ describe('marksAt / marksIn', () => {
 			const runs = toRuns(leafOf(r.html));
 			const got = r.to === undefined ? marksAt(runs, r.at, r.side) : marksIn(runs, r.at, r.to);
 			expect(got.map(name)).toEqual(r.expect);
+		});
+	}
+});
+
+/* ------------------------------------------------------------ mixed holders */
+
+describe('mixed holders (schema mixed-holder rule)', () => {
+	const holder = (html: string, tag: string): Element => {
+		const root = document.createElement('div');
+		root.setAttribute('data-bf-content', '');
+		root.innerHTML = html;
+		return tag === ':root' ? root : root.querySelector(tag)!;
+	};
+	const rows: Array<{ name: string; html: string; at: string; len: number; op?: Op; from?: number; to?: number; expect?: string }> = [
+		{ name: 'li: bare text then a nested list', html: '<ul><li>ab<ul><li>x</li></ul></li></ul>', at: 'li', len: 2 },
+		{ name: 'li: text both sides of a nested list', html: '<ul><li>ab<ul><li>x</li></ul>cd</li></ul>', at: 'li', len: 4 },
+		{ name: 'whitespace between blocks counts 0', html: '<div class="b">ab <p>x</p> <p>y</p></div>', at: 'div', len: 3 },
+		{ name: 'root: legacy bare text and a loose br', html: 'loose<p>a</p><br><p>b</p>', at: ':root', len: 6 },
+		{ name: 'placeholder br of a mixed holder counts 0', html: '<ul><li><br><ul><li>x</li></ul></li></ul>', at: 'li', len: 0 },
+		{
+			name: 'bold over both runs leaves the nested list alone',
+			html: '<ul><li>ab<ul><li>x</li></ul>cd</li></ul>',
+			at: 'li',
+			len: 4,
+			op: bold,
+			from: 0,
+			to: 4,
+			expect: '<strong>ab</strong><ul><li>x</li></ul><strong>cd</strong>',
+		},
+		{ name: 'bold in a mixed cell', html: '<table><tbody><tr><td>ab<p>x</p></td></tr></tbody></table>', at: 'td', len: 2, op: bold, from: 0, to: 2, expect: '<strong>ab</strong><p>x</p>' },
+	];
+	for (const r of rows) {
+		it(r.name, () => {
+			const el = holder(r.html, r.at);
+			const before = el.innerHTML;
+			expect(runsLength(toRuns(el))).toBe(r.len);
+			expect(htmlOf(render(toRuns(el), document))).toBe(before);
+			if (r.op) {
+				const block = el.querySelector('ul, p');
+				editLeaf(el, (runs) => apply(runs, r.op!, r.from!, r.to!));
+				expect(el.innerHTML).toBe(r.expect);
+				expect(el.querySelector('ul, p')).toBe(block);
+			}
 		});
 	}
 });
