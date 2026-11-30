@@ -8,7 +8,7 @@
  * closes and focus goes back to the text.
  */
 import { addRecent, charGroups, recentChars, searchGroups, type CharGroup } from '../../commands/specialchars';
-import { authorSpaces } from '../../commands/text';
+import { authorSpaces } from '../../commands/normalise-legacy';
 import type { Editor } from '../../editor';
 import type { NamedValue } from '../../types';
 import { field, input, openDialog } from '../dialog';

@@ -1,0 +1,227 @@
+{
+	"mid × letter": [
+		"locality"
+	],
+	"mid × space": [
+		"locality"
+	],
+	"mid × two-spaces": [
+		"locality"
+	],
+	"mid × shift-enter": [
+		"locality"
+	],
+	"mid × backspace": [
+		"locality"
+	],
+	"mid × bold": [
+		"locality"
+	],
+	"mid × underline": [
+		"locality"
+	],
+	"mid × strike": [
+		"locality"
+	],
+	"mid × subscript": [
+		"locality"
+	],
+	"mid × superscript": [
+		"locality"
+	],
+	"mid × bold-twice": [
+		"locality"
+	],
+	"mid × bold-italic-toolbar": [
+		"locality"
+	],
+	"mid × bold-type-off-type": [
+		"locality"
+	],
+	"mid × bold-B-off-space": [
+		"locality"
+	],
+	"mid × bold-off": [
+		"locality"
+	],
+	"mid × bold-off-paste": [
+		"locality"
+	],
+	"mid × p": [
+		"locality"
+	],
+	"mid × h1": [
+		"locality",
+		"pressed"
+	],
+	"mid × h2": [
+		"locality",
+		"pressed"
+	],
+	"mid × pre": [
+		"locality",
+		"pressed"
+	],
+	"mid × ul": [
+		"locality"
+	],
+	"mid × ol": [
+		"locality"
+	],
+	"mid × ul-ol": [
+		"locality"
+	],
+	"mid × ul-off": [
+		"locality"
+	],
+	"mid × indent": [
+		"locality"
+	],
+	"mid × outdent": [
+		"locality"
+	],
+	"mid × quote": [
+		"locality"
+	],
+	"mid × align-center": [
+		"locality"
+	],
+	"mid × align-right": [
+		"locality"
+	],
+	"mid × align-center-left": [
+		"locality"
+	],
+	"mid × clear": [
+		"locality"
+	],
+	"mid × paste-plain": [
+		"locality"
+	],
+	"mid × paste-inline": [
+		"locality"
+	],
+	"mid × arrow-up-2-paste": [
+		"locality"
+	],
+	"end × letter": [
+		"locality"
+	],
+	"end × space": [
+		"locality"
+	],
+	"end × two-spaces": [
+		"locality"
+	],
+	"end × enter": [
+		"locality"
+	],
+	"end × enter-enter": [
+		"locality"
+	],
+	"end × shift-enter": [
+		"locality"
+	],
+	"end × delete": [
+		"locality"
+	],
+	"end × bold": [
+		"locality"
+	],
+	"end × italic": [
+		"locality"
+	],
+	"end × underline": [
+		"locality"
+	],
+	"end × strike": [
+		"locality"
+	],
+	"end × subscript": [
+		"locality"
+	],
+	"end × superscript": [
+		"locality"
+	],
+	"end × bold-twice": [
+		"locality"
+	],
+	"end × bold-italic-toolbar": [
+		"locality"
+	],
+	"end × bold-type-off-type": [
+		"locality"
+	],
+	"end × bold-B-off-space": [
+		"locality"
+	],
+	"end × bold-off": [
+		"locality"
+	],
+	"end × bold-off-enter": [
+		"locality"
+	],
+	"end × bold-off-paste": [
+		"locality"
+	],
+	"end × p": [
+		"locality"
+	],
+	"end × h1": [
+		"locality",
+		"pressed"
+	],
+	"end × h2": [
+		"locality",
+		"pressed"
+	],
+	"end × pre": [
+		"locality",
+		"pressed"
+	],
+	"end × ul": [
+		"locality"
+	],
+	"end × ol": [
+		"locality"
+	],
+	"end × ul-ol": [
+		"locality"
+	],
+	"end × ul-off": [
+		"locality"
+	],
+	"end × indent": [
+		"locality"
+	],
+	"end × outdent": [
+		"locality"
+	],
+	"end × quote": [
+		"locality"
+	],
+	"end × align-center": [
+		"locality"
+	],
+	"end × align-right": [
+		"locality"
+	],
+	"end × align-center-left": [
+		"locality"
+	],
+	"end × clear": [
+		"locality"
+	],
+	"end × paste-plain": [
+		"locality"
+	],
+	"end × paste-lines": [
+		"locality"
+	],
+	"end × paste-inline": [
+		"locality"
+	],
+	"end × paste-blocks": [
+		"locality"
+	]
+}

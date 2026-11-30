@@ -22,7 +22,7 @@ import {
 	tableGrid,
 	MERGED_MESSAGE,
 } from '../src/commands/table';
-import { trailingBreaks } from '../src/commands/text';
+import { trailingBreaks } from '../src/commands/normalise-legacy';
 import { loadHTML } from '../src/converters/convert';
 import { builtinConverters, registerBuiltinConverters } from '../src/converters/index';
 import { cleanPaste } from '../src/paste/clean';

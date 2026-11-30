@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { captionAt, insertCaptionText } from '../src/commands/table';
-import { snapshotSpans, tidySpans, trailingBreaks } from '../src/commands/text';
+import { snapshotSpans, tidySpans, trailingBreaks } from '../src/commands/normalise-legacy';
 import { caretPosOf, dropTypingLines, edgeCaret, endsWithoutText, rangeAtCaretPos, typingLine } from '../src/ui/canvas';
 
 const LINE = '<p data-bf-typing="" data-bf-ui="data-bf-typing">';
@@ -224,7 +224,7 @@ describe('typing lines', () => {
 
 describe('spaces around inline elements', () => {
 	it('makes a typed non-breaking space between a word and a link an ordinary space, keeping the caret', async () => {
-		const { tidyEdgeSpaces } = await import('../src/commands/text');
+		const { tidyEdgeSpaces } = await import('../src/commands/normalise-legacy');
 		const el = box('<p>a <a href="#">link</a> and</p>');
 		const t = el.querySelector('p')!.firstChild as Text;
 		const r = document.createRange();
@@ -238,7 +238,7 @@ describe('spaces around inline elements', () => {
 		getSelection()!.removeAllRanges();
 	});
 	it('keeps double spaces, spaces in pre, and a non-breaking space the author inserted', async () => {
-		const { authorSpaces, tidyEdgeSpaces } = await import('../src/commands/text');
+		const { authorSpaces, tidyEdgeSpaces } = await import('../src/commands/normalise-legacy');
 		const el = box('<p>a  <a href="#">x</a></p><pre>b <b>y</b></pre><p>Fig.<a href="#">3</a></p>');
 		const mine = document.createTextNode(' ');
 		authorSpaces.add(mine);
@@ -247,7 +247,7 @@ describe('spaces around inline elements', () => {
 		expect(el.innerHTML).toBe('<p>a  <a href="#">x</a></p><pre>b <b>y</b></pre><p>Fig. <a href="#">3</a></p>'.replace(/ /g, '&nbsp;'));
 	});
 	it('saves a space typed at the end of a block as an ordinary one', async () => {
-		const { trailingSpaces } = await import('../src/commands/text');
+		const { trailingSpaces } = await import('../src/commands/normalise-legacy');
 		const el = box('<h3>Right column </h3><p>two  </p><p> </p>');
 		trailingSpaces(el);
 		expect(el.innerHTML).toBe('<h3>Right column </h3><p>two&nbsp;&nbsp;</p><p>&nbsp;</p>');

@@ -1,0 +1,44 @@
+{
+	"start × paste-lines": [
+		"styles"
+	],
+	"start × paste-inline": [
+		"styles"
+	],
+	"start × paste-blocks": [
+		"styles"
+	],
+	"mid × paste-lines": [
+		"styles"
+	],
+	"mid × paste-blocks": [
+		"styles"
+	],
+	"end × paste-lines": [
+		"styles"
+	],
+	"end × paste-inline": [
+		"styles"
+	],
+	"end × paste-blocks": [
+		"styles"
+	],
+	"word × clear": [
+		"artefacts"
+	],
+	"word × paste-lines": [
+		"styles"
+	],
+	"word × paste-blocks": [
+		"styles"
+	],
+	"backwards × clear": [
+		"artefacts"
+	],
+	"backwards × paste-lines": [
+		"styles"
+	],
+	"backwards × paste-blocks": [
+		"styles"
+	]
+}

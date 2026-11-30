@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normaliseContent } from '../src/commands/text';
+import { normaliseContent } from '../src/commands/normalise-legacy';
 import { parseAttrText } from '../src/ui/dialogs/settings';
 
 describe('normaliseContent', () => {
@@ -26,7 +26,7 @@ describe('custom attribute parsing', () => {
 
 describe('looseBreaks', () => {
 	it('drops a line break left straight in the column between blocks, not one that is all there is', async () => {
-		const { looseBreaks, semanticInline } = await import('../src/commands/text');
+		const { looseBreaks, semanticInline } = await import('../src/commands/normalise-legacy');
 		const el = document.createElement('div');
 		el.innerHTML = '<table><tbody><tr><td>a</td></tr></tbody></table><br><p>b<br>c</p>';
 		looseBreaks(el);

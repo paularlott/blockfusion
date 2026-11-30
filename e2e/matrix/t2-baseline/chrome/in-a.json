@@ -1,0 +1,161 @@
+{
+	"mid × letter": [
+		"pressed"
+	],
+	"mid × space": [
+		"pressed"
+	],
+	"mid × two-spaces": [
+		"pressed"
+	],
+	"mid × enter": [
+		"pressed"
+	],
+	"mid × enter-enter": [
+		"pressed"
+	],
+	"mid × shift-enter": [
+		"pressed"
+	],
+	"mid × backspace": [
+		"pressed"
+	],
+	"mid × delete": [
+		"pressed"
+	],
+	"mid × tab": [
+		"pressed"
+	],
+	"mid × shift-tab": [
+		"pressed"
+	],
+	"mid × p": [
+		"pressed"
+	],
+	"mid × h1": [
+		"pressed"
+	],
+	"mid × h2": [
+		"pressed"
+	],
+	"mid × pre": [
+		"pressed"
+	],
+	"mid × ul": [
+		"pressed"
+	],
+	"mid × ol": [
+		"pressed"
+	],
+	"mid × ul-ol": [
+		"pressed"
+	],
+	"mid × ul-off": [
+		"pressed"
+	],
+	"mid × indent": [
+		"pressed"
+	],
+	"mid × outdent": [
+		"pressed"
+	],
+	"mid × quote": [
+		"pressed"
+	],
+	"mid × align-center": [
+		"pressed"
+	],
+	"mid × align-right": [
+		"pressed"
+	],
+	"mid × align-center-left": [
+		"pressed"
+	],
+	"mid × clear": [
+		"pressed"
+	],
+	"mid × paste-plain": [
+		"pressed"
+	],
+	"mid × paste-inline": [
+		"pressed"
+	],
+	"mid × type-undo": [
+		"pressed"
+	],
+	"mid × type-enter-type-undo": [
+		"pressed"
+	],
+	"before-a × enter": [
+		"pressed"
+	],
+	"before-a × enter-enter": [
+		"pressed"
+	],
+	"before-a × shift-enter": [
+		"pressed"
+	],
+	"end-a × backspace": [
+		"pressed"
+	],
+	"end-a × delete": [
+		"pressed"
+	],
+	"end-a × tab": [
+		"pressed"
+	],
+	"end-a × shift-tab": [
+		"pressed"
+	],
+	"end-a × p": [
+		"pressed"
+	],
+	"end-a × h1": [
+		"pressed"
+	],
+	"end-a × h2": [
+		"pressed"
+	],
+	"end-a × pre": [
+		"pressed"
+	],
+	"end-a × ul": [
+		"pressed"
+	],
+	"end-a × ol": [
+		"pressed"
+	],
+	"end-a × ul-ol": [
+		"pressed"
+	],
+	"end-a × ul-off": [
+		"pressed"
+	],
+	"end-a × indent": [
+		"pressed"
+	],
+	"end-a × outdent": [
+		"pressed"
+	],
+	"end-a × quote": [
+		"pressed"
+	],
+	"end-a × align-center": [
+		"pressed"
+	],
+	"end-a × align-right": [
+		"pressed"
+	],
+	"end-a × align-center-left": [
+		"pressed"
+	],
+	"end-a × clear": [
+		"pressed"
+	],
+	"end-a × type-undo": [
+		"pressed"
+	],
+	"end-a × type-enter-type-undo": [
+		"pressed"
+	]
+}

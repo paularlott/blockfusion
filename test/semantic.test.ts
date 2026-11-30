@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { semanticInline, trailingBreaks } from '../src/commands/text';
+import { semanticInline, trailingBreaks } from '../src/commands/normalise-legacy';
 
 describe('semanticInline', () => {
 	it('turns <b>/<i> into <strong>/<em>, keeping attributes', () => {

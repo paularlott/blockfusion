@@ -1,6 +1,5 @@
 /** Insert or edit an image: media provider, upload, or URL and alt text. */
-import { clampPercent, imageSizeOf, naturalSize, replaceImageSrc, MAX_PERCENT, MIN_PERCENT, type Natural } from '../../commands/image';
-import { applyImage } from '../../commands/text';
+import { applyImage, clampPercent, imageSizeOf, naturalSize, replaceImageSrc, MAX_PERCENT, MIN_PERCENT, type Natural } from '../../commands/image';
 import type { Editor } from '../../editor';
 import type { ImageDialogAddition } from '../../types';
 import { checkbox, field, input, openDialog } from '../dialog';

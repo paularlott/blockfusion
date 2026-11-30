@@ -33,7 +33,9 @@ src/
   converters/   generic grid converter, the eight frameworks, class mapping, detection
   history/      undo/redo with typing merge
   paste/        paste cleaning
-  commands/     text and structure commands
+  commands/     text commands (inline.ts marks and styles, block.ts block types, lists, quotes and
+                alignment, link.ts, image.ts, normalise-legacy.ts the clean-up around browser edits;
+                text.ts their shared helpers) and structure commands
   plugins/      built-in plugins (formatting, insert, blocks, structure, source, checker, help, history, drafts,
                 dictation, read aloud, site theme) and the assistant's UI
   assistant/    assistant bundle: completionsAssistant, page tools, formatting marks, sanitising
@@ -79,6 +81,43 @@ npx playwright show-report e2e-report     # the last run, with traces of failure
 
 Paste tests send a paste event with the data attached; a scripted event can't
 read the real clipboard. Check a real paste from Word by hand.
+
+### Editing tests
+
+The rich-text editing core has its own safety net, built before it is
+reworked (the plan's phase P0):
+
+- **Regression specs**, `e2e/regressions/r1..r5-*.spec.ts`: one test per bug
+  found in the five rounds of testing, named by its id (`R5-3`), with the
+  exact column HTML expected, the same in every browser. A bug still open is
+  `test.fail()` with its id, so it turns red when fixed and the marker comes
+  off. `e2e/editing.ts` has the helpers (fixtures with the selection written
+  in, the column's saved HTML, paste, undo all).
+- **Selection markers**: fixtures and expectations carry the selection as
+  `|` (caret), `[` (anchor) and `]` (focus), stored marks as a trailing
+  `{+bold -italic}` (`test/edit/markers.ts`).
+- **Level A tables** (vitest): `test/edit/<name>.table.ts` files of rows
+  `{ name, html, op, expect, fail? }`, run by `test/edit/tables.test.ts`.
+- **The browser matrix**, `e2e/matrix/`: contexts, selections and operations
+  in `tables/`, oracles in `run.ts` (exact HTML, caret by a typed sentinel,
+  locality, artefacts, invented styles, undo and redo, round trip, toolbar
+  state, errors, clipboard). Tier T1 is the golden rows of
+  `tables/golden.ts`, in every browser on every run; tier T2, the generated
+  cross product, runs on request against a baseline of known failures:
+
+  ```sh
+  npx playwright test e2e/matrix/t1.spec.ts
+  BF_MATRIX=t2 npx playwright test e2e/matrix/t2.spec.ts --project=chrome
+  BF_MATRIX=t2 BF_MATRIX_UPDATE=1 npx playwright test e2e/matrix/t2.spec.ts --project=chrome   # rewrite the baseline
+  ```
+
+- **The invariant checker**, `test/edit/invariants.ts` (with the schema
+  check in `test/edit/validate.ts`), is plain DOM code shared by vitest and,
+  bundled into the page as `window.bfTest`, the browser tests.
+- **Per-key cost**, `e2e/perf-baseline.spec.ts` against
+  `e2e/perf-baseline.json` (10, 200 and 1,000 rows and a 1,500-paragraph
+  column): `BF_PERF=compare npx playwright test e2e/perf-baseline.spec.ts --workers=1`
+  (`BF_PERF=record` to record).
 
 ## Known limitations
 

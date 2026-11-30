@@ -1,6 +1,6 @@
 /** Links, images (through the media provider when there is one), dividers and special characters. */
 import { insertDivider } from '../commands/divider';
-import { linkAtSelection } from '../commands/text';
+import { linkAtSelection } from '../commands/link';
 import type { Plugin } from '../types';
 import { imageDialog } from '../ui/dialogs/image';
 import { linkDialog } from '../ui/dialogs/link';

@@ -1,0 +1,93 @@
+{
+	"note": "ms a key (wall time, Playwright keyboard, one frame included), recorded before the editing core changed (P0). Compare on the same machine.",
+	"results": {
+		"chrome": {
+			"rows-10": {
+				"type": 4.1,
+				"enter": 5,
+				"backspace": 6.5
+			},
+			"rows-200": {
+				"type": 18.4,
+				"enter": 44,
+				"backspace": 47.3
+			},
+			"rows-1000": {
+				"type": 93.9,
+				"enter": 428.5,
+				"backspace": 438.4
+			},
+			"paras-1500": {
+				"type": 19.2,
+				"enter": 25.1,
+				"backspace": 31.7
+			}
+		},
+		"edge": {
+			"rows-10": {
+				"type": 4.1,
+				"enter": 5.2,
+				"backspace": 6.6
+			},
+			"rows-200": {
+				"type": 18.3,
+				"enter": 47.3,
+				"backspace": 48.9
+			},
+			"rows-1000": {
+				"type": 92.6,
+				"enter": 432.3,
+				"backspace": 441.9
+			},
+			"paras-1500": {
+				"type": 19.8,
+				"enter": 26.8,
+				"backspace": 31.9
+			}
+		},
+		"firefox": {
+			"rows-10": {
+				"type": 4.1,
+				"enter": 5.3,
+				"backspace": 5
+			},
+			"rows-200": {
+				"type": 10,
+				"enter": 28.4,
+				"backspace": 29.1
+			},
+			"rows-1000": {
+				"type": 37.8,
+				"enter": 124.5,
+				"backspace": 131.1
+			},
+			"paras-1500": {
+				"type": 16.8,
+				"enter": 19.9,
+				"backspace": 18.3
+			}
+		},
+		"webkit": {
+			"rows-10": {
+				"type": 5.5,
+				"enter": 5.5,
+				"backspace": 10
+			},
+			"rows-200": {
+				"type": 15.2,
+				"enter": 64.9,
+				"backspace": 71.1
+			},
+			"rows-1000": {
+				"type": 76.2,
+				"enter": 579.9,
+				"backspace": 597.1
+			},
+			"paras-1500": {
+				"type": 19.1,
+				"enter": 22.4,
+				"backspace": 27.5
+			}
+		}
+	}
+}

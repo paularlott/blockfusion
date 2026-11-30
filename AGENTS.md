@@ -35,7 +35,7 @@ doesn't work from `file://`). After changing `extensions/ai`, build it too
   the undo step. Don't mutate the canvas DOM or `editor.doc` directly.
 - **Content is read back through `editor.readCol()`**, which strips editor-only markup and
   normalises semantics: `<b>`/`<i>` become `<strong>`/`<em>`, and `<u>` becomes an underlined
-  span (`semanticInline` in `src/commands/text.ts`). Keep that a single place.
+  span (`semanticInline` in `src/commands/normalise-legacy.ts`). Keep that a single place.
 - **The canvas is a same-origin iframe** carrying the site's own stylesheets, so content looks
   as it will on the site. Selection lives in the iframe document. Use `canvas.range` (saved
   on selectionchange, so it survives a dialog taking focus) and `canvas.restoreSelection()`.

@@ -12,8 +12,9 @@
  * height: auto override them. (Older content may use max-width: N%; it is
  * read as the same size and written back as width.)
  */
-import { DEFAULT_IMAGE_ALIGN_STYLE, NEUTRAL_IMAGE_ALIGN, putOn, takeOff, type ImageAlign } from '../converters/classmap';
+import { DEFAULT_IMAGE_ALIGN_STYLE, NEUTRAL_FLUID_IMAGE, NEUTRAL_IMAGE_ALIGN, putOn, takeOff, type ImageAlign } from '../converters/classmap';
 import type { Converter } from '../converters/types';
+import type { Editor } from '../editor';
 
 export type { ImageAlign };
 
@@ -229,4 +230,51 @@ export function removeImage(img: HTMLImageElement): Range {
 		r.collapse(true);
 	}
 	return r;
+}
+
+export interface ImageSpec {
+	src: string;
+	alt: string;
+	/** A share of the column (width: N%), pixels, or the image's own size (null or left out). */
+	size?: ImageSize;
+	/** The image's own size, when known (the dialog's preview, the file picker). */
+	natural?: Natural | null;
+}
+
+/**
+ * Let an image shrink to fit its column: the framework's fluid image class
+ * (img-fluid, img-responsive, max-w-full h-auto, bf-img, ...).
+ */
+export function fluidImage(img: HTMLImageElement, converter: Converter): void {
+	for (const c of converter.toFramework([NEUTRAL_FLUID_IMAGE])) img.classList.add(c);
+}
+
+/**
+ * Insert an image at the caret. Chrome's insertHTML copies the surrounding
+ * text's computed style onto it (style="font-size: 1rem"), so the image goes
+ * in marked and gets back exactly the style it was given.
+ */
+export function insertImage(d: Document, content: Element, img: HTMLImageElement): void {
+	const style = img.getAttribute('style');
+	img.setAttribute('data-bf-new', '');
+	d.execCommand('insertHTML', false, img.outerHTML.replace(' class=""', ''));
+	for (const el of Array.from(content.querySelectorAll('img[data-bf-new]'))) {
+		el.removeAttribute('data-bf-new');
+		if (style) el.setAttribute('style', style);
+		else el.removeAttribute('style');
+	}
+}
+
+export function applyImage(editor: Editor, spec: ImageSpec, existing: HTMLImageElement | null): boolean {
+	return editor.runText(existing ? 'Edit image' : 'Insert image', (d, content) => {
+		const target = (existing && content.contains(existing) ? existing : d.createElement('img')) as HTMLImageElement;
+		target.setAttribute('src', spec.src);
+		target.setAttribute('alt', spec.alt);
+		setImageSize(target, spec.size ?? null, spec.natural ?? (target === existing ? naturalSize(target) : null));
+		if (editor.options.fluidImages) fluidImage(target, editor.converter);
+		if (target !== existing) {
+			target.classList.remove('bf-selected');
+			insertImage(d, content, target);
+		}
+	});
 }

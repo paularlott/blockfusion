@@ -32,7 +32,10 @@ import type {
 	ToolbarItem,
 } from './types';
 import { dividerClick, dividerKey, dividerSelectionChanged } from './commands/divider';
-import { blocksAroundSelection, fluidImage, looseBreaks, typeOutsideStyles, insertImage, normaliseContent, quoteEnter, tidyEdgeSpaces, trailingSpaces, semanticInline, snapshotSpans, tidySpans, trailingBreaks, type SpanSnapshot } from './commands/text';
+import { fluidImage, insertImage } from './commands/image';
+import { typeOutsideStyles } from './commands/inline';
+import { quoteEnter } from './commands/block';
+import { blocksAroundSelection, looseBreaks, normaliseContent, tidyEdgeSpaces, trailingSpaces, semanticInline, snapshotSpans, tidySpans, trailingBreaks, type SpanSnapshot } from './commands/normalise-legacy';
 import { Canvas, PENDING_COL, dropTypingLines, endsWithoutText, isEmptyContent, stripUiAttrs, textOffsetOf, type CaretPos } from './ui/canvas';
 import { CanvasDrag } from './ui/drag';
 import { deepActiveElement } from './ui/dialog';

@@ -1,0 +1,32 @@
+{
+	"cell-start × bold-off-paste": [
+		"locality"
+	],
+	"cell-start × paste-plain": [
+		"locality"
+	],
+	"cell-start × paste-lines": [
+		"locality"
+	],
+	"cell-start × paste-inline": [
+		"locality"
+	],
+	"cell-start × paste-blocks": [
+		"locality"
+	],
+	"cell-end × bold-off-paste": [
+		"locality"
+	],
+	"cell-end × paste-plain": [
+		"locality"
+	],
+	"cell-end × paste-lines": [
+		"locality"
+	],
+	"cell-end × paste-inline": [
+		"locality"
+	],
+	"cell-end × paste-blocks": [
+		"locality"
+	]
+}

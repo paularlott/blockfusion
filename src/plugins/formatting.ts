@@ -1,19 +1,7 @@
 /** Text formatting: block styles, fonts, inline styles, lists, alignment, colour. */
-import {
-	applyInlineStyle,
-	clearFormatting,
-	commandState,
-	currentBlock,
-	currentStyle,
-	align,
-	inlineState,
-	toggleInline,
-	exec,
-	inBlockquote,
-	indent,
-	setBlock,
-	toggleBlockquote,
-} from '../commands/text';
+import { applyInlineStyle, clearFormatting, commandState, currentStyle, inlineState, toggleInline } from '../commands/inline';
+import { align, currentBlock, inBlockquote, indent, setBlock, toggleBlockquote } from '../commands/block';
+import { exec } from '../commands/text';
 import type { Editor } from '../editor';
 import { textColorDialog } from '../ui/dialogs/color';
 import { openColorGrid } from '../ui/colorgrid';
