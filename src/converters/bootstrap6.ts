@@ -29,6 +29,7 @@ export const bootstrap6 = createGridConverter({
 	embed: { wrapper: ['ratio'], ratios: { '16x9': ['ratio-16x9'], '4x3': ['ratio-4x3'], '1x1': ['ratio-1x1'] }, style: { '9x16': 'aspect-ratio: 9 / 16' }, item: ['w-100', 'h-100'] },
 	utilities: {
 		table: ['table'],
+		tableClasses: { striped: 'table-striped', bordered: 'table-bordered', borderless: 'table-borderless', hover: 'table-hover', compact: 'table-sm' },
 		imageAlign: { left: ['float-start', 'me-3', 'mb-3'], right: ['float-end', 'ms-3', 'mb-3'], center: ['d-block', 'mx-auto'] },
 		tableStyles: [
 			{ name: 'Striped rows', value: 'table-striped' },

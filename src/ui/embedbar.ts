@@ -4,7 +4,7 @@
  * selected (click, Shift+Arrow, or Backspace/arrow keys beside it) and
  * deleted (Backspace or Delete; Enter or an arrow key leaves it for the text
  * beside it). A selected embed gets a small bar like the image bar: Edit…,
- * Ratio and Remove (Alt+F10 moves into it, Escape back).
+ * Ratio and Remove (Alt+F10 moves into it, Escape, Tab or Shift+Tab back).
  *
  * The editor-only attributes are listed in data-bf-ui, so readCol takes them
  * off; the bar lives in the editor chrome.
@@ -77,7 +77,7 @@ export class EmbedTools {
 		const place = () => this.schedule();
 		window.addEventListener('scroll', place, { capture: true, passive: true });
 		window.addEventListener('resize', place, { passive: true });
-		this.offs.push(editor.on('change', () => this.sync()), () => {
+		this.offs.push(editor.on('change', () => this.sync()), editor.on('skinchange', () => this.place()), () => {
 			window.removeEventListener('scroll', place, { capture: true });
 			window.removeEventListener('resize', place);
 		});
@@ -397,7 +397,8 @@ export class EmbedTools {
 	private onBarKey(e: KeyboardEvent): void {
 		const n = this.buttons.length;
 		const k = { ArrowRight: (this.active + 1) % n, ArrowLeft: (this.active - 1 + n) % n, Home: 0, End: n - 1 }[e.key];
-		if (e.key === 'Escape') {
+		// Tab and Shift+Tab too: back to the embed, not out of the editor
+		if (e.key === 'Escape' || (e.key === 'Tab' && !e.ctrlKey && !e.metaKey && !e.altKey)) {
 			e.preventDefault();
 			e.stopPropagation();
 			const unit = this.unit;

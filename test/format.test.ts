@@ -25,7 +25,7 @@ function doc(): Doc {
 							'<h2>Title</h2><p>Some <strong>bold</strong> text</p><ul><li>One</li><li>Two<ul><li>Nested</li></ul></li></ul>' +
 							'<blockquote><p>Quote</p></blockquote>' +
 							PRE +
-							'<table><tbody><tr><td>a</td><td><p>b</p><p>c</p></td></tr></tbody></table>',
+							'<table class="table"><tbody><tr><td>a</td><td><p>b</p><p>c</p></td></tr></tbody></table>',
 					},
 					{ id: 'c2', kind: 'rich', span: { base: 12, md: 6 }, html: 'Just text and <em>inline</em> bits' },
 				],

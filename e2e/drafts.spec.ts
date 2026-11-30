@@ -361,3 +361,73 @@ test('a real reload (the form keeps no copy) offers the draft', async ({ page })
 	await page.getByRole('button', { name: 'Restore', exact: true }).click();
 	await expect.poll(() => compact(page)).toContain('after a reload');
 });
+
+/*
+ * A store that answers slowly: the author has opened a dialog before the
+ * prompt comes up over it. Whatever they choose, focus goes back to that
+ * dialog, which is still open. (WebKit also logged a ResizeObserver loop here.)
+ */
+for (const choice of ['Restore', 'Not now', 'Discard'] as const) {
+	test(`a prompt over another dialog: ${choice} returns focus to that dialog`, async ({ page }) => {
+		const errors: string[] = [];
+		page.on('pageerror', (e) => errors.push(String(e)));
+		await page.goto('e2e/harness.html');
+		await page.evaluate(
+			([draft, loaded]) => {
+				const w = window as any;
+				w.make(
+					{
+						drafts: {
+							id: 'slow-1',
+							store: {
+								load: () => new Promise((r) => setTimeout(() => r({ v: 1, html: draft, converter: 'bootstrap5', savedAt: Date.now() - 1000, base: 'zz' }), 1200)),
+								save() {},
+								remove() {},
+							},
+						},
+					},
+					loaded,
+				);
+			},
+			[ROW('<p>Draft text</p>'), LOADED] as const,
+		);
+		const canvas = page.frameLocator('iframe.bf-canvas');
+		await canvas.locator('[data-bf-content] p').first().click();
+		await expect.poll(() => page.evaluate(() => !!(window as any).ed.canvas.selectionCol)).toBe(true);
+		await page.evaluate(() => (window as any).ed.exec('table'));
+		const table = page.getByRole('dialog', { name: 'Insert table' });
+		const columns = table.getByLabel('Columns');
+		await columns.focus();
+		await expect(dialog(page)).toBeVisible({ timeout: 5000 });
+		if (choice === 'Discard') {
+			await dialog(page).getByRole('button', { name: 'Discard…' }).click();
+			await page.getByRole('alertdialog').getByRole('button', { name: 'Discard', exact: true }).click();
+		} else await dialog(page).getByRole('button', { name: choice, exact: true }).click();
+		await expect(dialog(page)).toBeHidden();
+		await expect(table).toBeVisible();
+		await expect(columns).toBeFocused();
+		// And it stays there
+		await page.waitForTimeout(300);
+		await expect(columns).toBeFocused();
+		if (choice === 'Restore') await expect.poll(() => compact(page)).toContain('Draft text');
+		else expect(await compact(page)).toContain('Loaded text');
+		expect(errors).toEqual([]);
+	});
+}
+
+test('no ResizeObserver loop while the canvas grows to fit (WebKit reported one)', async ({ page }) => {
+	const errors: string[] = [];
+	page.on('pageerror', (e) => errors.push(String(e)));
+	page.on('console', (m) => m.text().includes('ResizeObserver') && errors.push(m.text()));
+	await page.route(/youtube-nocookie\.com/, (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Player</title>' }));
+	const embed = '<div class="ratio ratio-16x9"><iframe src="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ" title="Vid"></iframe></div>';
+	for (const end of [embed, '<hr>', embed, '<hr>']) {
+		const canvas = await setup(page, {}, ROW(`<p>Intro</p>${end}`));
+		await canvas.locator('[data-bf-content] p').first().click();
+		await page.keyboard.press('End');
+		await page.keyboard.type('X');
+		await page.keyboard.press('ControlOrMeta+z');
+		await page.waitForTimeout(300);
+	}
+	expect(errors).toEqual([]);
+});

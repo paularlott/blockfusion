@@ -207,9 +207,12 @@ function installDrafts(editor: Editor, cfg: DraftsOptions | false | undefined): 
 		dirty = false;
 		resume();
 		editor.announce('Unsaved changes restored. Undo to go back.');
-		editor.focusCanvas();
+		// Into the text, unless the author is in another dialog still open (the prompt came up over it)
+		if (!inDialog()) editor.focusCanvas();
 		editor.emit('draftrestore', { savedAt: d.savedAt });
 	};
+
+	const inDialog = () => !!deepActiveElement()?.closest('dialog[open]');
 
 	const focusLost = () => {
 		const a = deepActiveElement();

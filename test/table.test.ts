@@ -302,10 +302,14 @@ describe('saving tables', () => {
 		};
 		for (const c of builtinConverters) {
 			const t = document.createElement('table');
-			expect(c.toFramework(['table', 'x'], t).join(' '), c.id).toBe(`${expected[c.id] ? expected[c.id] + ' ' : ''}x`);
+			// Foundation 6 stripes every table: one without stripes says so
+			const first = c.id === 'foundation6' ? 'unstriped' : expected[c.id];
+			expect(c.toFramework(['table', 'x'], t).join(' '), c.id).toBe(`${first ? first + ' ' : ''}x`);
 			// Not on other elements
 			expect(c.toFramework(['table'], document.createElement('div')), c.id).toEqual(['table']);
 			if (expected[c.id]) expect(c.toNeutral(['table', 'x'], t), c.id).toEqual(['table', 'x']);
+			// Where bare tables are styled, every table is a neutral table
+			else expect(c.toNeutral(['x'], t), c.id).toEqual(['table', 'x', ...(c.id === 'foundation6' ? ['table-striped'] : [])]);
 		}
 	});
 
@@ -328,6 +332,67 @@ describe('saving tables', () => {
 		const tw = conv('tailwind');
 		const bare = tw.render(doc);
 		expect(bare).toContain('<table>\n');
-		expect(loadHTML(bare, tw).rows[0].cols[0].html).toBe(html.replace(' class="table"', ''));
+		expect(loadHTML(bare, tw).rows[0].cols[0].html).toBe(html);
+	});
+
+	const SHAPE = '<tbody><tr><td>a</td></tr></tbody>';
+	const tableIn = (out: string) => out.match(/<table[^>]*>/)![0];
+	const page = (id: string, html: string) => conv(id).render({ rows: [{ id: 'r', kind: 'grid' as const, cols: [{ id: 'c', kind: 'rich' as const, span: { base: 12 }, html }] }] });
+	const save = (id: string, model: string) => tableIn(page(id, model));
+	const load = (id: string, tag: string) => loadHTML(page(id, '<p>X</p>').replace('<p>X</p>', `${tag}${SHAPE}</table>`), conv(id)).rows[0].cols[0].html;
+	const via = (from: string, tag: string, to: string) => save(to, load(from, tag));
+
+	it('a table from a framework that styles bare tables gets the table class in Bootstrap', () => {
+		for (const fw of ['fusioncss', 'foundation5', 'foundation6', 'tailwind', 'cssgrid']) {
+			expect(via(fw, '<table>', 'bootstrap5'), fw).toMatch(/^<table class="table( table-striped)?">$/);
+			expect(via(fw, '<table>', 'bootstrap3'), fw).toMatch(/^<table class="table( table-striped)?">$/);
+		}
+		// A bare Bootstrap table stays bare in Bootstrap
+		expect(via('bootstrap5', '<table>', 'bootstrap5')).toBe('<table>');
+	});
+
+	it('translates table styles between frameworks, dropping what the target lacks', () => {
+		const bs = '<table class="table table-striped table-bordered table-hover table-sm">';
+		expect(via('bootstrap5', bs, 'fusioncss')).toBe('<table class="striped bordered rowhover">');
+		expect(via('bootstrap5', bs, 'bootstrap3')).toBe('<table class="table table-striped table-bordered table-hover table-condensed">');
+		// Foundation 6 stripes by default; it has hover, no borders or compact rows
+		expect(via('bootstrap5', bs, 'foundation6')).toBe('<table class="hover">');
+		expect(via('bootstrap5', '<table class="table">', 'foundation6')).toBe('<table class="unstriped">');
+		expect(via('bootstrap5', bs, 'tailwind')).toBe('<table>');
+		expect(via('bootstrap5', bs, 'foundation5')).toBe('<table>');
+		expect(via('fusioncss', '<table class="striped rowhover">', 'bootstrap5')).toBe('<table class="table table-striped table-hover">');
+		expect(via('foundation6', '<table>', 'bootstrap5')).toBe('<table class="table table-striped">');
+		expect(via('foundation6', '<table class="unstriped hover stack">', 'bootstrap5')).toBe('<table class="table table-hover">');
+		expect(via('bootstrap3', '<table class="table table-condensed">', 'bootstrap6')).toBe('<table class="table table-sm">');
+		// Bootstrap 5's borderless has no Bootstrap 3 class
+		expect(via('bootstrap5', '<table class="table table-borderless">', 'bootstrap3')).toBe('<table class="table">');
+	});
+
+	it('Bootstrap 5 to fusionCSS and back keeps table and its styles', () => {
+		const bs = '<table class="table table-striped table-bordered">';
+		expect(via('fusioncss', via('bootstrap5', bs, 'fusioncss'), 'bootstrap5')).toBe(bs);
+	});
+
+	it('every framework loads and saves its own tables unchanged, and conversions settle', () => {
+		const own: Record<string, string[]> = {
+			bootstrap3: ['<table>', '<table class="table">', '<table class="table table-striped table-bordered table-hover table-condensed">'],
+			bootstrap5: ['<table>', '<table class="table">', '<table class="table table-striped table-bordered table-borderless table-hover table-sm">'],
+			bootstrap6: ['<table class="table table-sm table-striped">'],
+			fusioncss: ['<table>', '<table class="striped bordered rowhover">'],
+			foundation5: ['<table>'],
+			foundation6: ['<table>', '<table class="unstriped">', '<table class="hover stack">', '<table class="unstriped hover">'],
+			tailwind: ['<table>'],
+			cssgrid: ['<table>'],
+		};
+		for (const [fw, tags] of Object.entries(own)) {
+			for (const tag of tags) {
+				expect(via(fw, tag, fw), `${fw} ${tag}`).toBe(tag);
+				// Through any other framework and back, then again: no further change
+				for (const other of Object.keys(own)) {
+					const once = via(other, via(fw, tag, other), fw);
+					expect(via(other, via(fw, once, other), fw), `${fw} via ${other}: ${tag}`).toBe(once);
+				}
+			}
+		}
 	});
 });

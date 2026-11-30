@@ -25,6 +25,8 @@ export const fusioncss = createGridConverter({
 	utilities: {
 		// Bare tables are styled by the base CSS
 		table: [],
+		// bordered is lines between rows here (Bootstrap's is every cell): the nearest there is
+		tableClasses: { striped: 'striped', bordered: 'bordered', hover: 'rowhover' },
 		imageAlign: {
 			left: ['pull-left'],
 			right: ['pull-right'],

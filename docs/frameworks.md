@@ -58,6 +58,19 @@ Table properties… (the table bar) offers the framework's own table classes as 
 - fusionCSS: `striped`, `bordered` (lines between rows), `rowhover`;
 - Foundation 5, Tailwind and CSS grid: none (they have no table classes), so the choice is hidden.
 
+**Switching framework** translates these styles through neutral names, so a striped Bootstrap table is a striped fusionCSS table and back again:
+
+| Neutral | Bootstrap 3 | Bootstrap 5 and 6 | fusionCSS | Foundation 6 |
+| --- | --- | --- | --- | --- |
+| striped | `table-striped` | `table-striped` | `striped` | (the default; `unstriped` when not) |
+| bordered | `table-bordered` | `table-bordered` | `bordered` | |
+| borderless | | `table-borderless` | | |
+| hover | `table-hover` | `table-hover` | `rowhover` | `hover` |
+| compact | `table-condensed` | `table-sm` | | |
+| stack | | | | `stack` |
+
+A style the target framework has no class for is dropped (Foundation 5, Tailwind and CSS grid have none). Foundation 6 stripes every table, so a table that isn't striped elsewhere is written with `unstriped` there, and a Foundation 6 table without it is striped in Bootstrap. A grid converter sets its classes with `tableClasses` in `utilities` (`{ striped: 'zebra', hover: 'hover' }`; a style left out is one the framework lacks, and without `tableClasses` the neutral `table-striped`, `table-bordered`, ... are written as they are), and `unstriped` names the class that turns off stripes a framework draws by default.
+
 The rest of the dialog (borders, background, width, padding, alignment) is written as inline styles in every framework. To offer your own classes, set the `tableStyles` option; it replaces the framework's list, and `[]` hides the choice:
 
 ```js
@@ -140,9 +153,11 @@ Converters also map the utility classes the original contentbuilder converter ha
   table styled the framework's way. New tables from Insert › Table… and pasted tables get it:
   - Bootstrap 3, 5 and 6: `table`;
   - fusionCSS, Foundation 5 and 6, Tailwind and CSS grid: no class, as their base CSS styles bare
-    tables (or, for Tailwind and CSS grid, leaves them to the site). A table loaded from these is
-    bare in the model, so converting it to Bootstrap doesn't add `table`; a `table` class written by
-    hand on a table there is dropped on save.
+    tables (or, for Tailwind and CSS grid, leaves them to the site). Every table loaded from these
+    is a neutral `table`, so converting it to Bootstrap adds `table`; a `table` class written by
+    hand on a table there is dropped on save. In Bootstrap a table without `table` stays bare.
+
+  Table styles (striped, bordered, hover, ...) are translated too: see [Table styles](#table-styles).
 
   A grid converter sets these with `table` in its `utilities` (an empty list for none); without it,
   the neutral class is written as it is.
@@ -190,6 +205,7 @@ BlockFusion.registerConverter(BlockFusion.createGridConverter({
 		buttons: [[['button', 'primary'], ['btn', 'btn-light']], [['button', 'accent'], ['btn', 'btn-brand']]],
 		linkStyles: [{ name: 'Brand button', value: 'btn btn-brand' }],   // the link dialog's Style choice
 		tableStyles: [{ name: 'Striped rows', value: 'table-zebra' }],  // Table properties' Style choices
+		tableClasses: { striped: 'table-zebra' },  // the same style when switching framework (others dropped)
 		visibility: { kind: 'classes', hidden: { xs: 'hide-xs', sm: 'hide-sm', md: 'hide-md', lg: 'hide-lg' } },
 	},
 }));

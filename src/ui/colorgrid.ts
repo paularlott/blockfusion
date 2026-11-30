@@ -11,7 +11,7 @@
  */
 import { h } from './dom';
 import { icon } from './icons';
-import { placePopup, takeMenuSlot } from './menu';
+import { popupPlacer, takeMenuSlot } from './menu';
 
 export interface NamedColor {
 	name: string;
@@ -176,7 +176,8 @@ export function openColorGrid(host: HTMLElement, opts: ColorGridOptions): () => 
 	};
 	const onResize = () => close(pop.contains(document.activeElement));
 	let closed = false;
-	const release = takeMenuSlot((refocus) => close(refocus));
+	const place = popupPlacer(pop, opts.anchor, opts.returnFocus);
+	const release = takeMenuSlot((refocus) => close(refocus), place);
 	function close(refocus: boolean) {
 		if (closed) return;
 		closed = true;
@@ -189,7 +190,7 @@ export function openColorGrid(host: HTMLElement, opts: ColorGridOptions): () => 
 	}
 
 	host.appendChild(pop);
-	placePopup(pop, opts.anchor);
+	place();
 	setTimeout(() => {
 		if (closed) return;
 		document.addEventListener('pointerdown', onDocDown, true);

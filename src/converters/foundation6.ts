@@ -34,6 +34,9 @@ export const foundation6 = createGridConverter({
 	utilities: {
 		// Bare tables are styled by the base CSS
 		table: [],
+		// Every table is striped unless it says unstriped
+		tableClasses: { hover: 'hover', stack: 'stack' },
+		unstriped: 'unstriped',
 		imageAlign: {
 			left: ['float-left'],
 			right: ['float-right'],

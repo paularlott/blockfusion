@@ -50,7 +50,7 @@ Handles, grips and the "+" are at least 24×24px, use system colours in forced-c
 
 - **Selecting.** Click an image, or select it from the keyboard with Shift+Arrow keys (with the caret beside it). The editor announces "Image: *alt text* selected. Press Alt+F10 for image tools."
 - **Image bar.** A selected image gets a small `role=toolbar` labelled "Image", above it (over the top of a tall image, never over the text below) and kept inside the visible part of the canvas: Edit…, Align, Size, Replace… and Remove. Like the main toolbar it is one tab stop with a roving tabindex (Arrow keys, Home and End). Align and Size open menus (`menuitemradio`, the current choice checked).
-- **Keys.** With an image selected, **Alt+F10** moves into the image bar; pressed again, it moves on to the main toolbar. **Escape** in the bar goes back to the image, still selected. The bar hides when the image is no longer selected or is removed, and while it scrolls out of sight (unless the bar has focus).
+- **Keys.** With an image selected, **Alt+F10** moves into the image bar; pressed again, it moves on to the main toolbar. **Escape**, **Tab** or **Shift+Tab** in the bar goes back to the image, still selected (the bar is part of the editing, so Tab doesn't move on out of the editor from it). The bar hides when the image is no longer selected or is removed, and while it scrolls out of sight (unless the bar has focus).
 - **Resize handles** sit on the corners on the side the image grows towards (both sides when centred), and never over the canvas's own controls (handles, insert buttons). They are for a mouse or finger only (24px targets, hidden from screen readers). Keyboard users have the same sizes in the bar's Size menu and the image dialog. A drag is one undo step and is announced ("Image width 40% of the column"); Escape during a drag cancels it.
 - **Every change** from the bar (align, size, replace, remove) is one undo step and is announced, and focus stays on the bar button used.
 - **Image dialog.** It previews the image address as it is typed, picked or uploaded, and says in a `role=status` line inside the dialog whether it loaded ("Preview: 800 × 600 pixels.") or not. The width has a unit, % of the column or pixels, with a labelled select.
@@ -64,14 +64,14 @@ Handles, grips and the "+" are at least 24×24px, use system colours in forced-c
 - **One unit.** An embed can't be typed into, and its player is `inert` while editing, so it takes no clicks, keys or focus. In the canvas it is named for screen readers (`role="img"`, "YouTube video: *title*"); none of that is saved.
 - **Selecting.** Click it, select it with Shift+Arrow keys, or press Backspace, Delete, ← or → with the caret right beside it: the first press selects it rather than deleting it, and the editor announces "YouTube video: *title*, selected. Press Alt+F10 for its tools."
 - **With it selected,** Backspace or Delete removes it (one undo step, announced), ← or ↑ goes to the text before it, → , ↓ or Enter to the text after it, and typing goes on after it.
-- **Embed bar.** Like the image bar: a `role=toolbar` named for what it is ("Video", "Map"), with Edit…, Ratio (a menu of `menuitemradio` shapes) and Remove. **Alt+F10** moves into it, **Escape** goes back to the embed.
+- **Embed bar.** Like the image bar: a `role=toolbar` named for what it is ("Video", "Map"), with Edit…, Ratio (a menu of `menuitemradio` shapes) and Remove. **Alt+F10** moves into it, **Escape**, **Tab** or **Shift+Tab** goes back to the embed.
 - **The dialog** requires a title (an iframe without one has no name for screen readers), says in a `role=status` line which site an address is from, and explains a refused address in an inline message.
 - **A pasted video link** that becomes a video is announced, with how to undo it.
 ## Tables
 
 - **Cells.** Tab and Shift+Tab move between cells (selecting the cell's text, so typing replaces it); Tab in the last cell adds a row, and is announced ("Row added"). Escape leaves the text for the column's handle, so Tab never traps focus for good. Arrow keys are the browser's own. Enter or Shift+Enter in the caption starts a new line in it (a caption is a single block). Arrow Down out of a table that ends a column, or a click below it, gives an empty paragraph to type in.
 - **Entering a table** is announced once: "Table. Press Alt+F10 for table tools."
-- **Table bar.** A `role=toolbar` labelled "Table", with a roving tabindex like the image bar: Row, Column, Headers and Properties open menus (`aria-haspopup`, `aria-expanded`; Arrow Down opens them too). In Headers, Header row, Header column and Caption are `menuitemcheckbox` items, checked when on. Delete table, an icon button named "Delete table" with a tooltip, comes last after a separator and opens a confirmation (`alertdialog`, Cancel focused first). **Alt+F10** moves into it from a table (pressed again, on to the main toolbar); **Escape** goes back to the text with the caret where it was. Every action is one undo step and is announced ("Row added below", "Header column on", "Table deleted"), and focus stays on the bar button used. A new caption takes the caret, its placeholder text selected to type over.
+- **Table bar.** A `role=toolbar` labelled "Table", with a roving tabindex like the image bar: Row, Column, Headers and Properties open menus (`aria-haspopup`, `aria-expanded`; Arrow Down opens them too). In Headers, Header row, Header column and Caption are `menuitemcheckbox` items, checked when on. Delete table, an icon button named "Delete table" with a tooltip, comes last after a separator and opens a confirmation (`alertdialog`, Cancel focused first). **Alt+F10** moves into it from a table (pressed again, on to the main toolbar); **Escape**, **Tab** or **Shift+Tab** goes back to the text with the caret where it was, the same in every browser. While an image or embed inside the table is selected, its bar shows and the table bar is hidden (both would sit at the same place): Alt+F10 then goes to the image or embed bar and on to the main toolbar, and the table bar is back once the caret is in the text again (an arrow key, or Escape then an arrow key). Every action is one undo step and is announced ("Row added below", "Header column on", "Table deleted"), and focus stays on the bar button used. A new caption takes the caret, its placeholder text selected to type over.
 - **Semantics.** Header rows are `<thead>` with `<th scope="col">`, header columns `<th scope="row">`, and the caption a real `<caption>`, so screen readers can name and navigate the table.
 - **Refusals** (a table with merged cells, deleting the only row or column) show a message and change nothing.
 - **Insert table dialog.** Labelled number fields with inline errors, the header row ticked by default.
@@ -186,10 +186,10 @@ Code rows and columns aren't checked, and neither is anything outside the editor
 | Link | Mod+K |
 | Find and replace / replace | Mod+F / ⌥⌘F on macOS, Ctrl+H elsewhere |
 | Next / previous match, in the find bar | Enter / Shift+Enter |
-| Image bar (an image selected) / back to the image | Alt+F10 / Escape |
-| Embed bar (a video or embed selected) / back to it | Alt+F10 / Escape |
+| Image bar (an image selected) / back to the image | Alt+F10 / Escape, Tab or Shift+Tab |
+| Embed bar (a video or embed selected) / back to it | Alt+F10 / Escape, Tab or Shift+Tab |
 | Select the embed beside the caret / remove a selected one | Backspace, Delete, ← or → / Backspace or Delete |
-| Table bar (caret in a table) / back to the text | Alt+F10 / Escape |
+| Table bar (caret in a table) / back to the text | Alt+F10 / Escape, Tab or Shift+Tab |
 | Next / previous table cell (Tab in the last cell adds a row) | Tab / Shift+Tab |
 | Clear formatting | Mod+\ |
 | Block menu, add row, HTML source | Mod+; then B, R, H |

@@ -115,10 +115,11 @@ export function nodesToHtml(nodes: Node[]): string {
  * input unchanged when no class changes, so markup is not reformatted.
  */
 export function mapFragmentClasses(html: string, map: (t: string[], el: Element) => string[]): string {
-	if (!/\bclass\s*=/i.test(html)) return html;
+	// Tables too: a bare table is a styled table in some frameworks
+	if (!/\bclass\s*=|<table\b/i.test(html)) return html;
 	const root = fragment(html);
 	let changed = false;
-	for (const el of Array.from(root.querySelectorAll('[class]'))) {
+	for (const el of Array.from(root.querySelectorAll('[class], table'))) {
 		const before = tokens(el.getAttribute('class'));
 		// The map may also change an image's style (the margin beside a float)
 		const style = el.getAttribute('style');

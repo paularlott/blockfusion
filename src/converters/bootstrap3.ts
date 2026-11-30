@@ -26,6 +26,7 @@ export const bootstrap3 = createGridConverter({
 	},
 	utilities: {
 		table: ['table'],
+		tableClasses: { striped: 'table-striped', bordered: 'table-bordered', hover: 'table-hover', compact: 'table-condensed' },
 		imageAlign: {
 			left: ['pull-left'],
 			right: ['pull-right'],

@@ -3,8 +3,7 @@
  * table, and Tab / Shift+Tab between cells (Tab in the last cell adds a row).
  * The table's classes come from the converter (neutral `table`).
  */
-import { buildTable, captionAt, cellOf, cellsInOrder, insertBlockAt, insertCaptionText, tableOf, type TableSpec } from '../commands/table';
-import { NEUTRAL_TABLE } from '../converters/classmap';
+import { buildTable, captionAt, cellOf, cellsInOrder, insertBlockAt, insertCaptionText, newTableClasses, tableOf, type TableSpec } from '../commands/table';
 import type { Editor } from '../editor';
 import { TABLE_COPY_MARK } from '../paste/clean';
 import type { Plugin } from '../types';
@@ -17,7 +16,7 @@ export function insertTable(editor: Editor, spec: TableSpec, bar?: TableBar): bo
 	let table: HTMLTableElement | null = null;
 	const ok = editor.runText('Insert table', (doc, content) => {
 		table = buildTable(doc, spec);
-		for (const c of editor.converter.toFramework([NEUTRAL_TABLE], table)) table.classList.add(c);
+		for (const c of newTableClasses(editor.converter, table)) table.classList.add(c);
 		const sel = doc.getSelection();
 		insertBlockAt(content, sel?.rangeCount ? sel.getRangeAt(0) : null, table);
 		const first = table.querySelector('th, td');

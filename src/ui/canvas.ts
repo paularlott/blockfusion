@@ -47,6 +47,7 @@ export class Canvas {
 	/** Last selection inside a column, restored before text commands. */
 	private savedRange: Range | null = null;
 	private resizeObs?: ResizeObserver;
+	private resizeFrame = 0;
 	private emptyObs?: MutationObserver;
 	private siteTheme: SiteTheme | null = null;
 	private colorMode: ColorMode = 'light';
@@ -142,9 +143,16 @@ export class Canvas {
 			this.emptyObs.observe(this.root, { childList: true, characterData: true, subtree: true });
 		}
 		if (typeof ResizeObserver !== 'undefined') {
+			// In the next frame, not in the callback: growing the iframe resizes
+			// the page it observes, which in the same frame is a loop (WebKit
+			// reports it as an error)
 			this.resizeObs = new ResizeObserver(() => {
-				this.fitHeight();
-				this.layoutControls();
+				if (this.resizeFrame) return;
+				this.resizeFrame = requestAnimationFrame(() => {
+					this.resizeFrame = 0;
+					this.fitHeight();
+					this.layoutControls();
+				});
 			});
 			this.resizeObs.observe(this.doc.documentElement);
 		}
@@ -904,6 +912,7 @@ export class Canvas {
 
 	destroy(): void {
 		this.resizeObs?.disconnect();
+		cancelAnimationFrame(this.resizeFrame);
 		this.emptyObs?.disconnect();
 		this.iframe.remove();
 	}
