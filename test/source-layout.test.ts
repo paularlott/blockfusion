@@ -1,3 +1,5 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { registerBuiltinConverters } from '../src/converters/index';
 import { getConverter } from '../src/converters/registry';
@@ -96,5 +98,38 @@ describe('Edit HTML for one column', () => {
 		f.root.querySelector('form')!.requestSubmit();
 		await done;
 		expect(f.ed.doc.rows[0].cols[0]).toMatchObject({ kind: 'raw', html: '<script>go()</script>' });
+	});
+});
+
+describe('execCommand (CORE-PLAN P8)', () => {
+	const root = resolve(__dirname, '../src');
+	const files = (dir: string): string[] =>
+		readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : e.name.endsWith('.ts') ? [join(dir, e.name)] : []));
+	/** Each source file's code, comments left out. */
+	const code = new Map<string, string>();
+	for (const f of files(root)) code.set(relative(root, f).replace(/\\/g, '/'), readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, ''));
+
+	it('is used only for the canvas set-up, which changes no content', () => {
+		for (const [file, src] of code) {
+			const calls = Array.from(src.matchAll(/execCommand\b\s*\(?\s*([^,)]*)/g), (m) => m[1].trim());
+			if (file === 'ui/canvas.ts') {
+				expect(calls.length, 'execCommand calls in src/ui/canvas.ts').toBeGreaterThan(0);
+				for (const c of calls) expect(c, 'src/ui/canvas.ts').toBe("'defaultParagraphSeparator'");
+				continue;
+			}
+			expect(calls, `execCommand in src/${file}: use the editor's primitives (src/edit/dom.ts) instead`).toEqual([]);
+		}
+	});
+
+	it('nothing asks the browser for formatting state (queryCommandState, queryCommandValue, ...)', () => {
+		for (const [file, src] of code) expect(/queryCommand\w*/.test(src), `src/${file}`).toBe(false);
+	});
+
+	it('the legacy editing code and the phase flags are gone', () => {
+		for (const f of ['edit/flags.ts', 'commands/normalise-legacy.ts', 'commands/text.ts']) expect(code.has(f), f).toBe(false);
+		const all = Array.from(code.values()).join('\n');
+		for (const name of ['pendingOff', 'typeOutsideStyles', 'commandState', 'blockCommand', 'BLOCK_COMMANDS', 'snapshotSpans', 'tidySpans', 'tidyEdgeSpaces', 'trailingSpaces', 'trailingBreaks', 'looseBreaks', 'normaliseContent', 'authorSpaces', 'semanticInline', 'typingSpot', 'captionBreak', 'quoteEnter', 'materialiseMarks', 'spanSnap', 'flags.']) {
+			expect(all.includes(name), name).toBe(false);
+		}
 	});
 });

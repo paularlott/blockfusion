@@ -8,6 +8,10 @@
  *   img-left / img-right / img-center an image floated left or right (text
  *                                    wraps round it), or centred on its own line
  *   table                            a table styled as the framework styles tables
+ *   table-striped, table-bordered,   a table style (on `<table>` only): striped rows,
+ *   table-borderless, table-hover,   borders on all cells, no borders, the row under
+ *   table-compact, table-stack       the pointer highlighted, compact rows, cells
+ *                                    stacked on small screens
  *
  * "Visible only in range X" is stored as hidden in every other range, so each
  * visibility state has exactly one neutral form and round trips are exact.
@@ -72,6 +76,24 @@ export const NEUTRAL_FLUID_IMAGE = 'img-fluid';
 /** The neutral class for a table styled the framework's way (on `<table>` only). */
 export const NEUTRAL_TABLE = 'table';
 
+/** The neutral table styles, by name (on `<table>` only). */
+export const NEUTRAL_TABLE_STYLE = {
+	striped: 'table-striped',
+	bordered: 'table-bordered',
+	borderless: 'table-borderless',
+	hover: 'table-hover',
+	compact: 'table-compact',
+	stack: 'table-stack',
+} as const;
+export type TableStyleName = keyof typeof NEUTRAL_TABLE_STYLE;
+/**
+ * A table that turns off the stripes its framework draws by default
+ * (Foundation 6's `unstriped`), kept where it was among the classes. Only
+ * such a framework writes it; every other drops it.
+ */
+const NEUTRAL_UNSTRIPED = 'table-unstriped';
+const TABLE_STYLE_NAMES = Object.keys(NEUTRAL_TABLE_STYLE) as TableStyleName[];
+
 /** How an image sits in its column. */
 export type ImageAlign = 'none' | 'left' | 'right' | 'center';
 /** The neutral classes for an aligned image. */
@@ -119,6 +141,23 @@ export interface UtilityConfig {
 	 * without a class). Default: the neutral class.
 	 */
 	table?: string[];
+	/**
+	 * The framework's class for each neutral table style (`striped`, `bordered`,
+	 * ...). A style left out is one the framework lacks: it is dropped when a
+	 * table is written in this framework. Default: the neutral classes.
+	 */
+	tableClasses?: Partial<Record<TableStyleName, string>>;
+	/**
+	 * The class that turns off the stripes the framework draws on every table
+	 * (Foundation 6's `unstriped`). With it, a table without the class reads
+	 * as striped, and one that isn't striped is written with it.
+	 */
+	unstriped?: string;
+	/**
+	 * The framework stripes every table and has no class to turn it off
+	 * (Foundation 5): every table reads as striped, and stripes are never written.
+	 */
+	alwaysStriped?: boolean;
 	visibility?: ClassVisibility | DisplayVisibility;
 	/** Styles offered for a link in the link dialog (framework classes), if the framework has buttons. */
 	linkStyles?: Array<{ name: string; value: string }>;
@@ -228,6 +267,11 @@ export function makeClassMapper(cfg: UtilityConfig): ClassMapper {
 	const isImg = (el?: Element) => el?.tagName === 'IMG';
 	const isTable = (el?: Element) => el?.tagName === 'TABLE';
 	const table = cfg.table ?? [NEUTRAL_TABLE];
+	const tableStyles = TABLE_STYLE_NAMES.map((k) => ({
+		neutral: NEUTRAL_TABLE_STYLE[k],
+		fw: cfg.tableClasses ? cfg.tableClasses[k] : NEUTRAL_TABLE_STYLE[k],
+	}));
+	const striped = NEUTRAL_TABLE_STYLE.striped;
 	const vis = cfg.visibility;
 
 	return {
@@ -246,9 +290,24 @@ export function makeClassMapper(cfg: UtilityConfig): ClassMapper {
 					putOn(el as HTMLElement, a.style);
 				}
 			}
+			let unstripe = false;
 			if (isTable(el)) {
+				// Striped by default: a table without stripes says so (where the table class goes)
+				unstripe = !!cfg.unstriped && !list.includes(striped) && !list.includes(cfg.unstriped) && !list.includes(NEUTRAL_UNSTRIPED);
 				const idx = rw.find([NEUTRAL_TABLE]);
-				if (idx) rw.replace(idx, table);
+				if (idx) {
+					rw.replace(idx, unstripe ? [...table, cfg.unstriped!] : table);
+					unstripe = false;
+				}
+				// Each style as the framework writes it, or dropped when it has none
+				for (const st of tableStyles) {
+					const i = rw.find([st.neutral]);
+					if (!i) continue;
+					// Stripes in a framework that stripes every table: nothing to write
+					rw.replace(i, st.fw && !(cfg.unstriped && st.neutral === striped) ? [st.fw] : []);
+				}
+				const u = rw.find([NEUTRAL_UNSTRIPED]);
+				if (u) rw.replace(u, cfg.unstriped ? [cfg.unstriped] : []);
 			}
 			if (vis) {
 				const idx = rw.indexWhere((t) => RANGES.some((r) => NEUTRAL_HIDDEN[r] === t));
@@ -258,7 +317,9 @@ export function makeClassMapper(cfg: UtilityConfig): ClassMapper {
 					if (out) rw.replace(idx, out);
 				}
 			}
-			return rw.result();
+			const out = rw.result();
+			if (unstripe) out.push(cfg.unstriped!);
+			return out;
 		},
 
 		toNeutral(list, el) {
@@ -276,10 +337,25 @@ export function makeClassMapper(cfg: UtilityConfig): ClassMapper {
 					takeOff(el as HTMLElement, a.style);
 				}
 			}
-			// Only when the framework has a class for it: a bare table stays bare
-			if (isTable(el) && table.length) {
-				const idx = rw.find(table);
-				if (idx) rw.replace(idx, [NEUTRAL_TABLE]);
+			// Every table in a framework that styles bare tables is a neutral table;
+			// in one with a class for it, a table without the class stays bare
+			let addTable = false;
+			let addStriped = false;
+			if (isTable(el)) {
+				if (table.length) {
+					const idx = rw.find(table);
+					if (idx) rw.replace(idx, [NEUTRAL_TABLE]);
+				} else addTable = !list.includes(NEUTRAL_TABLE);
+				for (const st of tableStyles) {
+					if (!st.fw) continue;
+					const i = rw.find([st.fw]);
+					if (i) rw.replace(i, [st.neutral]);
+				}
+				if (cfg.unstriped) {
+					const i = rw.find([cfg.unstriped]);
+					if (i) rw.replace(i, [NEUTRAL_UNSTRIPED]);
+					else addStriped = !list.includes(striped);
+				} else if (cfg.alwaysStriped) addStriped = !list.includes(striped);
 			}
 			if (vis?.kind === 'classes') {
 				const fr = frameworkRanges(vis);
@@ -317,7 +393,10 @@ export function makeClassMapper(cfg: UtilityConfig): ClassMapper {
 					);
 				}
 			}
-			return rw.result();
+			const out = rw.result();
+			if (addTable) out.unshift(NEUTRAL_TABLE);
+			if (addStriped) out.push(striped);
+			return out;
 		},
 	};
 }

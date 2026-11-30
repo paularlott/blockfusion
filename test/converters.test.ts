@@ -196,6 +196,15 @@ describe('loading foreign and unknown markup', () => {
 		expect(again.rows[0].cols[0].html).toBe(html);
 	});
 
+	it('keeps a table styled through every framework and back to Bootstrap 5', () => {
+		const html = '<div class="row">\n\t<div class="col-12">\n\t\t<table class="table table-striped">\n\t\t\t<tbody>\n\t\t\t\t<tr><td>a</td></tr>\n\t\t\t</tbody>\n\t\t</table>\n\t</div>\n</div>';
+		expect(convertHTML(html, 'bootstrap5', 'bootstrap5')).toBe(html);
+		// Frameworks that stripe (fusionCSS, Foundation 5 and 6, Bootstrap 3 and 6) keep both
+		for (const fw of ['fusioncss', 'foundation5', 'foundation6', 'bootstrap3', 'bootstrap6']) expect(convertHTML(convertHTML(html, fw, 'bootstrap5'), 'bootstrap5', fw), fw).toBe(html);
+		// The rest keep the table class but have no stripes to give
+		for (const fw of ['tailwind', 'cssgrid']) expect(convertHTML(convertHTML(html, fw, 'bootstrap5'), 'bootstrap5', fw), fw).toBe(html.replace(' table-striped', ''));
+	});
+
 	it('keeps classes it does not own', () => {
 		const html = '<div class="row gutter-x"><div class="span-s6 span-s-push6 card" data-a="1">x</div></div>';
 		const doc = loadHTML(html, getConverter('fusioncss'));

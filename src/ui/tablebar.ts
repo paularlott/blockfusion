@@ -6,7 +6,9 @@
  * asks first.
  *
  * Alt+F10 moves into the bar from the text (pressed again, on to the main
- * toolbar); Escape goes back to the text, the caret where it was. The bar is
+ * toolbar); Escape, Tab and Shift+Tab go back to the text, the caret where it
+ * was. While an image or embed in the table is selected, its own bar shows
+ * and this one steps aside (they would sit in the same place). The bar is
  * a role=toolbar with a roving tabindex. It lives in the editor chrome, never
  * in the canvas, so it can't reach the content. Each action is one undo step
  * and is announced; focus stays on the bar button used.
@@ -108,6 +110,7 @@ export class TableBar {
 	/** The last table announced, so moving between its cells says nothing. */
 	private announced: HTMLTableElement | null = null;
 	private frame = 0;
+	private later = 0;
 	private offs: Array<() => void> = [];
 	private destroyed = false;
 
@@ -162,8 +165,15 @@ export class TableBar {
 		window.addEventListener('scroll', place, { capture: true, passive: true });
 		window.addEventListener('resize', place, { passive: true });
 		this.offs.push(
-			editor.on('selectionchange', () => this.sync()),
+			editor.on('selectionchange', () => {
+				this.sync();
+				// The image and embed bars take their selection after this event: look again then
+				cancelAnimationFrame(this.later);
+				this.later = requestAnimationFrame(() => this.sync());
+			}),
 			editor.on('change', () => this.sync()),
+			// A new skin changes the bar's size
+			editor.on('skinchange', () => this.place()),
 			() => {
 				window.removeEventListener('scroll', place, { capture: true });
 				window.removeEventListener('resize', place);
@@ -190,6 +200,7 @@ export class TableBar {
 	destroy(): void {
 		this.destroyed = true;
 		cancelAnimationFrame(this.frame);
+		cancelAnimationFrame(this.later);
 		for (const off of this.offs) off();
 		this.offs = [];
 		this.el.remove();
@@ -211,7 +222,7 @@ export class TableBar {
 		const t = tableTarget(this.editor);
 		const doc = this.editor.canvas.doc;
 		const elsewhere = !!t && !!doc && doc.hasFocus() && doc.activeElement !== t.content;
-		if (!t || elsewhere) {
+		if (!t || elsewhere || this.covered(t.table)) {
 			this.table = null;
 			if (!t) this.announced = null;
 			return this.hide();
@@ -223,6 +234,16 @@ export class TableBar {
 			this.announced = t.table;
 			this.editor.announce('Table. Press Alt+F10 for table tools.');
 		}
+	}
+
+	/**
+	 * An image or embed in the table is selected: its bar shows, over the
+	 * same spot, so this one steps aside until the selection leaves it.
+	 */
+	private covered(table: HTMLTableElement): boolean {
+		const img = this.editor.selectedImage;
+		if (img?.isConnected && table.contains(img)) return true;
+		return !!table.querySelector('[data-bf-embed].bf-selected');
 	}
 
 	/** Toggle states follow the table. */
@@ -272,6 +293,9 @@ export class TableBar {
 				k = n - 1;
 				break;
 			case 'Escape':
+			// Tab and Shift+Tab too: back to the text, not out of the editor
+			case 'Tab':
+				if (e.ctrlKey || e.metaKey || e.altKey) return;
 				e.preventDefault();
 				e.stopPropagation();
 				this.leave();

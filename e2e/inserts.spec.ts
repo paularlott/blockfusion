@@ -138,10 +138,13 @@ test.describe('divider', () => {
 		expect(await compact(page)).toContain('<p>Only</p><hr><p>After</p>');
 	});
 
-	test('Backspace at the start of the paragraph after it removes it', async ({ page }) => {
+	test('Backspace at the start of the paragraph after it selects it, and a second Backspace removes it', async ({ page }) => {
 		const canvas = await setup(page, {}, ROW('<p>One</p><hr><p>Two</p>'));
 		await canvas.locator('[data-bf-content] p').nth(1).click();
 		await at(canvas.locator('[data-bf-content] p').nth(1), 0);
+		await page.keyboard.press('Backspace');
+		await expect(canvas.locator('hr.bf-selected')).toHaveCount(1);
+		expect(await compact(page)).toContain('<p>One</p><hr><p>Two</p>');
 		await page.keyboard.press('Backspace');
 		await expect.poll(() => compact(page)).toContain('<p>One</p><p>Two</p>');
 		await page.keyboard.press('ControlOrMeta+z');

@@ -70,7 +70,7 @@ The iframe is written as:
 ```html
 <iframe src="https://www.youtube-nocookie.com/embed/ID?start=90" title="Product tour" loading="lazy"
 	referrerpolicy="strict-origin-when-cross-origin" allow="…" allowfullscreen
-	sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-presentation"
+	sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
 	style="border: 0"></iframe>
 ```
 

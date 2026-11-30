@@ -348,3 +348,84 @@ for (const theme of ['light', 'dark'] as const) {
 		});
 	}
 }
+
+/*
+ * Within one framework a table is loaded and saved exactly as it was, and
+ * styling it with Table properties and Cell properties round-trips: saved,
+ * loaded again, saved again, the same markup.
+ */
+const FRAMEWORKS: Array<{ id: string; row: string; col: string; table: string }> = [
+	{ id: 'bootstrap3', row: 'row', col: 'col-xs-12', table: 'table' },
+	{ id: 'bootstrap5', row: 'row', col: 'col-12', table: 'table' },
+	{ id: 'bootstrap6', row: 'row', col: 'col-12', table: 'table' },
+	{ id: 'fusioncss', row: 'row', col: 'span-t12', table: '' },
+	{ id: 'foundation5', row: 'row', col: 'small-12 columns', table: '' },
+	{ id: 'foundation6', row: 'grid-x grid-padding-x', col: 'cell small-12', table: '' },
+	{ id: 'tailwind', row: 'grid grid-cols-12 gap-6', col: 'col-span-12', table: '' },
+];
+const RICH =
+	'<caption>Prices</caption><thead><tr><th scope="col">Name</th><th scope="col" colspan="2">Qty</th></tr></thead>' +
+	'<tbody><tr><th scope="row">Apple</th><td style="background-color: #fbefb7">3</td><td>x</td></tr><tr><th scope="row">Pear</th><td colspan="2">5</td></tr></tbody>';
+
+for (const fw of FRAMEWORKS) {
+	test(`${fw.id}: a table loads and saves unchanged, and its styling round-trips`, async ({ page }) => {
+		const open = (cls: string) => (cls ? `<table class="${cls}">` : '<table>');
+		const html = `<div class="${fw.row}"><div class="${fw.col}"><p>Before</p>${open(fw.table)}${RICH}</table><p>After</p></div></div>`;
+		const canvas = await setup(page, { converter: fw.id, stylesheets: [`../demo/vendor/${fw.id}.min.css`] }, html);
+		const first = await savedTable(page);
+		expect(first).toBe(`${open(fw.table)}${RICH}</table>`);
+		// Saved and loaded again: the same
+		const again = async () => {
+			const saved = await output(page);
+			await page.evaluate((h) => (window as any).ed.setHTML(h), saved);
+			expect(await output(page)).toBe(saved);
+		};
+		await again();
+		// Every framework style on, then a cell coloured
+		await clickCell(canvas, 'Pear');
+		const dialog = await openTableProps(page);
+		const boxes = dialog.getByRole('group', { name: 'Style' }).getByRole('checkbox');
+		const n = await boxes.count();
+		for (let i = 0; i < n; i++) await boxes.nth(i).check();
+		await dialog.getByRole('button', { name: 'Apply' }).click();
+		await expect(dialog).toBeHidden();
+		const styled = await page.evaluate(() => (window as any).ed.converter.tableStyles?.map((s: { value: string }) => s.value) ?? []);
+		const tag = /^<table[^>]*>/.exec(await savedTable(page))![0];
+		for (const v of styled as string[]) expect(tag, `${fw.id}: ${v}`).toContain(v);
+		await clickCell(canvas, 'Pear');
+		const cells = await openCellProps(page);
+		await swatch(cells, 'Background colour', 'Light blue').click();
+		await cells.getByRole('button', { name: 'Apply' }).click();
+		await expect(cells).toBeHidden();
+		await expect.poll(() => savedTable(page)).toMatch(/<th scope="row" style="[^"]*background-color/);
+		await again();
+		// And every style off again: back to the table as it was, bar the cell colour
+		await clickCell(canvas, 'Apple');
+		const off = await openTableProps(page);
+		const offBoxes = off.getByRole('group', { name: 'Style' }).getByRole('checkbox');
+		for (let i = 0; i < n; i++) await offBoxes.nth(i).uncheck();
+		await off.getByRole('button', { name: 'Apply' }).click();
+		await expect.poll(async () => /^<table[^>]*>/.exec(await savedTable(page))![0]).toBe(open(fw.table));
+		await again();
+	});
+}
+
+test('a bare Bootstrap table stays bare when edited and saved, and with a style added', async ({ page }) => {
+	const canvas = await setup(page, {}, ROW(`<table>${RICH}</table><p>After</p>`));
+	expect(await savedTable(page)).toBe(`<table>${RICH}</table>`);
+	await clickCell(canvas, 'Pear');
+	// The caret at the end of the cell's text (End scrolls the page on macOS in Firefox and WebKit)
+	await canvas.locator('th', { hasText: 'Pear' }).evaluate((th) => {
+		const sel = th.ownerDocument.getSelection()!;
+		sel.collapse(th.firstChild, 4);
+	});
+	await page.keyboard.type('s');
+	await expect.poll(() => savedTable(page)).toBe(`<table>${RICH.replace('Pear', 'Pears')}</table>`);
+	const dialog = await openTableProps(page);
+	await dialog.getByLabel('Striped rows').check();
+	await dialog.getByRole('button', { name: 'Apply' }).click();
+	await expect.poll(() => savedTable(page)).toMatch(/^<table class="table-striped">/);
+	const saved = await output(page);
+	await page.evaluate((h) => (window as any).ed.setHTML(h), saved);
+	expect(await output(page)).toBe(saved);
+});

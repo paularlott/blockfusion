@@ -52,7 +52,7 @@ export interface EmbedProvider {
 	ratio?: EmbedRatio;
 	/**
 	 * The iframe's sandbox. Default "allow-scripts allow-same-origin
-	 * allow-popups allow-popups-to-escape-sandbox allow-presentation"; false for none.
+	 * allow-popups allow-popups-to-escape-sandbox"; false for none.
 	 */
 	sandbox?: string | false;
 	/** The iframe's permissions (its allow attribute), e.g. "autoplay; encrypted-media". */
@@ -348,7 +348,10 @@ export interface InsertItem {
 	id: string;
 	label: string;
 	icon?: string;
-	/** The command it runs, with `arg`. Shown only while the command exists and is enabled. */
+	/**
+	 * The command it runs, with `arg`. Left out while the command doesn't
+	 * exist; shown greyed out while it is disabled (`isEnabled` false).
+	 */
 	command: string;
 	arg?: unknown;
 	/** Sorts the added items, lowest first (default 100). */
@@ -479,6 +482,12 @@ export interface EditorOptions {
 	fullscreen?: boolean;
 	/** A status bar under the page with the word count and reading time (default true). */
 	statusbar?: boolean;
+	/**
+	 * Check every edit against the editing schema (src/edit/schema.ts): after
+	 * each transaction the blocks it touched are validated and any violation
+	 * goes to console.error. For development and tests (default false).
+	 */
+	debugEditing?: boolean;
 	/**
 	 * HTML and JavaScript code rows and columns (default true). false takes
 	 * away every way of adding or editing code in the editor; code already in

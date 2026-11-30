@@ -9,7 +9,6 @@ import {
 	hasHeaderColumn,
 	hasHeaderRow,
 	hasMergedCells,
-	insertBlockAt,
 	insertColumn,
 	insertRow,
 	markNewTables,
@@ -22,7 +21,6 @@ import {
 	tableGrid,
 	MERGED_MESSAGE,
 } from '../src/commands/table';
-import { trailingBreaks } from '../src/commands/text';
 import { loadHTML } from '../src/converters/convert';
 import { builtinConverters, registerBuiltinConverters } from '../src/converters/index';
 import { cleanPaste } from '../src/paste/clean';
@@ -202,38 +200,7 @@ describe('headers and caption', () => {
 	});
 });
 
-describe('inserting and removing a table', () => {
-	const at = (content: HTMLElement, node: Node, offset: number) => {
-		const r = document.createRange();
-		r.setStart(node, offset);
-		return r;
-	};
-	const T = () => buildTable(document, { cols: 1, rows: 1 });
-
-	it('splits the paragraph at the caret', () => {
-		const c = document.createElement('div');
-		c.innerHTML = '<p>Hello world</p>';
-		insertBlockAt(c, at(c, c.querySelector('p')!.firstChild!, 5), T());
-		expect(c.innerHTML.replace(/<br>/g, '')).toBe('<p>Hello</p><table><tbody><tr><td></td></tr></tbody></table><p> world</p>');
-	});
-
-	it('replaces an empty paragraph, with one after to type in', () => {
-		const c = document.createElement('div');
-		c.innerHTML = '<p><br></p>';
-		insertBlockAt(c, at(c, c.querySelector('p')!, 0), T());
-		expect(c.innerHTML).toBe('<table><tbody><tr><td><br></td></tr></tbody></table><p><br></p>');
-	});
-
-	it('at the start of a paragraph, goes before it; in a list, after the list', () => {
-		const c = document.createElement('div');
-		c.innerHTML = '<h2>Title</h2><ul><li>One</li></ul>';
-		insertBlockAt(c, at(c, c.querySelector('h2')!.firstChild!, 0), T());
-		expect(c.children[0].tagName).toBe('TABLE');
-		expect(c.children[1].outerHTML).toBe('<h2>Title</h2>');
-		insertBlockAt(c, at(c, c.querySelector('li')!.firstChild!, 2), T());
-		expect(Array.from(c.children).map((e) => e.tagName)).toEqual(['TABLE', 'H2', 'UL', 'TABLE', 'P']);
-	});
-
+describe('removing a table', () => {
 	it('removes a table, giving the caret the next block, the previous or a new paragraph', () => {
 		const c = document.createElement('div');
 		c.innerHTML = '<p>a</p><table><tbody><tr><td>x</td></tr></tbody></table><p>b</p>';
@@ -282,13 +249,6 @@ describe('normalising pasted tables', () => {
 });
 
 describe('saving tables', () => {
-	it('an empty cell is saved without its line break', () => {
-		const c = document.createElement('div');
-		c.innerHTML = '<table><tbody><tr><td><br></td><td>a<br></td><td><br><br></td></tr></tbody></table><p><br></p>';
-		trailingBreaks(c);
-		expect(c.innerHTML).toBe('<table><tbody><tr><td></td><td>a</td><td><br><br></td></tr></tbody></table><p><br></p>');
-	});
-
 	it('maps the neutral table class to each framework, on tables only', () => {
 		const expected: Record<string, string> = {
 			bootstrap3: 'table',
@@ -302,10 +262,14 @@ describe('saving tables', () => {
 		};
 		for (const c of builtinConverters) {
 			const t = document.createElement('table');
-			expect(c.toFramework(['table', 'x'], t).join(' '), c.id).toBe(`${expected[c.id] ? expected[c.id] + ' ' : ''}x`);
+			// Foundation 6 stripes every table: one without stripes says so
+			const first = c.id === 'foundation6' ? 'unstriped' : expected[c.id];
+			expect(c.toFramework(['table', 'x'], t).join(' '), c.id).toBe(`${first ? first + ' ' : ''}x`);
 			// Not on other elements
 			expect(c.toFramework(['table'], document.createElement('div')), c.id).toEqual(['table']);
 			if (expected[c.id]) expect(c.toNeutral(['table', 'x'], t), c.id).toEqual(['table', 'x']);
+			// Where bare tables are styled, every table is a neutral table
+			else expect(c.toNeutral(['x'], t), c.id).toEqual(['table', 'x', ...(['foundation5', 'foundation6'].includes(c.id) ? ['table-striped'] : [])]);
 		}
 	});
 
@@ -328,6 +292,118 @@ describe('saving tables', () => {
 		const tw = conv('tailwind');
 		const bare = tw.render(doc);
 		expect(bare).toContain('<table>\n');
-		expect(loadHTML(bare, tw).rows[0].cols[0].html).toBe(html.replace(' class="table"', ''));
+		expect(loadHTML(bare, tw).rows[0].cols[0].html).toBe(html);
+	});
+
+	const SHAPE = '<tbody><tr><td>a</td></tr></tbody>';
+	const tableIn = (out: string) => out.match(/<table[^>]*>/)![0];
+	const page = (id: string, html: string) => conv(id).render({ rows: [{ id: 'r', kind: 'grid' as const, cols: [{ id: 'c', kind: 'rich' as const, span: { base: 12 }, html }] }] });
+	const save = (id: string, model: string) => tableIn(page(id, model));
+	const load = (id: string, tag: string) => loadHTML(page(id, '<p>X</p>').replace('<p>X</p>', `${tag}${SHAPE}</table>`), conv(id)).rows[0].cols[0].html;
+	const via = (from: string, tag: string, to: string) => save(to, load(from, tag));
+
+	it('a table from a framework that styles bare tables gets the table class in Bootstrap', () => {
+		for (const fw of ['fusioncss', 'foundation5', 'foundation6', 'tailwind', 'cssgrid']) {
+			expect(via(fw, '<table>', 'bootstrap5'), fw).toMatch(/^<table class="table( table-striped)?">$/);
+			expect(via(fw, '<table>', 'bootstrap3'), fw).toMatch(/^<table class="table( table-striped)?">$/);
+		}
+		// A bare Bootstrap table stays bare in Bootstrap
+		expect(via('bootstrap5', '<table>', 'bootstrap5')).toBe('<table>');
+	});
+
+	it('translates table styles between frameworks, dropping what the target lacks', () => {
+		const bs = '<table class="table table-striped table-bordered table-hover table-sm">';
+		expect(via('bootstrap5', bs, 'fusioncss')).toBe('<table class="striped bordered rowhover">');
+		expect(via('bootstrap5', bs, 'bootstrap3')).toBe('<table class="table table-striped table-bordered table-hover table-condensed">');
+		// Foundation 6 stripes by default; it has hover, no borders or compact rows
+		expect(via('bootstrap5', bs, 'foundation6')).toBe('<table class="hover">');
+		expect(via('bootstrap5', '<table class="table">', 'foundation6')).toBe('<table class="unstriped">');
+		expect(via('bootstrap5', bs, 'tailwind')).toBe('<table>');
+		expect(via('bootstrap5', bs, 'foundation5')).toBe('<table>');
+		expect(via('fusioncss', '<table class="striped rowhover">', 'bootstrap5')).toBe('<table class="table table-striped table-hover">');
+		expect(via('foundation6', '<table>', 'bootstrap5')).toBe('<table class="table table-striped">');
+		expect(via('foundation6', '<table class="unstriped hover stack">', 'bootstrap5')).toBe('<table class="table table-hover">');
+		expect(via('bootstrap3', '<table class="table table-condensed">', 'bootstrap6')).toBe('<table class="table table-sm">');
+		// Foundation 5 stripes every table (with no class to turn it off): striped elsewhere
+		expect(via('foundation5', '<table>', 'bootstrap5')).toBe('<table class="table table-striped">');
+		expect(via('foundation5', '<table>', 'foundation6')).toBe('<table>');
+		expect(via('foundation5', '<table>', 'fusioncss')).toBe('<table class="striped">');
+		expect(via('foundation6', '<table class="unstriped">', 'foundation5')).toBe('<table>');
+		// Bootstrap 5's borderless has no Bootstrap 3 class
+		expect(via('bootstrap5', '<table class="table table-borderless">', 'bootstrap3')).toBe('<table class="table">');
+	});
+
+	it('Bootstrap 5 to fusionCSS and back keeps table and its styles', () => {
+		const bs = '<table class="table table-striped table-bordered">';
+		expect(via('fusioncss', via('bootstrap5', bs, 'fusioncss'), 'bootstrap5')).toBe(bs);
+	});
+
+	describe('within one framework, every table loads and saves exactly as it was', () => {
+		// The framework's table class, if it has one
+		const base: Record<string, string> = { bootstrap3: 'table', bootstrap5: 'table', bootstrap6: 'table' };
+		const body =
+			'<caption>Prices <em>2024</em></caption>' +
+			'<thead><tr><th scope="col">Item</th><th scope="col" style="text-align: right">Price</th><th scope="colgroup" colspan="2">Notes</th></tr></thead>' +
+			'<tbody>' +
+			'<tr><th scope="row">Soup</th><td style="background-color: #fbefb7; border: 1px solid #8a94a3">6</td><td colspan="2">Hot</td></tr>' +
+			'<tr><th scope="row" rowspan="2">Bread</th><td style="vertical-align: top; padding: 8px">2</td><td>a</td><td></td></tr>' +
+			'<tr><td>3</td><td><strong>b</strong><br>c</td><td><a href="#x">link</a></td></tr>' +
+			'</tbody><tfoot><tr><td colspan="4">Total</td></tr></tfoot>';
+		const roundTrip = (id: string, tag: string, inner = SHAPE) => {
+			const input = page(id, '<p>X</p>').replace('<p>X</p>', `${tag}${inner}</table><p>After</p>`);
+			const out = conv(id).render(loadHTML(input, conv(id)));
+			// Saved again, unchanged too
+			expect(conv(id).render(loadHTML(out, conv(id))), `${id} twice`).toBe(out);
+			return /<table[\s\S]*<\/table>/.exec(out.replace(/>\s+</g, '><'))![0];
+		};
+		for (const c of builtinConverters) {
+			const cls = (more: string) => [base[c.id], more].filter(Boolean).join(' ');
+			const tag = (more: string) => (cls(more) ? `<table class="${cls(more)}">` : '<table>');
+			const styles = (c.tableStyles ?? []).map((s) => s.value);
+			it(`${c.id}: the plain table, bare, and each style alone`, () => {
+				for (const t of [tag(''), '<table>', ...styles.map(tag)]) expect(roundTrip(c.id, t), `${c.id} ${t}`).toBe(`${t}${SHAPE}</table>`);
+			});
+			it(`${c.id}: every style together, in either order`, () => {
+				if (!styles.length) return;
+				for (const list of [styles, [...styles].reverse()]) {
+					const t = tag(list.join(' '));
+					expect(roundTrip(c.id, t), `${c.id} ${t}`).toBe(`${t}${SHAPE}</table>`);
+				}
+			});
+			it(`${c.id}: caption, header row and column, merged cells, a footer and cell styles`, () => {
+				const t = `<table class="${cls(styles[0] ?? 'x')}" style="width: 75%; border-collapse: collapse">`;
+				expect(roundTrip(c.id, t, body)).toBe(`${t}${body}</table>`);
+				// A table nested in a cell keeps its own classes
+				const nested = body.replace('<td>a</td>', `<td>${tag('')}${SHAPE}</table></td>`);
+				expect(roundTrip(c.id, tag(''), nested)).toBe(`${tag('')}${nested}</table>`);
+			});
+			it(`${c.id}: a site's own class and inline style on the table are kept`, () => {
+				const t = `<table class="${cls('prices')}" style="width: 50%">`;
+				expect(roundTrip(c.id, t)).toBe(`${t}${SHAPE}</table>`);
+			});
+		}
+	});
+
+	it('every framework loads and saves its own tables unchanged, and conversions settle', () => {
+		const own: Record<string, string[]> = {
+			bootstrap3: ['<table>', '<table class="table">', '<table class="table table-striped table-bordered table-hover table-condensed">'],
+			bootstrap5: ['<table>', '<table class="table">', '<table class="table table-striped table-bordered table-borderless table-hover table-sm">'],
+			bootstrap6: ['<table class="table table-sm table-striped">'],
+			fusioncss: ['<table>', '<table class="striped bordered rowhover">'],
+			foundation5: ['<table>'],
+			foundation6: ['<table>', '<table class="unstriped">', '<table class="hover stack">', '<table class="unstriped hover">'],
+			tailwind: ['<table>'],
+			cssgrid: ['<table>'],
+		};
+		for (const [fw, tags] of Object.entries(own)) {
+			for (const tag of tags) {
+				expect(via(fw, tag, fw), `${fw} ${tag}`).toBe(tag);
+				// Through any other framework and back, then again: no further change
+				for (const other of Object.keys(own)) {
+					const once = via(other, via(fw, tag, other), fw);
+					expect(via(other, via(fw, once, other), fw), `${fw} via ${other}: ${tag}`).toBe(once);
+				}
+			}
+		}
 	});
 });

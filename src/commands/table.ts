@@ -389,63 +389,6 @@ export function setCaption(table: HTMLTableElement, on: boolean, text = 'Caption
 
 /* -------------------------------------------------------- insert, remove */
 
-const SPLITTABLE = /^(P|H[1-6])$/;
-const VISIBLE = 'img, video, audio, iframe, picture, svg, canvas, embed, object, table, hr, input, select, textarea, button';
-
-function isEmpty(el: Element): boolean {
-	return !(el.textContent ?? '').replace(/[​ ]/g, ' ').trim() && !el.querySelector(VISIBLE);
-}
-
-/** The child of `content` that holds `node`. */
-function topBlock(content: Element, node: Node): Node | null {
-	let n: Node | null = node;
-	while (n && n.parentNode !== content) n = n.parentNode;
-	return n;
-}
-
-/**
- * Insert a block element (a table) into `content` at the caret, like a
- * paragraph break: a paragraph or heading the caret is in splits around it
- * (an empty half goes); in a list, quote or table it goes after that block.
- * An empty paragraph follows it when nothing else does, so there is
- * somewhere to type after it.
- */
-export function insertBlockAt(content: HTMLElement, range: Range | null, block: Element): void {
-	const doc = content.ownerDocument;
-	const r = range && content.contains(range.startContainer) ? range.cloneRange() : null;
-	r?.collapse(false);
-	const top = r ? (r.startContainer === content ? null : topBlock(content, r.startContainer)) : null;
-	if (!r) content.append(block);
-	else if (r.startContainer === content) content.insertBefore(block, content.childNodes[r.startOffset] ?? null);
-	else if (top && top.nodeType === 1 && SPLITTABLE.test((top as Element).tagName)) {
-		const el = top as Element;
-		const tail = doc.createRange();
-		tail.setStart(r.startContainer, r.startOffset);
-		tail.setEnd(el, el.childNodes.length);
-		const after = el.cloneNode(false) as Element;
-		after.append(tail.extractContents());
-		el.after(block);
-		if (!isEmpty(after)) block.after(after);
-		if (isEmpty(el)) el.remove();
-	} else if (top && top.nodeType === 3) {
-		// Bare text in the column: split the text node
-		const text = top as Text;
-		const rest = r.startContainer === text ? text.splitText(r.startOffset) : null;
-		text.after(block);
-		if (rest && !rest.data.trim()) rest.remove();
-		if (!text.data.trim()) text.remove();
-	} else if (top) (top as Element).after(block);
-	else content.append(block);
-	// Somewhere to type after it
-	let next = block.nextSibling;
-	while (next && next.nodeType === 3 && !next.textContent?.trim()) next = next.nextSibling;
-	if (!next) {
-		const p = doc.createElement('p');
-		p.append(doc.createElement('br'));
-		block.after(p);
-	}
-}
-
 /**
  * Remove a table. Returns the element to put the caret in: the block after
  * it, else the one before, else a new empty paragraph in its place.
@@ -534,11 +477,25 @@ export function markNewTables(html: string): string {
 		.replace(/<(table|td|th)\b([^>]*?)\sstyle="([^"]*)"/gi, `<$1$2 style="$3" ${NEW_STYLE}="$3"`);
 }
 
+type ClassMap = { toFramework(tokens: string[], el?: Element): string[]; toNeutral(tokens: string[], el?: Element): string[] };
+
+/**
+ * The framework's classes for a new table in its plain look: the neutral
+ * table, with the styles the framework gives a bare table (Foundation 6's
+ * stripes) so none is turned off.
+ */
+export function newTableClasses(converter: ClassMap, table: Element): string[] {
+	const probe = table.ownerDocument.createElement('table');
+	const neutral = converter.toNeutral([], probe);
+	if (!neutral.includes(NEUTRAL_TABLE)) neutral.unshift(NEUTRAL_TABLE);
+	return converter.toFramework(neutral, probe);
+}
+
 /** Give the tables markNewTables marked the framework's table classes and their styles back (and take the marks off). */
-export function styleNewTables(root: ParentNode, converter: { toFramework(tokens: string[], el?: Element): string[] }): void {
+export function styleNewTables(root: ParentNode, converter: ClassMap): void {
 	for (const t of Array.from(root.querySelectorAll<HTMLTableElement>(`table[${NEW_TABLE}]`))) {
 		t.removeAttribute(NEW_TABLE);
-		for (const c of converter.toFramework([NEUTRAL_TABLE], t)) t.classList.add(c);
+		for (const c of newTableClasses(converter, t)) t.classList.add(c);
 	}
 	for (const el of Array.from(root.querySelectorAll(`[${NEW_STYLE}]`))) {
 		el.setAttribute('style', el.getAttribute(NEW_STYLE)!);

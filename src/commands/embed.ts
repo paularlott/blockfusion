@@ -55,7 +55,7 @@ function vimeoEmbed(_m: RegExpExecArray, u: URL) {
 	return `https://player.vimeo.com/video/${id}${query(q)}${t ? `#t=${t}s` : ''}`;
 }
 
-const SANDBOX = 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-presentation';
+const SANDBOX = 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox';
 
 export const BUILTIN_PROVIDERS: EmbedProvider[] = [
 	{

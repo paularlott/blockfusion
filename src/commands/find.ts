@@ -8,6 +8,8 @@
  * so a match never runs from one paragraph into the next, but it can cross
  * inline elements ("bo<strong>ld</strong>" matches "bold").
  */
+import { normalise } from '../edit/normalise';
+import { ROOT_ATTR } from '../edit/schema';
 
 export interface FindOptions {
 	matchCase?: boolean;
@@ -137,7 +139,7 @@ const INLINE_EMPTY = /^(A|ABBR|B|CITE|CODE|DEL|DFN|EM|I|INS|KBD|MARK|Q|S|SAMP|SM
  * elements left empty by that go too. Elements and attributes are never
  * rewritten.
  */
-export function replaceMatch(map: TextMap, m: Match, replacement: string): void {
+export function replaceMatch(map: TextMap, m: Match, replacement: string, touched?: Node[]): void {
 	const parts = covered(map, m);
 	if (!parts.length) return;
 	const emptied: Text[] = [];
@@ -145,6 +147,7 @@ export function replaceMatch(map: TextMap, m: Match, replacement: string): void 
 		const d = p.node.data;
 		p.node.data = d.slice(0, p.from) + (i === 0 ? replacement : '') + d.slice(p.to);
 		if (!p.node.data) emptied.push(p.node);
+		else touched?.push(p.node);
 	});
 	for (const t of emptied) {
 		let parent = t.parentNode as Element | null;
@@ -155,6 +158,7 @@ export function replaceMatch(map: TextMap, m: Match, replacement: string): void 
 			parent.remove();
 			parent = up;
 		}
+		if (parent && parent.nodeType === 1) touched?.push(parent);
 	}
 }
 
@@ -163,25 +167,36 @@ export function replaceMatch(map: TextMap, m: Match, replacement: string): void 
  * Returns how many were replaced. Matches are replaced from the last so
  * earlier offsets stay valid.
  */
-export function replaceIn(root: Node, query: string, replacement: string, opts: FindOptions = {}, index?: number): number {
+export function replaceIn(root: Node, query: string, replacement: string, opts: FindOptions = {}, index?: number, touched?: Node[]): number {
 	const map = textMap(root);
 	const matches = findInText(map.text, query, opts);
 	if (index !== undefined) {
 		const m = matches[index];
 		if (!m) return 0;
-		replaceMatch(map, m, replacement);
+		replaceMatch(map, m, replacement, touched);
 		return 1;
 	}
-	for (let i = matches.length - 1; i >= 0; i--) replaceMatch(map, matches[i], replacement);
+	for (let i = matches.length - 1; i >= 0; i--) replaceMatch(map, matches[i], replacement, touched);
 	return matches.length;
 }
 
-/** The same for an HTML string (a column's content in the model). */
+/**
+ * The same for an HTML string (a column's content in the model). The
+ * blocks a replacement changed are normalised as any edit's are (canonical
+ * tags, merged marks: src/edit/normalise.ts); the others stay as they were.
+ */
 export function replaceInHtml(html: string, query: string, replacement: string, opts: FindOptions = {}, index?: number, doc: Document = document): { html: string; count: number } {
 	const tpl = doc.createElement('template');
 	tpl.innerHTML = html;
-	const count = replaceIn(tpl.content, query, replacement, opts, index);
-	return { html: count ? tpl.innerHTML : html, count };
+	// The column root, in the template's inert document (images in it are not loaded)
+	const root = tpl.content.ownerDocument.createElement('div');
+	root.setAttribute(ROOT_ATTR, '');
+	root.append(tpl.content);
+	const touched: Node[] = [];
+	const count = replaceIn(root, query, replacement, opts, index, touched);
+	if (!count) return { html, count };
+	normalise(touched.filter((n) => n !== root && root.contains(n)), { root });
+	return { html: root.innerHTML, count };
 }
 
 /** How many matches an HTML string has. */

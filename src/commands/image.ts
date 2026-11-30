@@ -12,8 +12,9 @@
  * height: auto override them. (Older content may use max-width: N%; it is
  * read as the same size and written back as width.)
  */
-import { DEFAULT_IMAGE_ALIGN_STYLE, NEUTRAL_IMAGE_ALIGN, putOn, takeOff, type ImageAlign } from '../converters/classmap';
+import { DEFAULT_IMAGE_ALIGN_STYLE, NEUTRAL_FLUID_IMAGE, NEUTRAL_IMAGE_ALIGN, putOn, takeOff, type ImageAlign } from '../converters/classmap';
 import type { Converter } from '../converters/types';
+import type { Editor } from '../editor';
 
 export type { ImageAlign };
 
@@ -229,4 +230,48 @@ export function removeImage(img: HTMLImageElement): Range {
 		r.collapse(true);
 	}
 	return r;
+}
+
+export interface ImageSpec {
+	src: string;
+	alt: string;
+	/** A share of the column (width: N%), pixels, or the image's own size (null or left out). */
+	size?: ImageSize;
+	/** The image's own size, when known (the dialog's preview, the file picker). */
+	natural?: Natural | null;
+}
+
+/**
+ * Let an image shrink to fit its column: the framework's fluid image class
+ * (img-fluid, img-responsive, max-w-full h-auto, bf-img, ...).
+ */
+export function fluidImage(img: HTMLImageElement, converter: Converter): void {
+	for (const c of converter.toFramework([NEUTRAL_FLUID_IMAGE])) img.classList.add(c);
+}
+
+/** Insert an image at the selection (replacing it), as it is, the caret after it. */
+export function insertImage(d: Document, content: Element, img: HTMLImageElement): void {
+	const sel = d.getSelection();
+	const r = sel?.rangeCount && content.contains(sel.getRangeAt(0).commonAncestorContainer) ? sel.getRangeAt(0) : null;
+	if (!r) return void content.append(img);
+	if (!r.collapsed) r.deleteContents();
+	r.insertNode(img);
+	const after = d.createRange();
+	after.setStartAfter(img);
+	sel!.removeAllRanges();
+	sel!.addRange(after);
+}
+
+export function applyImage(editor: Editor, spec: ImageSpec, existing: HTMLImageElement | null): boolean {
+	return editor.runText(existing ? 'Edit image' : 'Insert image', (d, content) => {
+		const target = (existing && content.contains(existing) ? existing : d.createElement('img')) as HTMLImageElement;
+		target.setAttribute('src', spec.src);
+		target.setAttribute('alt', spec.alt);
+		setImageSize(target, spec.size ?? null, spec.natural ?? (target === existing ? naturalSize(target) : null));
+		if (editor.options.fluidImages) fluidImage(target, editor.converter);
+		if (target !== existing) {
+			target.classList.remove('bf-selected');
+			insertImage(d, content, target);
+		}
+	});
 }

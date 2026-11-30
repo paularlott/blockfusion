@@ -32,7 +32,8 @@ export const DEFAULT_ASSISTANT_ACTIONS: AssistantAction[] = [
 
 const actionsOf = (editor: Editor) => editor.options.assistantActions ?? DEFAULT_ASSISTANT_ACTIONS;
 
-const BLOCKS = 'p, h1, h2, h3, h4, h5, h6, li, blockquote, pre, td, th, figcaption';
+// Every block of text a rewrite can replace the text of (a caption, a definition, ...)
+const BLOCKS = 'p, h1, h2, h3, h4, h5, h6, li, blockquote, pre, td, th, caption, figcaption, dt, dd, summary, address';
 
 /**
  * What a quick action rewrites: the paragraphs (or list items, headings ...)
@@ -216,48 +217,44 @@ async function rewriteFlow(editor: Editor, action: AssistantAction): Promise<voi
 	abort.abort();
 	if (!ok || !done || !result) return;
 	const paras = paragraphs(result);
-	// Change the DOM directly rather than through the browser's editing
-	// commands, which can take the paragraph element away with its contents.
+	if (!target.blocks) {
+		// Part of a paragraph: the selected part replaced by the reply, as the editor inserts content
+		const sel = d.getSelection()!;
+		sel.removeAllRanges();
+		sel.addRange(range);
+		editor.canvas.saveSelection();
+		editor.insertContent(build(paras.join(' '), 0).frag, label);
+		editor.announce('Text replaced. Undo with Control or Command Z.');
+		return;
+	}
+	// Whole blocks: each keeps its element and gets its paragraph (the DOM changed directly, as one step)
 	editor.runText(label, (doc) => {
-		const blocks = target.blocks?.filter((b) => b.isConnected);
+		const blocks = target.blocks!.filter((b) => b.isConnected);
 		let last: Node | null = null;
-		if (blocks?.length) {
-			// Each block keeps its element (tag, class, attributes) and gets its paragraph
-			blocks.forEach((block, i) => {
-				if (i >= paras.length) {
-					// Fewer paragraphs came back: drop the rest (a table cell is emptied instead)
-					if (/^T[DH]$/.test(block.tagName)) block.textContent = '';
-					else block.remove();
-					return;
-				}
-				block.replaceChildren(build(paras[i], i).frag);
-				last = block;
-			});
-			// More came back: they follow the last block (list items in a list)
-			let after = (last ?? blocks[0]) as HTMLElement;
-			for (const p of paras.slice(blocks.length)) {
-				const next = doc.createElement(after.tagName === 'LI' ? 'li' : 'p');
-				next.append(html ? sanitizeHtml(p, doc) : rebuild(p, marks, doc, { refs: [], spans: [] }).frag);
-				after.after(next);
-				after = next;
+		// Each block keeps its element (tag, class, attributes) and gets its paragraph
+		blocks.forEach((block, i) => {
+			if (i >= paras.length) {
+				// Fewer paragraphs came back: drop the rest (a table cell is emptied instead)
+				if (/^T[DH]$/.test(block.tagName)) block.textContent = '';
+				else block.remove();
+				return;
 			}
-			last = after;
-			const r = doc.createRange();
-			r.selectNodeContents(last as Node);
-			r.collapse(false);
-			doc.getSelection()!.removeAllRanges();
-			doc.getSelection()!.addRange(r);
-			return;
+			block.replaceChildren(build(paras[i], i).frag);
+			last = block;
+		});
+		// More came back: they follow the last block (list items in a list)
+		const first = (last ?? blocks[0]) as HTMLElement | undefined;
+		if (!first) return;
+		let after: HTMLElement = first;
+		for (const p of paras.slice(blocks.length)) {
+			const next: HTMLElement = doc.createElement(after.tagName === 'LI' ? 'li' : 'p');
+			next.append(html ? sanitizeHtml(p, doc) : rebuild(p, marks, doc, { refs: [], spans: [] }).frag);
+			after.after(next);
+			after = next;
 		}
-		// Part of a paragraph: swap just the selected part
-		const frag = build(paras.join(' '), 0).frag;
-		const end = frag.lastChild;
-		range.deleteContents();
-		range.insertNode(frag);
 		const r = doc.createRange();
-		if (end) r.setStartAfter(end);
-		else r.setStart(range.startContainer, range.startOffset);
-		r.collapse(true);
+		r.selectNodeContents(after);
+		r.collapse(false);
 		doc.getSelection()!.removeAllRanges();
 		doc.getSelection()!.addRange(r);
 	});

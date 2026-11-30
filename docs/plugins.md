@@ -44,7 +44,9 @@ const wordCount = {
 };
 ```
 
-Structural changes made in code should go through `editor.apply(label, (draft) => { … })`. That makes the change one undo step and announces it. `editor.runText(label, (doc, content) => { … })` does the same for edits inside the column that has the caret.
+Structural changes made in code should go through `editor.apply(label, (draft) => { … })`. That makes the change one undo step and announces it. `editor.runText(label, (doc, content) => { … })` does the same for edits inside the column that has the caret: the selection is put back first, and what you change and where you leave the selection are picked up afterwards.
+
+Edits that work with positions rather than the DOM selection can use the transaction, `editor.edit(label, (tr) => { … }, opts)`. `tr.root` is the column, `tr.sel` the selection (`{ col, anchor, focus }`, each a path of element-child indexes to the text block and an offset in its text, where a line break or image counts 1). Change the DOM, call `tr.touch(node)` for what you changed and `tr.setSel(sel)` for where the selection ends; return `false` to cancel before changing anything. Only the touched blocks are tidied, the selection is written once, and undo and redo put back the selection from before and after. `opts.inserting` puts a caret that is between blocks (after a table that ends the column) into a new line first.
 
 ## Code editor hook (e.g. Ace)
 

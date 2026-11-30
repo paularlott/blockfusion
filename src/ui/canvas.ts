@@ -4,12 +4,15 @@
  * contenteditable region; rows and columns get focusable handles; raw code
  * shows as a placeholder with an optional sandboxed preview.
  */
+import { cachedBlock } from '../edit/serialise';
 import type { Converter } from '../converters/types';
 import { escapeAttr } from '../converters/html';
 import type { Editor } from '../editor';
 import { spanKeyFor } from '../model/doc';
 import type { Col, Doc, Row } from '../model/types';
 import type { ColorMode, SiteTheme } from '../types';
+import { CaretNav, NO_TEXT, TYPING_LINE, edgeCaret, ensureCaretBlock, significant, typingLine } from '../edit/nav';
+import { colRoot, comparePos, domFromPos, elementAt, readSel, resolveSel, writeSel, type Sel } from '../edit/position';
 import { CANVAS_CSS } from './canvas-css';
 import { hIn } from './dom';
 import { icon } from './icons';
@@ -44,9 +47,21 @@ export class Canvas {
 	doc!: Document;
 	root!: HTMLElement;
 	ready: Promise<void>;
-	/** Last selection inside a column, restored before text commands. */
-	private savedRange: Range | null = null;
+	/**
+	 * The stored selection: the last selection inside a column, restored
+	 * before text commands. Written by selectionchange (read only: nothing
+	 * else happens there), by transactions and by the caret placing methods
+	 * below. Positions are live-DOM positions (src/edit/position.ts).
+	 */
+	sel: Sel | null = null;
+	/** Caret placement after navigation keys and pointer presses (src/edit/nav.ts). */
+	readonly nav: CaretNav;
 	private resizeObs?: ResizeObserver;
+	private resizeFrame = 0;
+	/** The page width layoutControls last placed the controls for. */
+	private controlsWidth = -1;
+	/** Content elements by column id (checked on use, so a re-render can't leave a stale one). */
+	private contentById = new Map<string, HTMLElement>();
 	private emptyObs?: MutationObserver;
 	private siteTheme: SiteTheme | null = null;
 	private colorMode: ColorMode = 'light';
@@ -65,6 +80,7 @@ export class Canvas {
 		this.iframe.style.colorScheme = 'light';
 		this.iframe.title = config.title;
 		this.iframe.srcdoc = this.srcdoc();
+		this.nav = new CaretNav(this);
 		host.appendChild(this.iframe);
 		this.ready = new Promise((resolve) => {
 			this.iframe.addEventListener('load', () => {
@@ -91,9 +107,12 @@ export class Canvas {
 		this.doc = this.iframe.contentDocument!;
 		this.root = this.doc.querySelector('[data-bf-root]') as HTMLElement;
 		this.gridStyle = this.doc.getElementById('bf-grid-css') as HTMLStyleElement;
+		// The one execCommand left (test/source-layout.test.ts): it changes no content, only what the
+		// browser's own Enter makes where it still makes one (the empty page's typing area, Enter
+		// while an input method composes, an Android keyboard's Enter before the editor makes it
+		// again): a <p>, not a <div>
 		try {
 			this.doc.execCommand('defaultParagraphSeparator', false, 'p');
-			this.doc.execCommand('styleWithCSS', false, 'false');
 		} catch {
 			/* not supported */
 		}
@@ -103,9 +122,22 @@ export class Canvas {
 		d.addEventListener('beforeinput', (e) => ed.onCanvasBeforeInput(e as InputEvent));
 		d.addEventListener('keydown', (e) => ed.onCanvasKeyDown(e));
 		d.addEventListener('selectionchange', () => this.onSelectionChange());
-		d.addEventListener('focusin', (e) => ed.onCanvasFocus(e.target as HTMLElement));
+		d.addEventListener('focusin', (e) => {
+			// Firefox applies the paragraph separator only once an editing host has focus
+			if ((e.target as Element).hasAttribute?.('data-bf-content')) {
+				try {
+					d.execCommand('defaultParagraphSeparator', false, 'p');
+				} catch {
+					/* not supported */
+				}
+			}
+			ed.onCanvasFocus(e.target as HTMLElement);
+		});
 		d.addEventListener('click', (e) => ed.onCanvasClick(e));
 		d.addEventListener('paste', (e) => ed.onCanvasPaste(e));
+		// On the window, so a plugin's own copy (styled table cells) on the document goes first
+		this.win.addEventListener('copy', (e) => ed.onCanvasCopy(e));
+		this.win.addEventListener('cut', (e) => ed.onCanvasCopy(e));
 		d.addEventListener('dragover', (e) => ed.onCanvasDragOver(e));
 		d.addEventListener('dragleave', (e) => {
 			(e.target as HTMLElement).closest?.('.bf-drop-target')?.classList.remove('bf-drop-target');
@@ -116,6 +148,13 @@ export class Canvas {
 		d.addEventListener('dragstart', () => ed.onCanvasDragStart());
 		d.addEventListener('dragend', () => ed.onCanvasDragEnd());
 		d.addEventListener('pointerdown', (e) => ed.onCanvasPointerDown(e));
+		// A caret an arrow key or the pointer leaves between blocks goes into one when the
+		// key is released or the press ends (src/edit/nav.ts), never on selectionchange
+		// (never while an input method composes: it owns the text and the caret until it ends)
+		d.addEventListener('keydown', (e) => !ed.composing && this.nav.keyDown(e), true);
+		d.addEventListener('keyup', (e) => !ed.composing && this.nav.keyUp(e));
+		d.addEventListener('pointerup', () => !ed.composing && this.nav.pointerUp());
+		d.addEventListener('compositionstart', (e) => ed.onCanvasCompositionStart(e));
 		d.addEventListener('compositionend', (e) => ed.onCanvasCompositionEnd(e));
 		ed.drag.attach(d);
 		this.applyTheme();
@@ -135,12 +174,32 @@ export class Canvas {
 			});
 			this.emptyObs.observe(this.root, { childList: true, characterData: true, subtree: true });
 		}
+		// Auto height: the iframe grows to fit, so the canvas never scrolls itself. A
+		// scrollbar showing for a moment before it grows would change the width, and
+		// the content's size with it (a resize loop, and a jump)
+		if (this.editor.options.height === 'auto') this.doc.documentElement.style.overflowY = 'hidden';
 		if (typeof ResizeObserver !== 'undefined') {
+			// Typing fits the height at once, on input, outside any ResizeObserver,
+			// so a growing page gets no extra repaint. The observer catches every
+			// other change (images loading, a narrower window) in the next frame:
+			// changing the iframe inside its callback can resize what it observes
+			// again in the same frame (a host page's scrollbar appearing narrows the
+			// editor), a loop that WebKit reports as an error.
+			this.doc.addEventListener('input', () => this.fitHeight(), true);
 			this.resizeObs = new ResizeObserver(() => {
-				this.fitHeight();
-				this.layoutControls();
+				if (this.resizeFrame) return;
+				this.resizeFrame = requestAnimationFrame(() => {
+					this.resizeFrame = 0;
+					this.fitHeight();
+					// The controls depend on the page's width only: a page that just grew
+					// taller (a line typed, Enter) keeps them where they are
+					if (this.root.clientWidth !== this.controlsWidth) this.layoutControls();
+				});
 			});
-			this.resizeObs.observe(this.doc.documentElement);
+			this.resizeObs.observe(this.root);
+			// The page's width (the window resized): controls are placed again. Not
+			// when only the height changed (fitHeight growing the iframe as text is typed)
+			this.win.addEventListener('resize', () => this.root.clientWidth !== this.controlsWidth && this.layoutControls(), { passive: true });
 		}
 	}
 
@@ -294,7 +353,7 @@ export class Canvas {
 		// An empty page offers what to add; once there are rows, the "+" on
 		// each row's edges adds the next one
 		if (!n) this.root.appendChild(this.renderAddBar(false));
-		this.savedRange = null;
+		this.sel = null;
 		requestAnimationFrame(() => {
 			this.fitHeight();
 			this.layoutControls();
@@ -508,18 +567,48 @@ export class Canvas {
 		if (bar) bar.replaceWith(this.renderAddBar());
 	}
 
-	/** Replace one column's content without re-rendering (undo of typing). */
+	/**
+	 * Replace one column's content without re-rendering (undo of typing).
+	 * Only the top-level nodes that differ are replaced: the blocks undo
+	 * doesn't change stay the same elements (their saved HTML stays cached,
+	 * and a long column isn't rebuilt).
+	 */
 	setColContent(colId: string, html: string, conv: Converter): boolean {
 		const el = this.content(colId);
 		if (!el) return false;
-		el.innerHTML = conv.mapHtml(html, 'out') || '<p><br></p>';
+		const t = el.ownerDocument.createElement('template');
+		t.innerHTML = conv.mapHtml(html, 'out') || '<p><br></p>';
+		const fresh = Array.from(t.content.childNodes);
+		const live = Array.from(el.childNodes);
+		// The same node, or a block whose saved HTML (cached, editor-only attributes off) is this one's
+		const plain = el.ownerDocument.createElement('template');
+		plain.innerHTML = html;
+		const saved = Array.from(plain.content.childNodes).map((n) => (n.nodeType === 1 ? (n as Element).outerHTML : null));
+		const same = (i: number, n: Node) => fresh[i].isEqualNode(n) || (saved.length === fresh.length && n.nodeType === 1 && saved[i] !== null && cachedBlock(n as Element) === saved[i]);
+		let a = 0;
+		while (a < fresh.length && a < live.length && same(a, live[a])) a++;
+		let z = 0;
+		while (z < fresh.length - a && z < live.length - a && same(fresh.length - 1 - z, live[live.length - 1 - z])) z++;
+		const gone = live.slice(a, live.length - z);
+		const next = live[live.length - z] ?? null;
+		for (const n of gone) n.remove();
+		const frag = el.ownerDocument.createDocumentFragment();
+		frag.append(...fresh.slice(a, fresh.length - z));
+		el.insertBefore(frag, next);
 		return true;
 	}
 
 	/* --------------------------------------------------------- lookups */
 
 	content(colId: string): HTMLElement | null {
-		return this.doc?.querySelector(`[data-bf-content="${CSS.escape(colId)}"]`) ?? null;
+		if (!this.doc) return null;
+		// Looked up on every key: a query over the whole page costs more the longer the page
+		const known = this.contentById.get(colId);
+		if (known && known.isConnected && known.ownerDocument === this.doc && known.getAttribute('data-bf-content') === colId) return known;
+		const el = this.doc.querySelector<HTMLElement>(`[data-bf-content="${CSS.escape(colId)}"]`);
+		if (el) this.contentById.set(colId, el);
+		else this.contentById.delete(colId);
+		return el;
 	}
 
 	colEl(colId: string): HTMLElement | null {
@@ -548,47 +637,89 @@ export class Canvas {
 
 	/* --------------------------------------------------------- selection */
 
+	/** selectionchange: record where the selection is. Nothing else; never a DOM change. */
 	private onSelectionChange(): void {
+		if (this.editor.locked) return;
 		this.saveSelection();
 		this.editor.onCanvasSelection();
 	}
 
-	/** Remember the selection now (selectionchange comes later) when it's in a column. */
+	/** Whether the canvas has focus in a column's text now (its live selection is the current one). */
+	private liveInCol(): boolean {
+		return !!this.doc && this.iframe.ownerDocument.activeElement === this.iframe && !!this.doc.activeElement?.hasAttribute('data-bf-content');
+	}
+
+	/** Record the live selection as the stored one (selectionchange comes later) when it is in a column. */
 	saveSelection(): void {
-		const sel = this.doc?.getSelection();
-		if (sel && sel.rangeCount) {
-			const range = sel.getRangeAt(0);
-			if (this.colOf(range.commonAncestorContainer)) this.savedRange = range.cloneRange();
-		}
-	}
-
-	get range(): Range | null {
-		return this.savedRange;
-	}
-
-	/** Column holding the saved selection, if it is still in the canvas. */
-	get selectionCol(): string | null {
-		const r = this.savedRange;
-		if (!r || !r.commonAncestorContainer.isConnected) return null;
-		return this.colOf(r.commonAncestorContainer);
+		const s = this.doc ? readSel(this.doc) : null;
+		if (s) this.sel = s;
 	}
 
 	/**
-	 * Put focus and the saved selection back into the canvas so a toolbar
+	 * The current selection: the live one when the canvas has focus in a
+	 * column (selectionchange comes later, so a command run straight after a
+	 * key or a click would find an old stored one), otherwise the stored one
+	 * while its column is still there. Reads only.
+	 */
+	currentSel(): Sel | null {
+		if (this.liveInCol()) {
+			const live = readSel(this.doc);
+			if (live) return live;
+		}
+		return this.storedSel();
+	}
+
+	/** The stored selection while its column is there and its paths still fit. */
+	private storedSel(): Sel | null {
+		const s = this.sel;
+		const root = s && this.content(s.col);
+		return root && elementAt(root, s.anchor.block) && elementAt(root, s.focus.block) ? s : null;
+	}
+
+	/** The current selection as a DOM range (see currentSel), or null. */
+	get range(): Range | null {
+		if (this.liveInCol()) {
+			const ds = this.doc.getSelection();
+			if (ds?.rangeCount && this.colOf(ds.getRangeAt(0).commonAncestorContainer)) return ds.getRangeAt(0).cloneRange();
+		}
+		const s = this.storedSel();
+		const root = s && this.content(s.col);
+		if (!s || !root) return null;
+		const [from, to] = comparePos(s.anchor, s.focus, root) <= 0 ? [s.anchor, s.focus] : [s.focus, s.anchor];
+		const a = domFromPos(root, from);
+		const b = domFromPos(root, to);
+		if (!a || !b) return null;
+		const r = this.doc.createRange();
+		r.setStart(a.node, a.offset);
+		r.setEnd(b.node, b.offset);
+		return r;
+	}
+
+	/** Column holding the current selection (see currentSel), if it is still in the canvas. Reads only. */
+	get selectionCol(): string | null {
+		if (this.liveInCol()) {
+			const ds = this.doc.getSelection();
+			const col = ds?.rangeCount ? this.colOf(ds.anchorNode) : null;
+			if (col) return col;
+		}
+		return this.storedSel()?.col ?? null;
+	}
+
+	/**
+	 * Put focus and the current selection back into the canvas so a toolbar
 	 * command applies where the user left the caret. Returns the column id.
+	 * A selection already there is left alone.
 	 */
 	restoreSelection(): string | null {
-		const colId = this.selectionCol;
-		if (!colId) return null;
-		const el = this.content(colId)!;
-		const sel = this.doc.getSelection()!;
-		const r = this.savedRange!;
+		const s = this.currentSel();
+		if (!s) return null;
+		const el = this.content(s.col)!;
 		// The iframe keeps its active element while focus is outside it (the
 		// toolbar, a dialog): focus again unless the canvas really has focus
 		if (this.doc.activeElement !== el || !this.doc.hasFocus()) el.focus({ preventScroll: true });
-		sel.removeAllRanges();
-		sel.addRange(r);
-		return colId;
+		writeSel(this.doc, s);
+		this.sel = s;
+		return s.col;
 	}
 
 	/** Place the caret in a column: at the end by default, or the start, or after `offset` characters of its text. */
@@ -596,18 +727,45 @@ export class Canvas {
 		const el = this.content(colId);
 		if (!el) return false;
 		el.focus({ preventScroll: true });
-		let r: Range;
-		if (offset !== undefined) r = rangeAtTextOffset(el, offset);
-		else {
-			r = this.doc.createRange();
-			r.selectNodeContents(el);
-			r.collapse(atStart);
-		}
+		const r = offset !== undefined ? rangeAtTextOffset(el, offset) : edgeCaret(el, atStart);
 		const sel = this.doc.getSelection()!;
 		sel.removeAllRanges();
 		sel.addRange(r);
-		this.savedRange = r.cloneRange();
+		this.saveSelection();
 		el.scrollIntoView({ block: 'nearest' });
+		return true;
+	}
+
+	/** The live selection when it is in a column (anchor and focus), or null. */
+	selIn(colId: string): Sel | null {
+		const s = this.doc ? readSel(this.doc) : null;
+		return s && s.col === colId ? s : null;
+	}
+
+	/**
+	 * Put a selection back (undo, redo): focus its column, resolve both ends
+	 * (a caret between blocks goes into one, or a typing line when there is
+	 * none: ensureCaretBlock), write it once and keep it as the stored one.
+	 */
+	placeSel(sel: Sel): boolean {
+		const el = colRoot(this.doc, sel.col) as HTMLElement | null;
+		if (!el) return false;
+		el.focus({ preventScroll: true });
+		// Both ends beside one block: a node selection (an embed may not be marked as one yet), kept as it is
+		const a = sel.anchor;
+		const f = sel.focus;
+		const node = a.gap && f.gap && a.block.length === f.block.length && a.block.every((x, i) => x === f.block[i]) && Math.abs(a.offset - f.offset) === 1;
+		let s = node ? sel : resolveSel(el, sel);
+		if (s.anchor.gap && s.focus.gap && comparePos(s.anchor, s.focus) === 0) {
+			const p = ensureCaretBlock(el, s.anchor);
+			s = { col: s.col, anchor: p, focus: p };
+		}
+		if (!writeSel(this.doc, s)) return false;
+		this.sel = s;
+		const ds = this.doc.getSelection();
+		const n = ds?.focusNode;
+		const box = n ? (n.nodeType === 1 ? (n as Element) : n.parentElement) : null;
+		(box ?? el).scrollIntoView({ block: 'nearest' });
 		return true;
 	}
 
@@ -626,7 +784,7 @@ export class Canvas {
 		const sel = this.doc.getSelection()!;
 		sel.removeAllRanges();
 		sel.addRange(r);
-		this.savedRange = r.cloneRange();
+		this.saveSelection();
 		target.scrollIntoView({ block: 'center' });
 		this.flash(target);
 		return true;
@@ -769,23 +927,37 @@ export class Canvas {
 	/**
 	 * The "+" buttons stay centred on their row's edges. A column handle on
 	 * the top edge that would sit under the top "+" (a column boundary near
-	 * the middle of the row) moves left, clear of it.
+	 * the middle of the row) moves left, clear of it. Returned as three steps
+	 * (clear, measure, place) for layoutControls to run around its own reads.
 	 */
-	private layoutGaps(): void {
+	private layoutGaps(): Array<() => void> {
+		const writes: Array<() => void> = [];
+		const rows: Array<{ row: HTMLElement; top: boolean; handles: HTMLElement[] }> = [];
 		for (const row of Array.from(this.root.querySelectorAll<HTMLElement>(':scope > [data-bf-row]'))) {
-			const top = row.querySelector<HTMLElement>(':scope > .bf-gap-top');
-			const handles = Array.from(row.querySelectorAll<HTMLElement>(':scope > [data-bf-col] > .bf-col-handle'));
-			for (const h of handles) h.style.removeProperty('--bf-nudge');
-			if (!top) continue;
-			const r = row.getBoundingClientRect();
-			const centre = r.left + r.width / 2;
-			// The "+" with a little space either side
-			const [a, z] = [centre - 12 - 6, centre + 12 + 6];
-			for (const h of handles) {
-				const hr = h.getBoundingClientRect();
-				if (hr.width && hr.right > a && hr.left < z) h.style.setProperty('--bf-nudge', `${Math.ceil(hr.right - a)}px`);
-			}
+			rows.push({ row, top: !!row.querySelector(':scope > .bf-gap-top'), handles: Array.from(row.querySelectorAll<HTMLElement>(':scope > [data-bf-col] > .bf-col-handle')) });
 		}
+		// Reads after the handles are back in place, writes after every read: one layout, not one a row
+		return [
+			() => {
+				for (const { handles } of rows) for (const h of handles) h.style.removeProperty('--bf-nudge');
+			},
+			() => {
+				for (const { row, top, handles } of rows) {
+					if (!top) continue;
+					const r = row.getBoundingClientRect();
+					const centre = r.left + r.width / 2;
+					// The "+" with a little space either side
+					const [a, z] = [centre - 12 - 6, centre + 12 + 6];
+					for (const h of handles) {
+						const hr = h.getBoundingClientRect();
+						if (hr.width && hr.right > a && hr.left < z) writes.push(() => h.style.setProperty('--bf-nudge', `${Math.ceil(hr.right - a)}px`));
+					}
+				}
+			},
+			() => {
+				for (const w of writes) w();
+			},
+		];
 	}
 
 	/**
@@ -794,6 +966,9 @@ export class Canvas {
 	 */
 	layoutControls(): void {
 		if (!this.doc) return;
+		const [unnudge, measure, nudge] = this.layoutGaps();
+		unnudge();
+		const grips: Array<[HTMLElement, boolean]> = [];
 		for (const grip of Array.from(this.root.querySelectorAll<HTMLElement>('.bf-col-grip'))) {
 			const col = grip.parentElement!;
 			let next = col.nextElementSibling;
@@ -804,14 +979,17 @@ export class Canvas {
 				const b = next.getBoundingClientRect();
 				beside = a.width > 0 && b.width > 0 && Math.abs(a.top - b.top) < 2 && b.left >= a.right - 2;
 			}
-			grip.classList.toggle('bf-grip-off', !beside);
+			grips.push([grip, beside]);
 		}
-		this.layoutGaps();
+		measure();
+		this.controlsWidth = this.root.clientWidth;
+		for (const [grip, beside] of grips) grip.classList.toggle('bf-grip-off', !beside);
+		nudge();
 	}
 
 	/** Forget the remembered caret (after deselecting). */
 	clearSavedSelection(): void {
-		this.savedRange = null;
+		this.sel = null;
 	}
 
 	focusHandle(kind: 'row' | 'col', id: string): boolean {
@@ -832,6 +1010,7 @@ export class Canvas {
 
 	destroy(): void {
 		this.resizeObs?.disconnect();
+		cancelAnimationFrame(this.resizeFrame);
 		this.emptyObs?.disconnect();
 		this.iframe.remove();
 	}
@@ -891,4 +1070,17 @@ export function rangeAtTextOffset(root: Node, offset: number): Range {
 	r.selectNodeContents(root);
 	r.collapse(false);
 	return r;
+}
+
+/** The last block of a column when it holds no text (a table, a rule, an embed), else null. */
+export function endsWithoutText(content: Element): Element | null {
+	const last = Array.from(content.childNodes).filter(significant).pop();
+	return last?.nodeType === 1 && (last as Element).matches(NO_TEXT) ? (last as Element) : null;
+}
+
+export { TYPING_LINE, edgeCaret, typingLine };
+
+/** Take out the typing lines still empty (for saving), wherever they are. */
+export function dropTypingLines(root: Element): void {
+	for (const el of Array.from(root.querySelectorAll(`[${TYPING_LINE}]`))) if (isEmptyContent(el)) el.remove();
 }

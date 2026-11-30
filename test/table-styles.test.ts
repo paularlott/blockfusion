@@ -277,7 +277,7 @@ describe('copy and paste', () => {
 		r.setStart(tds[0].firstChild!, 0);
 		r.setEnd(tds[1].firstChild!, 1);
 		const out = tableCopy(r)!;
-		expect(out.html).toBe(TABLE_COPY_MARK + '<table><tbody><tr><td style="background-color: #fbefb7">a</td><td>b</td></tr></tbody></table>');
+		expect(out.html).toBe(TABLE_COPY_MARK + '<table><tbody><tr><td style="background-color: #fbefb7">a</td><td>b</td></tr></tbody></table><!--bf:copy--><!--bf:cells-start--><!--bf:cells-end-->');
 		expect(out.text).toBe('a\tb');
 		// Inside one cell, or nothing styled: the browser's own copy
 		r.setEnd(tds[0].firstChild!, 1);
@@ -306,7 +306,7 @@ describe('copy and paste', () => {
 		box.innerHTML = marked;
 		// What Chrome leaves when the page's CSS already says solid
 		box.querySelector('td')!.setAttribute('style', 'border-width: 1px; border-color: rgb(0, 0, 0)');
-		styleNewTables(box, { toFramework: (t) => t });
+		styleNewTables(box, { toFramework: (t) => t, toNeutral: (t) => t });
 		expect(box.innerHTML).toBe('<table style="width: 50%" class="table"><tbody><tr><td class="x" style="border: 1px solid #000000">a</td><td>b</td></tr></tbody></table>');
 	});
 

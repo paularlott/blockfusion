@@ -30,15 +30,59 @@ doesn't work from `file://`). After changing `extensions/ai`, build it too
   `editor.columns`). Pass the grid size to the span helpers, and rescale with `scaleSpan` /
   `scaleRows` when content crosses grids.
 - **Every change goes through the history.** Structural changes use
-  `editor.apply(label, draft => ...)`. Text changes use `editor.runText(label, (doc,
-  content, colId) => ...)`, which restores the selection, normalises the content and records
-  the undo step. Don't mutate the canvas DOM or `editor.doc` directly.
-- **Content is read back through `editor.readCol()`**, which strips editor-only markup and
-  normalises semantics: `<b>`/`<i>` become `<strong>`/`<em>`, and `<u>` becomes an underlined
-  span (`semanticInline` in `src/commands/text.ts`). Keep that a single place.
+  `editor.apply(label, draft => ...)`. Text changes are transactions:
+  `editor.edit(label, tr => ..., opts)` (`src/edit/transaction.ts`): `fn` changes the
+  column's DOM, marks what it changed (`tr.touch`, `tr.created`) and sets the selection
+  (`tr.setSel`, positions from `src/edit/position.ts`); the editor normalises only the
+  touched blocks, writes the selection once, serialises the column and records one undo
+  step with the selection before and after. `editor.runText(label, (doc, content, colId)
+  => ...)` is the compatibility wrapper for plugins that edit the DOM and its selection
+  directly (changes are picked up by a MutationObserver). Don't mutate the canvas DOM or
+  `editor.doc` directly.
+- **The editing core is the editor's, not the browser's** (`src/edit`, see ARCHITECTURE.md
+  "Editing core"). No `execCommand` that changes content and no `queryCommandState` /
+  `queryCommandValue` anywhere in `src`: `test/source-layout.test.ts` fails on one (the only
+  call left is `defaultParagraphSeparator` at canvas start-up). What a tag is comes from one
+  place, the schema's role table (`src/edit/schema.ts`: `roleOf`, `isAtom`, `leafBlockOf`, ...);
+  don't add another list of block tags. Text edits and history use `Pos`/`Sel` from
+  `src/edit/position.ts` (counted in a leaf's units, a `<br>` or inline atom being one), never
+  DOM offsets kept across an edit. Text history entries hold the column's saved HTML before and
+  after with the selection, not a copy of the document.
+- **The round trip is strict.** A block nobody edited is saved byte for byte as it was (the
+  author's `<b>`, `&nbsp;`, empty paragraphs, trailing `<br>`, `style=""`), in a column where
+  another block was edited too. Canonical tags, merged marks and placeholders come from the
+  normaliser (`src/edit/normalise.ts`, rules N1-N10) in the blocks an edit touched only. Never
+  add a pass that rewrites the whole column, on an edit or on read-back.
+- **Content is read back through `editor.readCol()`** (`serialiseCol`, block by block with a
+  cache), which strips only editor-only markup (UI attributes, empty typing lines, the
+  placeholder `<br>` of an empty cell).
+- **Inline formatting** goes through `src/edit/runs.ts` (`addMark`, `removeMark`, `setStyle`,
+  `clearMarks`, `addLink`) and the stored marks of `src/edit/marks.ts`; toolbar state reads
+  `currentMarks(editor)` (`src/commands/marks.ts`). Insert text with `insertText(tr, text)` from
+  `src/edit/dom.ts`: its plain-text hook (`plainTextMarks`) gives the text the stored marks that
+  apply.
 - **The canvas is a same-origin iframe** carrying the site's own stylesheets, so content looks
-  as it will on the site. Selection lives in the iframe document. Use `canvas.range` (saved
-  on selectionchange, so it survives a dialog taking focus) and `canvas.restoreSelection()`.
+  as it will on the site. Selection lives in the iframe document. The stored selection is
+  `canvas.sel` (a `Sel`, recorded on selectionchange, so it survives a dialog taking focus);
+  `canvas.currentSel()`, `canvas.range` and `canvas.selectionCol` read it (the live one when
+  the canvas has focus) and `canvas.restoreSelection()` puts it back. Nothing that runs on
+  selectionchange may change the DOM: caret repair after navigation is `src/edit/nav.ts`
+  (key release, pointer up). Input events go through `editor.input` (`src/edit/input.ts`), a
+  table of handlers by `inputType`; what no handler takes is the native route (the browser
+  types inside a text node, the editor normalises and records it at `input`).
+- **Structural edits are the editor's.** Enter, line breaks, deletes at block edges and over
+  ranges, cut, paste, drop and block inserts are made with the primitives in `src/edit/dom.ts`
+  (`splitBlock`, `insertLineBreak`, `deleteRange`, `joinBackward`/`joinForward`,
+  `insertText`, `insertFragment`, `insertBlockAtom`) inside `editor.edit`;
+  `src/edit/structural.ts` routes the input, clipboard and drop events to them. Use them for
+  new inserts and deletes rather than DOM ranges. Enter in a cell of bare text inserts `<br>`;
+  typing or pasting over a selected atom (embed, divider, image) replaces it (owner decisions).
+- **Typing is mostly the browser's, spaces are the editor's** (`src/edit/typing.ts`). Never
+  turn an existing U+00A0 into a space or back: only the provisional space the editor wrote is
+  ever changed. Insert text with `editor.insertText(text)` (or `insertText(tr, text)` in a
+  transaction), content with `editor.insertContent(html)`; no `execCommand`. Nothing may change
+  the canvas DOM or selection while `editor.composing` is true, and nothing invisible
+  (zero-width characters) may be written into content.
 - **Plugins** register commands, toolbar items and menu items through the editor API:
   `registerCommand`, `addToolbarItem`, and `addHandleAction` for the row and column menus.
   Built-in features are plugins too (`src/plugins`). Add a feature as a plugin, not by

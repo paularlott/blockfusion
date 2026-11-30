@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { fluidImage } from '../src/commands/text';
+import { fluidImage } from '../src/commands/image';
 import { builtinConverters, registerBuiltinConverters } from '../src/converters/index';
 import { getConverter } from '../src/converters/registry';
 

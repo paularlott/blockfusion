@@ -34,7 +34,7 @@ export interface MenuOptions {
 	className?: string;
 }
 
-let current: { close: (refocus: boolean) => void } | null = null;
+let current: { close: (refocus: boolean) => void; place?: () => void } | null = null;
 
 function iconEl(name: string): HTMLElement {
 	const s = h('span', { className: 'bf-menu-icon', 'aria-hidden': 'true' });
@@ -47,13 +47,37 @@ export function closeMenus(): void {
 }
 
 /**
+ * Put the open menu or popup by its opener again, after the chrome around it
+ * has changed size (a new skin).
+ */
+export function placeMenus(): void {
+	current?.place?.();
+}
+
+/**
+ * Where a popup goes: its opener as it is now when the popup was opened
+ * against it (a toolbar button), else the anchor it was given.
+ */
+export function popupPlacer(el: HTMLElement, anchor: DOMRect, opener?: HTMLElement | null): () => void {
+	const r = opener?.getBoundingClientRect();
+	const near = (a: number, b: number) => Math.abs(a - b) < 1;
+	const follow = !!r && near(r.left, anchor.left) && near(r.top, anchor.top) && near(r.bottom, anchor.bottom);
+	return () => {
+		const now = follow && opener!.isConnected ? opener!.getBoundingClientRect() : null;
+		// An opener no longer shown (folded into the toolbar's overflow) keeps the old place
+		placePopup(el, now && now.width ? now : anchor);
+	};
+}
+
+/**
  * Another popup (the colour palette) takes the place of any open menu: it
  * closes that one, and closeMenus() closes this. Call the returned function
- * when the popup closes by itself.
+ * when the popup closes by itself. `place` puts it by its opener again
+ * (see placeMenus).
  */
-export function takeMenuSlot(close: (refocus: boolean) => void): () => void {
+export function takeMenuSlot(close: (refocus: boolean) => void, place?: () => void): () => void {
 	current?.close(false);
-	const me = { close };
+	const me = { close, place };
 	current = me;
 	return () => {
 		if (current === me) current = null;
@@ -198,10 +222,11 @@ export function openMenu(host: HTMLElement, opts: MenuOptions): () => void {
 	}
 	// A resize (or browser zoom) closes the menu; focus in it goes back to the opener
 	const onResize = () => close(menu.contains(document.activeElement));
-	current = { close };
+	const place = popupPlacer(menu, opts.anchor, opts.returnFocus);
+	current = { close, place };
 
 	host.appendChild(menu);
-	placePopup(menu, opts.anchor);
+	place();
 
 	setTimeout(() => {
 		document.addEventListener('pointerdown', onDocDown, true);

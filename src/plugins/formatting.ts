@@ -1,16 +1,6 @@
 /** Text formatting: block styles, fonts, inline styles, lists, alignment, colour. */
-import {
-	applyInlineStyle,
-	clearFormatting,
-	commandState,
-	currentBlock,
-	currentStyle,
-	exec,
-	inBlockquote,
-	indent,
-	setBlock,
-	toggleBlockquote,
-} from '../commands/text';
+import { applyInlineStyle, clearFormatting, currentStyle, inlineState, toggleInline } from '../commands/inline';
+import { align, currentAlign, currentBlock, inBlockquote, indent, listActive, listTab, registerBlockInput, setBlock, toggleBlockquote, toggleList } from '../commands/block';
 import type { Editor } from '../editor';
 import { textColorDialog } from '../ui/dialogs/color';
 import { openColorGrid } from '../ui/colorgrid';
@@ -48,7 +38,7 @@ export const formattingPlugin: Plugin = {
 			editor.addToolbarItem({ type: 'button', id: cmd.id, command: cmd.id, toggle });
 		};
 		const simple = (id: string, label: string, icon: string, native: string, shortcut?: string, toggle = true) =>
-			add({ id, label, icon, shortcut, run: (ed) => void exec(ed, label, native), isActive: (ed) => commandState(ed, native) }, toggle);
+			add({ id, label, icon, shortcut, run: (ed) => void toggleInline(ed, label, native), isActive: (ed) => inlineState(ed, native) }, toggle);
 
 		// Block format menu and its shortcuts.
 		for (const b of BLOCKS) {
@@ -121,7 +111,7 @@ export const formattingPlugin: Plugin = {
 			{ id: 'superscript', label: 'Superscript', icon: 'sup', native: 'superscript', shortcut: 'Mod+.' },
 		] as const;
 		for (const a of LESS) {
-			editor.registerCommand({ id: a.id, label: a.label, icon: a.icon, shortcut: a.shortcut, text: true, isEnabled: hasText, run: (ed) => void exec(ed, a.label, a.native), isActive: (ed) => commandState(ed, a.native) });
+			editor.registerCommand({ id: a.id, label: a.label, icon: a.icon, shortcut: a.shortcut, text: true, isEnabled: hasText, run: (ed) => void toggleInline(ed, a.label, a.native), isActive: (ed) => inlineState(ed, a.native) });
 		}
 		// Letter case, as an inline text-transform (the text itself is unchanged)
 		const CASES = [
@@ -150,7 +140,7 @@ export const formattingPlugin: Plugin = {
 			icon: 'textStyles',
 			isEnabled: hasText,
 			items: (ed) => [
-				...LESS.map<MenuItem>((a) => ({ label: a.label, icon: a.icon, checked: commandState(ed, a.native), checkbox: true, shortcut: describeShortcut(a.shortcut).text, run: () => ed.exec(a.id) })),
+				...LESS.map<MenuItem>((a) => ({ label: a.label, icon: a.icon, checked: inlineState(ed, a.native), checkbox: true, shortcut: describeShortcut(a.shortcut).text, run: () => ed.exec(a.id) })),
 				{ label: '', separator: true },
 				...CASES.map<MenuItem>((c) => ({ label: c.label, style: c.style, checked: currentStyle(ed, 'text-transform') === c.value, checkbox: true, run: () => ed.exec(c.id) })),
 			],
@@ -208,8 +198,8 @@ export const formattingPlugin: Plugin = {
 		add({ id: 'clear', label: 'Clear formatting', icon: 'clear', shortcut: 'Mod+\\', run: (ed) => void clearFormatting(ed) }, false);
 		editor.addToolbarItem({ type: 'separator', id: 'sep-inline' });
 
-		simple('ul', 'Bulleted list', 'ul', 'insertUnorderedList', 'Mod+Shift+8');
-		simple('ol', 'Numbered list', 'ol', 'insertOrderedList', 'Mod+Shift+7');
+		add({ id: 'ul', label: 'Bulleted list', icon: 'ul', shortcut: 'Mod+Shift+8', run: (ed) => void toggleList(ed, 'ul'), isActive: (ed) => listActive(ed, 'ul') });
+		add({ id: 'ol', label: 'Numbered list', icon: 'ol', shortcut: 'Mod+Shift+7', run: (ed) => void toggleList(ed, 'ol'), isActive: (ed) => listActive(ed, 'ol') });
 		add({ id: 'outdent', label: 'Decrease indent', icon: 'outdent', shortcut: 'Mod+[', run: (ed) => void indent(ed, -1) }, false);
 		add({ id: 'indent', label: 'Increase indent', icon: 'indent', shortcut: 'Mod+]', run: (ed) => void indent(ed, 1) }, false);
 		add({ id: 'quote', label: 'Quote', icon: 'quote', shortcut: 'Mod+Shift+9', run: (ed) => void toggleBlockquote(ed), isActive: inBlockquote });
@@ -218,29 +208,46 @@ export const formattingPlugin: Plugin = {
 		// Alignment: one menu, its icon the current alignment (rarely changed, so
 		// not four buttons); the commands and shortcuts stay
 		const ALIGNS = [
-			{ id: 'alignLeft', label: 'Align left', name: 'Left', native: 'justifyLeft', shortcut: 'Mod+Shift+L' },
-			{ id: 'alignCenter', label: 'Align centre', name: 'Centre', native: 'justifyCenter', shortcut: 'Mod+Shift+E' },
-			{ id: 'alignRight', label: 'Align right', name: 'Right', native: 'justifyRight', shortcut: 'Mod+Shift+R' },
-			{ id: 'alignJustify', label: 'Justify', name: 'Justify', native: 'justifyFull', shortcut: 'Mod+Shift+J' },
+			{ id: 'alignLeft', label: 'Align left', name: 'Left', value: 'left', shortcut: 'Mod+Shift+L' },
+			{ id: 'alignCenter', label: 'Align centre', name: 'Centre', value: 'center', shortcut: 'Mod+Shift+E' },
+			{ id: 'alignRight', label: 'Align right', name: 'Right', value: 'right', shortcut: 'Mod+Shift+R' },
+			{ id: 'alignJustify', label: 'Justify', name: 'Justify', value: 'justify', shortcut: 'Mod+Shift+J' },
 		] as const;
 		for (const a of ALIGNS) {
-			editor.registerCommand({ id: a.id, label: a.label, icon: a.id, shortcut: a.shortcut, text: true, isEnabled: hasText, run: (ed) => void exec(ed, a.label, a.native), isActive: (ed) => commandState(ed, a.native) });
+			editor.registerCommand({ id: a.id, label: a.label, icon: a.id, shortcut: a.shortcut, text: true, isEnabled: hasText, run: (ed) => void align(ed, a.label, a.value), isActive: (ed) => currentAlign(ed) === a.value });
 		}
-		const currentAlign = (ed: Editor) => ALIGNS.find((a) => a.id !== 'alignLeft' && commandState(ed, a.native)) ?? ALIGNS[0];
+		const alignItem = (ed: Editor) => ALIGNS.find((a) => a.id !== 'alignLeft' && currentAlign(ed) === a.value) ?? ALIGNS[0];
 		editor.addToolbarItem({
 			type: 'menu',
 			id: 'align',
 			label: 'Align',
 			icon: 'alignLeft',
 			isEnabled: hasText,
-			iconOf: (ed) => currentAlign(ed).id,
-			value: (ed) => currentAlign(ed).name,
+			iconOf: (ed) => alignItem(ed).id,
+			value: (ed) => alignItem(ed).name,
 			valueHidden: true,
 			items: (ed) => {
-				const cur = currentAlign(ed).id;
+				const cur = alignItem(ed).id;
 				return ALIGNS.map<MenuItem>((a) => ({ label: a.name, icon: a.id, checked: a.id === cur, shortcut: describeShortcut(a.shortcut).text, run: () => ed.exec(a.id) }));
 			},
 		});
 		editor.addToolbarItem({ type: 'separator', id: 'sep-align' });
+
+		// Block commands sent as input events, and Tab in list items
+		const offInput = registerBlockInput(editor);
+		let off = () => {};
+		let gone = false;
+		void editor.canvas.ready.then(() => {
+			const doc = editor.canvas.doc;
+			if (gone || !doc) return;
+			const key = (e: KeyboardEvent) => void listTab(editor, e);
+			doc.addEventListener('keydown', key);
+			off = () => doc.removeEventListener('keydown', key);
+		});
+		return () => {
+			gone = true;
+			off();
+			offInput();
+		};
 	},
 };

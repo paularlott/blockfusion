@@ -1,6 +1,6 @@
 /** Add, edit or remove a link. */
 import { matchLinkStyle } from '../../commands/linkstyle';
-import { applyLink, linkAtSelection, removeLink } from '../../commands/text';
+import { applyLink, linkAtSelection, removeLink } from '../../commands/link';
 import type { Editor } from '../../editor';
 import type { DialogButton } from '../dialog';
 import { checkbox, field, input, openDialog } from '../dialog';

@@ -4,17 +4,18 @@
  * selected (click, Shift+Arrow, or Backspace/arrow keys beside it) and
  * deleted (Backspace or Delete; Enter or an arrow key leaves it for the text
  * beside it). A selected embed gets a small bar like the image bar: Edit…,
- * Ratio and Remove (Alt+F10 moves into it, Escape back).
+ * Ratio and Remove (Alt+F10 moves into it, Escape, Tab or Shift+Tab back).
  *
  * The editor-only attributes are listed in data-bf-ui, so readCol takes them
  * off; the bar lives in the editor chrome.
  */
+import { insertBlockAtom } from '../edit/dom';
 import { buildEmbed, kindOf, providerOf, type EmbedSpec } from '../commands/embed';
 import { EMBED_RATIOS, neutralRatioClass, neutralRatioOf, wrappedIframe, type EmbedRatio } from '../converters/embed';
 import { fragment } from '../converters/html';
 import type { Editor } from '../editor';
 import type { EmbedProvider } from '../types';
-import { isEmptyContent, stripUiAttrs } from './canvas';
+import { stripUiAttrs, typingLine } from './canvas';
 import { h } from './dom';
 import { icon } from './icons';
 import { openMenu } from './menu';
@@ -65,8 +66,18 @@ export class EmbedTools {
 				this.ratioBtn.click();
 			}
 		});
-		const remove = btn('Remove', () => this.remove(), {}, 'bf-imagebar-danger');
-		this.el = h('div', { className: 'bf-embedbar', role: 'toolbar', 'aria-label': 'Embed', 'aria-orientation': 'horizontal', hidden: true }, editBtn, this.ratioBtn, remove);
+		// Remove: the bin, on its own at the end, as on the table and image bars
+		const remove = btn('', () => this.remove(), { 'aria-label': 'Remove video', 'data-tip': 'Remove video' }, 'bf-imagebar-danger bf-bar-icon');
+		remove.innerHTML = icon('trash');
+		this.el = h(
+			'div',
+			{ className: 'bf-embedbar', role: 'toolbar', 'aria-label': 'Embed', 'aria-orientation': 'horizontal', hidden: true },
+			editBtn,
+			this.ratioBtn,
+			h('div', { className: 'bf-bar-sep', role: 'separator', 'aria-orientation': 'vertical' }),
+			remove,
+		);
+		editor.toolbar.addTipArea(this.el);
 		this.setActive(0);
 		this.el.addEventListener('keydown', (e) => this.onBarKey(e));
 		this.el.addEventListener('focusin', (e) => {
@@ -77,7 +88,7 @@ export class EmbedTools {
 		const place = () => this.schedule();
 		window.addEventListener('scroll', place, { capture: true, passive: true });
 		window.addEventListener('resize', place, { passive: true });
-		this.offs.push(editor.on('change', () => this.sync()), () => {
+		this.offs.push(editor.on('change', () => this.sync()), editor.on('skinchange', () => this.place()), () => {
 			window.removeEventListener('scroll', place, { capture: true });
 			window.removeEventListener('resize', place);
 		});
@@ -170,19 +181,21 @@ export class EmbedTools {
 	 */
 	insert(spec: EmbedSpec, label = `Insert ${kindOf(spec.provider)}`, replace?: Element): boolean {
 		let el: HTMLElement | null = null;
-		const ok = this.editor.runText(label, (d, content) => {
-			el = this.toCanvas(buildEmbed(d, spec));
-			if (replace && content.contains(replace)) return replace.replaceWith(el);
-			const r = d.getSelection()!.getRangeAt(0);
-			let block = r.startContainer.nodeType === 1 ? (r.startContainer as Element) : r.startContainer.parentElement;
-			while (block && block.parentElement !== content) block = block.parentElement;
-			if (!block) {
-				r.collapse(true);
-				r.insertNode(el);
-			} else if (block.matches('p, div, h1, h2, h3, h4, h5, h6') && isEmptyContent(block)) block.replaceWith(el);
-			else if (atEdge(block, r, true)) block.before(el);
-			else block.after(el);
-		});
+		const ok = this.editor.edit(
+			label,
+			(tr) => {
+				const unit = this.toCanvas(buildEmbed(tr.doc, spec));
+				el = unit;
+				if (replace && tr.root.contains(replace)) {
+					replace.replaceWith(unit);
+					tr.created(unit);
+					return;
+				}
+				// At the caret like a divider: the block split around it, an empty line replaced
+				insertBlockAtom(tr, unit);
+			},
+			{ inserting: true },
+		);
 		if (ok && el) this.select(el, { selectNode: true });
 		return ok;
 	}
@@ -295,12 +308,11 @@ export class EmbedTools {
 		c.saveSelection();
 	}
 
-	/** Leave a selected unit for the text before or after it, making a line there when there is none. */
+	/** Leave a selected unit for the text before or after it, making a typing line there when there is none. */
 	private leave(unit: HTMLElement, after: boolean): void {
 		let sib = after ? unit.nextElementSibling : unit.previousElementSibling;
 		if (!sib || sib.matches(UNIT)) {
-			sib = unit.ownerDocument.createElement('p');
-			sib.append(unit.ownerDocument.createElement('br'));
+			sib = typingLine(unit.ownerDocument);
 			if (after) unit.after(sib);
 			else unit.before(sib);
 		}
@@ -313,14 +325,8 @@ export class EmbedTools {
 		const s = this.editor.canvas.doc.getSelection();
 		const r = s?.rangeCount ? s.getRangeAt(0) : null;
 		const unit = r && unitInRange(r);
-		const sc = r?.startContainer as Element | undefined;
-		// A caret between blocks beside an embed (a click below the last one) goes into a line, so typing makes a paragraph
-		if (r?.collapsed && sc?.nodeType === 1 && sc.hasAttribute('data-bf-content')) {
-			const before = sc.childNodes[r.startOffset - 1] as HTMLElement | undefined;
-			const after = sc.childNodes[r.startOffset] as HTMLElement | undefined;
-			if (before?.matches?.(UNIT)) return this.leave(before, true);
-			if (after?.matches?.(UNIT)) return this.leave(after, false);
-		}
+		// A caret between blocks beside an embed is the canvas's (caretIntoBlock): into the text
+		// beside it, or a typing line once the author types
 		if (unit) {
 			if (unit !== this.sel) this.select(unit, { announce: true });
 		} else if (this.sel && (!r || this.editor.canvas.doc.hasFocus())) this.select(null);
@@ -371,10 +377,8 @@ export class EmbedTools {
 			} else if (plain && e.key === 'Enter') {
 				stop();
 				this.leave(unit, true);
-			} else if (plain && e.key.length === 1) {
-				// Typing goes on after it, never over it
-				this.leave(unit, true);
 			}
+			// (Typing replaces it, as it does selected text: src/edit/structural.ts)
 			return;
 		}
 		const s = doc.getSelection();
@@ -397,7 +401,8 @@ export class EmbedTools {
 	private onBarKey(e: KeyboardEvent): void {
 		const n = this.buttons.length;
 		const k = { ArrowRight: (this.active + 1) % n, ArrowLeft: (this.active - 1 + n) % n, Home: 0, End: n - 1 }[e.key];
-		if (e.key === 'Escape') {
+		// Tab and Shift+Tab too: back to the embed, not out of the editor
+		if (e.key === 'Escape' || (e.key === 'Tab' && !e.ctrlKey && !e.metaKey && !e.altKey)) {
 			e.preventDefault();
 			e.stopPropagation();
 			const unit = this.unit;
@@ -499,17 +504,17 @@ function atEdge(el: Element, r: Range, start: boolean): boolean {
 	return !all.toString() && !all.cloneContents().querySelector('img, iframe, video, audio, table, hr, svg');
 }
 
-/** The unit just before (or after) a caret at the edge of its block, if any. */
-function unitBeside(r: Range, back: boolean): HTMLElement | null {
+/** The unit (or other block matching `sel`, a divider) just before (or after) a caret at the edge of its block, if any. */
+export function unitBeside(r: Range, back: boolean, sel = UNIT): HTMLElement | null {
 	const sc = r.startContainer;
 	if (sc.nodeType === 1 && (sc as Element).hasAttribute('data-bf-content')) {
 		const n = sc.childNodes[back ? r.startOffset - 1 : r.startOffset] as Element | undefined;
-		return n?.matches?.(UNIT) ? (n as HTMLElement) : null;
+		return n?.matches?.(sel) ? (n as HTMLElement) : null;
 	}
 	for (let el = sc.nodeType === 1 ? (sc as Element) : sc.parentElement; el && !el.hasAttribute('data-bf-content'); el = el.parentElement) {
 		if (!atEdge(el, r, back)) return null;
 		const sib = back ? el.previousElementSibling : el.nextElementSibling;
-		if (sib) return sib.matches(UNIT) ? (sib as HTMLElement) : null;
+		if (sib) return sib.matches(sel) ? (sib as HTMLElement) : null;
 	}
 	return null;
 }

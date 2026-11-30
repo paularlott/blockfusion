@@ -278,12 +278,24 @@ export function createGridConverter(config: GridConfig | ((columns: number) => G
 		return Math.min(1, hits / els.length - 0.01 + bonus);
 	}
 
-	function renderCol(col: Col, markers: boolean): string {
-		const tag = col.attrs?.tag || 'div';
+	/** Rich column bodies as rendered, by column object: saving a long page after a keystroke formats one column, not all. */
+	const bodies = new WeakMap<Col, { html: string; keep: boolean; body: string }>();
+
+	function richBody(col: Col): string {
 		// Rich content is indented inside its column, a block per line (format.ts)
 		// (not where the column's own style keeps whitespace)
+		const keep = keepsWhitespace(col.attrs?.style);
+		const hit = bodies.get(col);
+		if (hit && hit.html === col.html && hit.keep === keep) return hit.body;
 		const rich = mapHtml(col.html, 'out');
-		const body = col.kind === 'raw' ? wrapRaw(col.html, markers) : keepsWhitespace(col.attrs?.style) ? rich : formatBlocks(rich, 2);
+		const body = keep ? rich : formatBlocks(rich, 2);
+		bodies.set(col, { html: col.html, keep, body });
+		return body;
+	}
+
+	function renderCol(col: Col, markers: boolean, own: Col = col): string {
+		const tag = col.attrs?.tag || 'div';
+		const body = col.kind === 'raw' ? wrapRaw(col.html, markers) : richBody(own);
 		const open = `\t<${tag}${attrString(colClass(col), col.attrs)}>`;
 		return body ? `${open}\n${body}\n\t</${tag}>` : `${open}</${tag}>`;
 	}
@@ -296,7 +308,7 @@ export function createGridConverter(config: GridConfig | ((columns: number) => G
 				if (row.kind === 'raw') return wrapRaw(row.raw ?? '', markers);
 				const tag = row.attrs?.tag || 'div';
 				const cols = row.cols
-					.map((c) => renderCol(from === columns ? c : { ...c, span: scaleSpan(c.span, from, columns) }, markers))
+					.map((c) => renderCol(from === columns ? c : { ...c, span: scaleSpan(c.span, from, columns) }, markers, c))
 					.join('\n');
 				return `<${tag}${attrString(rowClass(row), row.attrs)}>\n${cols}\n</${tag}>`;
 			})

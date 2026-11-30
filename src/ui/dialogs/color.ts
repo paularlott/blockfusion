@@ -6,7 +6,7 @@
  * or null.
  */
 import { backgroundsBehind, formatRatio, isLargeText, requiredRatio, toRGBA, worstContrast } from '../../a11y/contrast';
-import { applyInlineStyle, currentStyle } from '../../commands/text';
+import { applyInlineStyle, currentStyle } from '../../commands/inline';
 import type { Editor } from '../../editor';
 import { input, openDialog } from '../dialog';
 import { h } from '../dom';

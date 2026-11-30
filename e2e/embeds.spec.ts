@@ -143,6 +143,8 @@ test('a caret after an embed at the end of a column types into a new paragraph',
 		const c = document.querySelector('[data-bf-content]') as HTMLElement;
 		c.focus();
 		document.getSelection()!.collapse(c, c.childNodes.length);
+		// as the press ends
+		document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
 	});
 	await expect(canvas.locator('[data-bf-content] > p')).toHaveCount(2);
 	await page.keyboard.type('Z');
@@ -222,3 +224,14 @@ for (const theme of ['light', 'dark'] as const) {
 		if (!isMobile) await expect(edit).toBeFocused();
 	});
 }
+
+test('an embed logs no sandbox warning (WebKit rejected allow-presentation)', async ({ page }) => {
+	const warnings: string[] = [];
+	page.on('console', (m) => /sandbox/i.test(m.text()) && warnings.push(m.text()));
+	await offline(page);
+	await setup(page, {}, PAGE);
+	await page.evaluate(() => (window as any).ed.setHTML((window as any).ed.getHTML()));
+	await page.waitForTimeout(300);
+	expect(await output(page)).not.toContain('allow-presentation');
+	expect(warnings).toEqual([]);
+});

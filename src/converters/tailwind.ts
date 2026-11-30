@@ -35,6 +35,7 @@ export const tailwind = createGridConverter((columns) => ({
 	utilities: {
 		// No table component: tables are written bare
 		table: [],
+		tableClasses: {},
 		imageAlign: { left: ['float-left', 'mr-4', 'mb-4'], right: ['float-right', 'ml-4', 'mb-4'], center: ['block', 'mx-auto'] },
 		buttons: [
 			[['button', 'primary'], TAILWIND_PRIMARY],

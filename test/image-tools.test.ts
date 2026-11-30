@@ -325,8 +325,14 @@ describe('image bar', () => {
 		expect(img.classList.contains('bf-selected')).toBe(true);
 		expect(bar.el.hidden).toBe(false);
 		const buttons = Array.from(bar.el.querySelectorAll('button'));
-		expect(buttons.map((b) => b.textContent)).toEqual(['Edit…', 'Align: None', 'Size: Original', 'Replace…', 'Remove']);
+		const shown = () => buttons.map((b) => b.getAttribute('aria-label') ?? b.textContent);
+		// Edit… changes the address, or picks a new file with the host's file manager
+		expect(shown()).toEqual(['Edit…', 'Align: None', 'Size: Original', 'Remove image']);
 		expect(buttons.filter((b) => b.tabIndex === 0)).toHaveLength(1);
+		// Remove is the bin icon, apart from the rest
+		const remove = buttons.find((b) => b.getAttribute('aria-label') === 'Remove image')!;
+		expect(remove.querySelector('svg')).not.toBeNull();
+		expect(remove.previousElementSibling?.getAttribute('role')).toBe('separator');
 		bar.select(null);
 		expect(bar.el.hidden).toBe(true);
 		expect(img.hasAttribute('class') && img.classList.contains('bf-selected')).toBe(false);
@@ -342,9 +348,9 @@ describe('image bar', () => {
 		// Pressed again from inside, the main toolbar takes it
 		expect(bar.enter()).toBe(false);
 		buttons[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
-		expect(document.activeElement).toBe(buttons[4]);
-		expect(buttons[4].tabIndex).toBe(0);
-		buttons[4].dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+		expect(document.activeElement).toBe(buttons[3]);
+		expect(buttons[3].tabIndex).toBe(0);
+		buttons[3].dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 		expect(document.activeElement).toBe(content);
 		expect(document.getSelection()!.getRangeAt(0).cloneContents().firstChild).toMatchObject({ tagName: 'IMG' });
 	});
@@ -372,7 +378,7 @@ describe('image bar', () => {
 	it('Remove takes the image out and hides the bar', () => {
 		const { bar, img, steps, said, content } = fakeEditor();
 		bar.select(img, { selectNode: true });
-		const remove = Array.from(bar.el.querySelectorAll('button')).find((b) => b.textContent === 'Remove')!;
+		const remove = Array.from(bar.el.querySelectorAll('button')).find((b) => b.getAttribute('aria-label') === 'Remove image')!;
 		remove.click();
 		expect(content.querySelector('img')).toBeNull();
 		expect(steps).toEqual(['Remove image']);

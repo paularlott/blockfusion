@@ -67,6 +67,7 @@ export const cssgrid = createGridConverter((columns) => ({
 	utilities: {
 		// Layout only: tables are left to the site
 		table: [],
+		tableClasses: {},
 		imageAlign: { left: ['bf-img-left'], right: ['bf-img-right'], center: ['bf-img-center'] },
 		buttons: [
 			[['button', 'primary'], ['bf-btn', 'bf-btn-primary']],

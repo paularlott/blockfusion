@@ -25,7 +25,7 @@ function doc(): Doc {
 							'<h2>Title</h2><p>Some <strong>bold</strong> text</p><ul><li>One</li><li>Two<ul><li>Nested</li></ul></li></ul>' +
 							'<blockquote><p>Quote</p></blockquote>' +
 							PRE +
-							'<table><tbody><tr><td>a</td><td><p>b</p><p>c</p></td></tr></tbody></table>',
+							'<table class="table"><tbody><tr><td>a</td><td><p>b</p><p>c</p></td></tr></tbody></table>',
 					},
 					{ id: 'c2', kind: 'rich', span: { base: 12, md: 6 }, html: 'Just text and <em>inline</em> bits' },
 				],
@@ -98,8 +98,12 @@ describe('readable saved output', () => {
 			const third = conv.render(loadHTML(second, conv));
 			expect(second).toBe(first);
 			expect(third).toBe(first);
-			// The model is unchanged by the formatting
-			expect(withoutIds(loadHTML(first, conv))).toEqual(withoutIds({ ...doc(), ...(conv.columns !== 12 ? { columns: conv.columns } : {}) }));
+			// The model is unchanged by the formatting (Foundation 5 stripes every table: it reads as
+			// striped; Foundation 6 writes a plain table as unstriped, and reads that back)
+			const model = JSON.stringify(withoutIds(loadHTML(first, conv)));
+			const want = JSON.stringify(withoutIds({ ...doc(), ...(conv.columns !== 12 ? { columns: conv.columns } : {}) }));
+			const extra: Record<string, string> = { foundation5: ' table-striped', foundation6: ' table-unstriped' };
+			expect(model).toBe(want.replace('class=\\"table\\"', `class=\\"table${extra[conv.id] ?? ''}\\"`));
 		});
 
 		it(`${conv.id}: indents column content and keeps code byte for byte`, () => {
