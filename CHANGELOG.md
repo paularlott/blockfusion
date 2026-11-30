@@ -128,6 +128,8 @@ All notable changes to BlockFusion are recorded here. The format follows
 
 ### Fixed
 
+- The demo's Two cards block hides its right-hand paragraph on phones in every framework, not only
+  fusionCSS: it used fusionCSS's `hidden-t` where blocks take the neutral `hidden-xs`.
 - Typing or composing over the whole text of a link (or a bold word) keeps the link, and typing on
   stays in it; a word delete never reaches past an icon; composing beside an author's no-break
   space keeps it; composing after a trailing line break in a cell writes on the new line (Chrome).

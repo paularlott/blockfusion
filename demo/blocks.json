@@ -8,7 +8,7 @@
 			{
 				"cols": [
 					{ "span": 6, "html": "<h3>Left card</h3><p>Rendered for whichever framework is active.</p><p><a class=\"button accent\" href=\"#\">Primary</a></p>" },
-					{ "span": 6, "html": "<h3>Right card</h3><p class=\"hidden-t\">Hidden on small screens.</p><p><a class=\"button primary\" href=\"#\">Secondary</a></p>" }
+					{ "span": 6, "html": "<h3>Right card</h3><p class=\"hidden-xs\">Hidden on small screens.</p><p><a class=\"button primary\" href=\"#\">Secondary</a></p>" }
 				]
 			}
 		]
