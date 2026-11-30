@@ -39,6 +39,10 @@ const test = base.extend<{}, { matrixPage: { page: Page; errors: { list: string[
 	],
 });
 
+// No traces: the one page a worker reuses makes a trace that grows with every row, and
+// WebKit slows down with it until rows time out (a row's failure message says what broke)
+test.use({ trace: 'off' });
+
 const applies = (b: { browsers?: Engine[] } | undefined, engine: string) => !!b && (!b.browsers || b.browsers.includes(engine as Engine));
 
 for (const row of GOLDEN) {

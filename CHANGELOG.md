@@ -81,6 +81,17 @@ All notable changes to BlockFusion are recorded here. The format follows
 
 ### Fixed
 
+- Block commands are the editor's own, the same in every browser: Paragraph, Heading 1-6 and
+  Preformatted keep the block's attributes (a right-to-left paragraph made a heading keeps
+  `dir="rtl"`); a bulleted or numbered list on a paragraph with line breaks keeps it as one item in
+  order; a quote over a selection from a table cell into a list quotes the table whole and keeps
+  headings and nested lists; alignment is always CSS (Firefox no longer writes `align=`), and Left
+  takes it off unless the block needs it (a right-to-left one). A block command no longer removes
+  the author's empty paragraphs elsewhere in the column. A new list joins a list of the same kind
+  directly above or below it, and a list over several table cells is made in each cell. Tab and
+  Shift+Tab in a list item nest it under the item before and take it out again (where they can't,
+  Tab moves on out of the editor as before), and list, quote, block type and alignment show their
+  state in the toolbar from the content itself.
 - Bold then Italic from the toolbar, then typing, gives both (the second button no longer resets the
   first's pending style).
 - Turning bold off and pressing Enter no longer carries bold into the new line.

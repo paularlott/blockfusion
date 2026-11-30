@@ -36,6 +36,7 @@ const Q: BlockOp = { type: 'toggleQuote' };
 const CENTER: BlockOp = { type: 'align', value: 'center' };
 const LEFT: BlockOp = { type: 'align', value: 'left' };
 const RIGHT: BlockOp = { type: 'align', value: 'right' };
+const LIFT: BlockOp = { type: 'lift' };
 
 const tbl = (cells: string) => `<table><tbody><tr>${cells}</tr></tbody></table>`;
 const ATTRS = 'class="lead" id="x" style="color: red;" lang="fr" dir="ltr"';
@@ -58,6 +59,7 @@ const blockTypeRows: Row[] = [
 	{ name: 'two paragraphs', html: '<p>a[b</p><p>c]d</p>', op: H2, expect: '<h2>a[b</h2><h2>c]d</h2>' },
 	{ name: 'backwards selection', html: '<p>a]b</p><p>c[d</p>', op: H2, expect: '<h2>a]b</h2><h2>c[d</h2>' },
 	{ name: 'triple click leaves the next block', html: '<p>[ab</p><p>]cd</p>', op: H2, expect: '<h2>[ab</h2><p>]cd</p>' },
+	{ name: 'typing line becomes a real heading', html: '<p data-bf-typing="" data-bf-ui="data-bf-typing">|<br></p>', op: H2, expect: '<h2>|<br></h2>' },
 	{ name: 'untouched siblings unchanged', html: '<p>a</p><p>b|</p><p></p><p><b>c</b></p>', op: H2, expect: '<p>a</p><h2>b|</h2><p></p><p><b>c</b></p>' },
 	{ name: 'li: heading inside the item', html: '<ul><li>it|em</li><li>x</li></ul>', op: H2, expect: '<ul><li><h2>it|em</h2></li><li>x</li></ul>' },
 	{ name: 'li: p leaves bare text as it is', html: '<ul><li>it|em</li></ul>', op: P, expect: '<ul><li>it|em</li></ul>', changed: false },
@@ -114,8 +116,9 @@ const listRows: Row[] = [
 	{ name: 'ul to ol retags, attributes kept', html: '<ul class="x" id="y"><li>a|</li><li>b</li></ul>', op: OL, expect: '<ol class="x" id="y"><li>a|</li><li>b</li></ol>' },
 	{ name: 'ol to ul', html: '<ol start="3"><li>a|</li></ol>', op: UL, expect: '<ul start="3"><li>a|</li></ul>' },
 	{ name: 'ul to ol: only the innermost list', html: '<ul><li>outer<ul><li>in|ner</li></ul></li></ul>', op: OL, expect: '<ul><li>outer<ol><li>in|ner</li></ol></li></ul>' },
-	{ name: 'items in two kinds of list: retag the other', html: '<ul><li>a[</li></ul><ol><li>b]</li></ol>', op: UL, expect: '<ul><li>a[</li></ul><ul><li>b]</li></ul>' },
+	{ name: 'items in two kinds of list: retag the other, which joins the list above', html: '<ul><li>a[</li></ul><ol><li>b]</li></ol>', op: UL, expect: '<ul><li>a[</li><li>b]</li></ul>' },
 	{ name: 'nested item off: out of every level', html: '<ul><li>outer<ul><li>inn|er one</li><li>inner two</li></ul></li></ul>', op: UL, expect: '<ul><li>outer</li></ul><p>inn|er one</p><ul><li>inner two</li></ul>' },
+	{ name: 'outer and nested item off: both out of the list', html: '<ul><li>o[uter<ul><li>in]ner</li></ul></li><li>next</li></ul>', op: UL, expect: '<p>o[uter</p><p>in]ner</p><ul><li>next</li></ul>' },
 	{ name: 'item with a nested list off: nested items lifted one level', html: '<ul><li>ou|ter<ul><li>inner</li></ul></li><li>next</li></ul>', op: UL, expect: '<p>ou|ter</p><ul><li>inner</li><li>next</li></ul>' },
 	{ name: 'li>p off', html: '<ul><li><p>pa|ra</p><p>para 2</p></li></ul>', op: UL, expect: '<p>pa|ra</p><p>para 2</p>' },
 	{ name: 'li>p to ol', html: '<ul><li><p>pa|ra</p></li></ul>', op: OL, expect: '<ol><li><p>pa|ra</p></li></ol>' },
@@ -131,19 +134,34 @@ const listRows: Row[] = [
 	{ name: 'plain div becomes the item', html: '<div>te|xt</div>', op: UL, expect: '<ul><li>te|xt</li></ul>' },
 	{ name: 'dt: no-op', html: '<dl><dt>te|rm</dt><dd>def</dd></dl>', op: UL, expect: '<dl><dt>te|rm</dt><dd>def</dd></dl>', changed: false },
 	{ name: 'dd text', html: '<dl><dt>term</dt><dd>de|f</dd></dl>', op: UL, expect: '<dl><dt>term</dt><dd><ul><li>de|f</li></ul></dd></dl>' },
-	{ name: 'table in the range breaks the list', html: `<p>[a</p>${tbl('<td>x</td>')}<p>b]</p>`, op: UL, expect: `<ul><li>[a</li></ul>${tbl('<td>x</td>')}<ul><li>b]</li></ul>` },
+	{ name: 'table in the range breaks the list; its cell gets a list of its own', html: `<p>[a</p>${tbl('<td>x</td>')}<p>b]</p>`, op: UL, expect: `<ul><li>[a</li></ul>${tbl('<td><ul><li>x</li></ul></td>')}<ul><li>b]</li></ul>` },
 	{ name: 'quote and hr in the range break the list', html: '<p>[a</p><blockquote><p>q</p></blockquote><p>b</p><hr><p>c]</p>', op: UL, expect: '<ul><li>[a</li></ul><blockquote><p>q</p></blockquote><ul><li>b</li></ul><hr><ul><li>c]</li></ul>' },
 	{ name: 'untouched siblings unchanged', html: '<p>x</p><p>a|</p><p></p>', op: UL, expect: '<p>x</p><ul><li>a|</li></ul><p></p>' },
 	{
 		name: 'R5-6 range: cell to nested list',
 		html: R56,
 		op: UL,
-		expect: `${tbl('<td>c[ell</td><td>two</td>')}<ul><li><h2>heading</h2></li><li dir="rtl">שלום</li><li>one<ol><li>nes]ted</li></ol></li></ul>`,
+		expect: `${tbl('<td><ul><li>c[ell</li></ul></td><td><ul><li>two</li></ul></td>')}<ul><li><h2>heading</h2></li><li dir="rtl">שלום</li><li>one<ol><li>nes]ted</li></ol></li></ul>`,
 	},
 	{ name: 'caret inside a mark at its start', html: '<p>x<strong>|bold</strong></p>', op: UL, expect: '<ul><li>x<strong>|bold</strong></li></ul>' },
 	{ name: 'caret after a mark', html: '<p><strong>bold</strong>|x</p>', op: UL, expect: '<ul><li><strong>bold</strong>|x</li></ul>' },
 	{ name: 'on, off, on', html: '<p>a|</p>', op: [UL, UL, UL], expect: '<ul><li>a|</li></ul>' },
 	{ name: 'ul, ol, off', html: '<p>a|</p>', op: [UL, OL, OL], expect: '<p>a|</p>' },
+	// Joining lists beside the new one (owner decision: as word processors do)
+	{ name: 'joins the list of the same kind above', html: '<ul><li>a</li></ul><p>b|</p>', op: UL, expect: '<ul><li>a</li><li>b|</li></ul>' },
+	{ name: 'joins the list of the same kind below', html: '<p>a|</p><ol><li>b</li></ol>', op: OL, expect: '<ol><li>a|</li><li>b</li></ol>' },
+	{ name: 'joins the lists above and below', html: '<ul class="k"><li>a</li></ul><p>b|</p><ul><li>c</li></ul>', op: UL, expect: '<ul class="k"><li>a</li><li>b|</li><li>c</li></ul>' },
+	{ name: 'a list of the other kind above is left', html: '<ol><li>a</li></ol><p>b|</p>', op: UL, expect: '<ol><li>a</li></ol><ul><li>b|</li></ul>' },
+	{ name: 'lists with different attributes are not joined', html: '<ul class="x"><li>a</li></ul><ul class="y"><li>b|</li></ul>', op: OL, expect: '<ul class="x"><li>a</li></ul><ol class="y"><li>b|</li></ol>' },
+	{ name: 'N9: ul to ol joins the numbered list below', html: '<ul><li>a|</li></ul><ol><li>b</li></ol>', op: OL, expect: '<ol><li>a|</li><li>b</li></ol>' },
+	{ name: 'a paragraph between keeps the lists apart', html: '<ul><li>a</li></ul><p>x</p><p>b|</p>', op: UL, expect: '<ul><li>a</li></ul><p>x</p><ul><li>b|</li></ul>' },
+	// Ranges over table cells: per cell (owner decision)
+	{ name: 'two cells: a list in each', html: tbl('<td>a[</td><td>b]</td><td>c</td>'), op: UL, expect: tbl('<td><ul><li>a[</li></ul></td><td><ul><li>b]</li></ul></td><td>c</td>') },
+	{ name: 'two cells of paragraphs', html: tbl('<td><p>a[</p><p>x</p></td><td><p>b]</p></td>'), op: OL, expect: tbl('<td><ol><li>a[</li><li>x</li></ol></td><td><ol><li>b]</li></ol></td>') },
+	{ name: 'two cells on, off', html: tbl('<td>a[</td><td>b]</td>'), op: [UL, UL], expect: tbl('<td>a[</td><td>b]</td>') },
+	{ name: 'paragraph into a cell', html: `<p>o[ut</p>${tbl('<td>c]ell</td><td>two</td>')}`, op: UL, expect: `<ul><li>o[ut</li></ul>${tbl('<td><ul><li>c]ell</li></ul></td><td>two</td>')}` },
+	// A typing line made into a list item is a real block
+	{ name: 'typing line', html: '<p data-bf-typing="" data-bf-ui="data-bf-typing">|<br></p>', op: UL, expect: '<ul><li>|<br></li></ul>' },
 ];
 
 const indentRows: Row[] = [
@@ -189,6 +207,8 @@ const quoteRows: Row[] = [
 	{ name: 'two cells: the table whole', html: tbl('<td>a[</td><td>b]</td>'), op: Q, expect: `<blockquote>${tbl('<td>a[</td><td>b]</td>')}</blockquote>` },
 	{ name: 'cell and paragraph: the table whole', html: `${tbl('<td>a[</td>')}<p>b]</p>`, op: Q, expect: `<blockquote>${tbl('<td>a[</td>')}<p>b]</p></blockquote>` },
 	{ name: 'caption: the table whole', html: '<table><caption>ca|p</caption><tbody><tr><td>a</td></tr></tbody></table>', op: Q, expect: '<blockquote><table><caption>ca|p</caption><tbody><tr><td>a</td></tr></tbody></table></blockquote>' },
+	{ name: 'figure caption: the figure whole', html: '<p>x</p><figure><img src="a.png" alt=""><figcaption>ca|p</figcaption></figure>', op: Q, expect: '<p>x</p><blockquote><figure><img src="a.png" alt=""><figcaption>ca|p</figcaption></figure></blockquote>' },
+	{ name: 'details summary: the details whole', html: '<details><summary>s|um</summary><p>body</p></details>', op: Q, expect: '<blockquote><details><summary>s|um</summary><p>body</p></details></blockquote>' },
 	{ name: 'R5-6 cell to nested list: one quote, table whole, heading kept', html: R56, op: Q, expect: `<blockquote>${R56}</blockquote>`, bug: 'R5-6' },
 	{ name: 'author div text: quote inside the div', html: '<div class="box">te|xt</div>', op: Q, expect: '<div class="box"><blockquote><p>te|xt</p></blockquote></div>' },
 	{ name: 'plain div quoted as a block', html: '<div>te|xt</div>', op: Q, expect: '<blockquote><div>te|xt</div></blockquote>' },
@@ -283,6 +303,21 @@ runRows('toggleList', listRows);
 runRows('indentList / outdentList', indentRows);
 runRows('toggleQuote', quoteRows);
 runRows('setAlign', alignRows);
+
+// What Enter on an empty list item or quote line runs (P5)
+const liftRows: Row[] = [
+	{ name: 'empty last item leaves the list', html: '<ul><li>a</li><li>|<br></li></ul>', op: LIFT, expect: '<ul><li>a</li></ul><p>|<br></p>' },
+	{ name: 'empty middle item splits the list', html: '<ol><li>a</li><li>|<br></li><li>c</li></ol>', op: LIFT, expect: '<ol><li>a</li></ol><p>|<br></p><ol><li>c</li></ol>' },
+	{ name: 'a truly empty item still gives a line', html: '<ul><li>a</li><li>|</li></ul>', op: LIFT, expect: '<ul><li>a</li></ul><p>|<br></p>' },
+	{ name: 'empty nested item: one level out', html: '<ul><li>a<ul><li>b</li><li>|<br></li></ul></li></ul>', op: LIFT, expect: '<ul><li>a<ul><li>b</li></ul></li><li>|<br></li></ul>' },
+	{ name: 'empty item keeps its attributes on the line', html: '<ul><li>a</li><li dir="rtl">|<br></li></ul>', op: LIFT, expect: '<ul><li>a</li></ul><p dir="rtl">|<br></p>' },
+	{ name: 'empty quote line leaves the quote', html: '<blockquote><p>a</p><p>|<br></p></blockquote>', op: LIFT, expect: '<blockquote><p>a</p></blockquote><p>|<br></p>' },
+	{ name: 'empty middle quote line splits the quote', html: '<blockquote cite="u"><p>a</p><p>|<br></p><p>c</p></blockquote>', op: LIFT, expect: '<blockquote cite="u"><p>a</p></blockquote><p>|<br></p><blockquote cite="u"><p>c</p></blockquote>' },
+	{ name: 'empty bare quote becomes a paragraph', html: '<blockquote>|<br></blockquote>', op: LIFT, expect: '<p>|<br></p>' },
+	{ name: 'list in a quote: the item leaves the list, not the quote', html: '<blockquote><ul><li>a</li><li>|<br></li></ul></blockquote>', op: LIFT, expect: '<blockquote><ul><li>a</li></ul><p>|<br></p></blockquote>' },
+	{ name: 'a plain paragraph: nothing', html: '<p>|<br></p>', op: LIFT, expect: '<p>|<br></p>', changed: false },
+];
+runRows('lift', liftRows);
 
 // ---------------------------------------------------------------------------
 // Ranges and state

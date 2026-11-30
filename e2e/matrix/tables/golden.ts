@@ -20,6 +20,7 @@
  */
 import type { Cell, Oracle } from '../run';
 import { AFTER, BEFORE, EMBED_SAVED, table } from './contexts';
+import { BLOCK_GOLDEN } from './golden-blocks';
 
 export type Engine = 'chromium' | 'firefox' | 'webkit';
 
@@ -28,8 +29,8 @@ export interface Golden extends Cell {
 	/** The bug this row covers (plan 4.4), in words. */
 	bug: string;
 	expect: string | string[];
-	/** Toolbar state expected after the operation (oracle 8). */
-	pressed?: Partial<Record<'bold' | 'italic' | 'underline' | 'strike' | 'subscript' | 'superscript', boolean>>;
+	/** Toolbar state expected after the operation (oracle 8): marks, or any command's isActive by id ('block-h2', 'ul', 'quote', 'alignCenter'). */
+	pressed?: Partial<Record<string, boolean>>;
 	/** Expected clipboard HTML (oracle 10). */
 	clipboard?: string;
 	fail?: { id: string; browsers?: Engine[] };
@@ -118,7 +119,7 @@ export const GOLDEN: Golden[] = [
 	// R5 (open)
 	{ id: 'R5-1', bug: 'toolbar Bold then Italic: italic only, Bold not pressed', context: 'p', selection: 'end', op: 'bold-italic-toolbar', expect: N('<p>alpha beta gamma|</p>'), pressed: { bold: true, italic: true }, fail: { id: 'R5-1' } },
 	{ id: 'R5-1b', bug: 'toolbar Bold then Italic, then type: both marks', context: 'p', selection: 'end', op: 'bold-italic-toolbar', expect: N('<p>alpha beta gamma<strong><em>|</em></strong></p>'), skipOracles: { html: 'stored marks: only the sentinel shows them' } },
-	{ id: 'R5-2', bug: 'list on a paragraph with <br> reverses the lines', context: 'p-br', selection: 'mid', op: 'ul', expect: N('<ul><li>fi|rst line<br>second line</li></ul>'), fail: { id: 'R5-2' } },
+	{ id: 'R5-2', bug: 'list on a paragraph with <br> reverses the lines', context: 'p-br', selection: 'mid', op: 'ul', expect: N('<ul><li>fi|rst line<br>second line</li></ul>') },
 	{ id: 'R5-3', bug: 'bold off in a link inside bold splits the link', context: 'in-strong-a', selection: 'mid', op: 'bold-off', expect: N('<p><strong>see </strong><a href="#l"><strong>this</strong>|<strong> link</strong></a> end</p>'), fail: { id: 'R5-3' }, skipOracles: { html: 'stored marks: only the sentinel shows them' } },
 	{ id: 'R5-4a', bug: 'bold off is lost on Enter', context: 'li-strong', selection: 'end', op: 'bold-off-enter', expect: N('<ul><li><strong>item</strong></li><li>|<br></li></ul>') },
 	{ id: 'R5-4b', bug: 'bold off is lost on paste', context: 'in-strong', selection: 'mid', op: 'bold-off-paste', expect: N('<p><strong>boldwo</strong>PLAIN|<strong>rd</strong> rest</p>'), fail: { id: 'R5-4' } },
@@ -130,7 +131,6 @@ export const GOLDEN: Golden[] = [
 		selection: 'cell-to-nested-list',
 		op: 'quote',
 		expect: N(`<blockquote>${table('cell words')}<p>middle</p><ul><li>outer<ul><li>inner one</li></ul></li></ul></blockquote>`),
-		fail: { id: 'R5-6' },
 	},
 	{
 		id: 'R5-7',
@@ -139,11 +139,12 @@ export const GOLDEN: Golden[] = [
 		selection: 'mid',
 		op: 'h2',
 		expect: N('<h2 dir="rtl">שלום ע|ולם טוב</h2>'),
-		fail: { id: 'R5-7', browsers: ['chromium', 'webkit'] },
 		// Firefox keeps dir, but shows Bold pressed in the heading: queryCommandState reads the computed weight
 		failOracles: { pressed: { id: 'NEW-4 (Firefox): Bold pressed in a heading', browsers: ['firefox'] } },
 	},
-	{ id: 'R5-8', bug: "the author's empty <p> deleted on the first edit of its column", context: 'p-empty-author', selection: 'mid', op: 'align-center', expect: N('<p>one</p><p></p><p style="text-align: center;">tw|o</p>'), fail: { id: 'R5-8' } },
+	{ id: 'R5-8', bug: "the author's empty <p> deleted on the first edit of its column", context: 'p-empty-author', selection: 'mid', op: 'align-center', expect: N('<p>one</p><p></p><p style="text-align: center;">tw|o</p>') },
 	// Found while building the harness
 	{ id: 'NEW-2', bug: 'a paste re-formats the white space of the whole column', context: 'td-bare', selection: 'end', op: 'paste-plain', expect: N(table('cell one', 'cell twoPASTED|')), fail: { id: 'NEW-2' } },
+	// The block transforms (P4)
+	...BLOCK_GOLDEN,
 ];

@@ -2,8 +2,9 @@
  * Round 5: bugs found after the inline-styles-off and block-command fixes
  * (CORE-PLAN.md 1.7, 1.8, 1.2). Every test here is an expected failure until
  * the editing core lands the phase that fixes it: P3 (marks) for R5-3, R5-4
- * (paste), R5-5; P4 (blocks) for R5-2, R5-6, R5-7; P5 (input) for the
- * author's empty paragraph. Two pass since P2: R5-1 (a command no longer
+ * (paste), R5-5. P4 (blocks) fixed R5-2, R5-6, R5-7 and the author's empty
+ * paragraph on a block command (the editor's block transforms run no
+ * whole-column clean-up). Two pass since P2: R5-1 (a command no longer
  * rewrites a selection that is already there, so the second toggle keeps the
  * first's typing style) and R5-4 on Enter (the empty <strong> Enter leaves in
  * the new item is removed by normalising the blocks the edit touched).
@@ -27,7 +28,6 @@ test('R5-1 toolbar Bold then Italic, then type: both marks, both buttons pressed
 });
 
 test('R5-2 bulleted list on a paragraph with a line break keeps the order', async ({ page }) => {
-	test.fail(true, 'R5-2: normaliseContent moves the list after the rest of the paragraph');
 	await load(page, '<p>fi|rst line<br>second line</p>');
 	await page.keyboard.press('ControlOrMeta+Shift+8');
 	await settle(page);
@@ -85,16 +85,13 @@ test('R5-5 a space typed after bold off is saved as an ordinary space', async ({
 });
 
 test('R5-6 quote over a selection from a table cell into a nested list', async ({ page }) => {
-	test.fail(true, 'R5-6: falls through to formatBlock <blockquote>');
 	await load(page, `${T('[cell words')}<p>middle</p><ul><li>outer<ul><li>in]ner one</li></ul></li></ul>`);
 	await page.keyboard.press('ControlOrMeta+Shift+9');
 	await settle(page);
 	expect(await colHtml(page)).toBe(`<blockquote>${T('cell words')}<p>middle</p><ul><li>outer<ul><li>inner one</li></ul></li></ul></blockquote>`);
 });
 
-test('R5-7 Heading 2 on a right-to-left paragraph keeps dir', async ({ page, browserName }) => {
-	// Firefox's formatBlock keeps the attributes; Chrome, Edge and Safari drop them
-	test.fail(browserName !== 'firefox', 'R5-7: formatBlock rebuilds the element without its attributes');
+test('R5-7 Heading 2 on a right-to-left paragraph keeps dir', async ({ page }) => {
 	await load(page, '<p dir="rtl">שלום עו|לם טוב</p>');
 	await exec(page, 'block-h2');
 	await page.keyboard.type('#');
@@ -103,7 +100,6 @@ test('R5-7 Heading 2 on a right-to-left paragraph keeps dir', async ({ page, bro
 });
 
 test('R5-8 the author\'s empty paragraph survives an edit elsewhere in the column', async ({ page }) => {
-	test.fail(true, 'R5-8 (new): normaliseContent removes every p:empty in the column on any command');
 	await load(page, '<p>one</p><p></p><p>tw|o</p>');
 	await page.keyboard.press('ControlOrMeta+Shift+E');
 	await settle(page);

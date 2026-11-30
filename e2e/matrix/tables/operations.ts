@@ -37,6 +37,9 @@ export interface Operation {
 	on?: 'caret' | 'range';
 }
 
+/** A new list joins a list of its kind directly above or below it (as in a word processor). */
+const LIST_JOIN = { before: 1, after: 1 };
+
 const SHIFT_ENTER_WEBKIT = "Playwright's WebKit sends insertParagraph for Shift+Enter (Safari sends insertLineBreak)";
 
 export const OPERATIONS: Operation[] = [
@@ -70,9 +73,9 @@ export const OPERATIONS: Operation[] = [
 	{ id: 'h1', description: 'Heading 1', kind: 'block', steps: [{ exec: 'block-h1' }] },
 	{ id: 'h2', description: 'Heading 2', kind: 'block', steps: [{ exec: 'block-h2' }] },
 	{ id: 'pre', description: 'Preformatted', kind: 'block', steps: [{ exec: 'block-pre' }] },
-	{ id: 'ul', description: 'Bulleted list', kind: 'block', steps: [{ press: 'ControlOrMeta+Shift+8' }] },
-	{ id: 'ol', description: 'Numbered list', kind: 'block', steps: [{ press: 'ControlOrMeta+Shift+7' }] },
-	{ id: 'ul-ol', description: 'Bulleted then numbered list', kind: 'block', steps: [{ press: 'ControlOrMeta+Shift+8' }, { press: 'ControlOrMeta+Shift+7' }] },
+	{ id: 'ul', description: 'Bulleted list', kind: 'block', steps: [{ press: 'ControlOrMeta+Shift+8' }], reach: LIST_JOIN },
+	{ id: 'ol', description: 'Numbered list', kind: 'block', steps: [{ press: 'ControlOrMeta+Shift+7' }], reach: LIST_JOIN },
+	{ id: 'ul-ol', description: 'Bulleted then numbered list', kind: 'block', steps: [{ press: 'ControlOrMeta+Shift+8' }, { press: 'ControlOrMeta+Shift+7' }], reach: LIST_JOIN },
 	{ id: 'ul-off', description: 'Bulleted list on and off', kind: 'block', steps: [{ press: 'ControlOrMeta+Shift+8' }, { press: 'ControlOrMeta+Shift+8' }] },
 	{ id: 'indent', description: 'Increase indent', kind: 'block', steps: [{ exec: 'indent' }], styles: ['margin-left'] },
 	{ id: 'outdent', description: 'Decrease indent', kind: 'block', steps: [{ exec: 'outdent' }], styles: ['margin-left'] },
@@ -80,6 +83,8 @@ export const OPERATIONS: Operation[] = [
 	{ id: 'align-center', description: 'Align centre', kind: 'block', steps: [{ press: 'ControlOrMeta+Shift+E' }], styles: ['text-align'] },
 	{ id: 'align-right', description: 'Align right', kind: 'block', steps: [{ press: 'ControlOrMeta+Shift+R' }], styles: ['text-align'] },
 	{ id: 'align-center-left', description: 'Align centre, then left', kind: 'block', steps: [{ press: 'ControlOrMeta+Shift+E' }, { press: 'ControlOrMeta+Shift+L' }], styles: ['text-align'] },
+	{ id: 'align-justify', description: 'Justify', kind: 'block', steps: [{ press: 'ControlOrMeta+Shift+J' }], styles: ['text-align'] },
+	{ id: 'h6', description: 'Heading 6', kind: 'block', steps: [{ exec: 'block-h6' }] },
 	// Inline extras
 	{ id: 'clear', description: 'Clear formatting', kind: 'inline', steps: [{ exec: 'clear' }] },
 	// Clipboard

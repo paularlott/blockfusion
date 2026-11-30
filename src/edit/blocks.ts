@@ -20,7 +20,7 @@
  * whole; headings are moved, never unwrapped; nothing outside the range is
  * touched.
  */
-import { isBareInline, isBlockRole, isDualRole, isN1Container, isTextHolder, roleOf } from './schema';
+import { isBareInline, isBlockRole, isDualRole, isN1Container, isTextHolder, roleOf, uiAttrNames } from './schema';
 import { comparePos, domFromPos, elementAt, pathOf, type Pos, type Sel } from './position';
 import { keepingSel } from './sel-points';
 
@@ -46,7 +46,14 @@ export type BlockOp =
 	| { type: 'toggleQuote' }
 	| { type: 'wrapQuote' }
 	| { type: 'unwrapQuote' }
-	| { type: 'align'; value: Align };
+	| { type: 'align'; value: Align }
+	/**
+	 * Take the line at the focus one level out: a list item is outdented (a
+	 * top-level one leaves its list, which is split around it), a line in a
+	 * quote leaves the quote (split around it). What Enter on an empty list
+	 * item or quote line does (P5 calls it); nothing elsewhere.
+	 */
+	| { type: 'lift' };
 
 /** What a transform did: for the transaction's `touch` and selection mapping. */
 export interface Track {
@@ -89,17 +96,68 @@ const isBlockEl = (n: Node): n is Element => n.nodeType === 1 && isBlockRole(n a
 const indexIn = (el: Element) => Array.prototype.indexOf.call(el.parentElement!.children, el) as number;
 const isFlowLike = (el: Element, root: Element) => el === root || roleOf(el) === 'flow';
 
-/** Copy every attribute; `id` is dropped when the source stays in the document. */
+/**
+ * Copy every content attribute. Editor-only ones (a typing line's
+ * `data-bf-typing`, listed in `data-bf-ui`) stay behind: a typing line given
+ * a block type or made a list item is a real block from then on.
+ */
 function copyAttrs(from: Element, to: Element, opts: { skip?: string[] } = {}): void {
-	for (const a of Array.from(from.attributes)) if (!opts.skip?.includes(a.name)) to.setAttribute(a.name, a.value);
+	const ui = uiAttrNames(from);
+	for (const a of Array.from(from.attributes)) if (!opts.skip?.includes(a.name) && !ui.has(a.name)) to.setAttribute(a.name, a.value);
 }
 
 function moveAttrs(from: Element, to: Element, skip: string[] = []): void {
+	const ui = uiAttrNames(from);
 	for (const a of Array.from(from.attributes)) {
 		if (skip.includes(a.name)) continue;
-		to.setAttribute(a.name, a.value);
+		if (!ui.has(a.name)) to.setAttribute(a.name, a.value);
 		from.removeAttribute(a.name);
 	}
+}
+
+/** Same attributes, in any order. */
+function sameAttrs(a: Element, b: Element): boolean {
+	if (a.attributes.length !== b.attributes.length) return false;
+	return Array.from(a.attributes).every((x) => b.getAttribute(x.name) === x.value);
+}
+
+/** The element sibling before or after, across white space only (null when other content is between). */
+function siblingAcrossSpace(el: Element, dir: -1 | 1): Element | null {
+	let n = dir < 0 ? el.previousSibling : el.nextSibling;
+	while (n && n.nodeType === 3 && !n.textContent?.trim()) n = dir < 0 ? n.previousSibling : n.nextSibling;
+	return n && n.nodeType === 1 ? (n as Element) : null;
+}
+
+/**
+ * A list made or retagged by a command joins a list of the same kind directly
+ * before or after it, as in a word processor (two bulleted lists one under
+ * the other read as one list). Lists with different attributes are joined
+ * only when one of them has none; the one before keeps its element.
+ */
+function joinAdjacentLists(list: Element, t?: Track): Element {
+	let cur = list;
+	const prev = siblingAcrossSpace(cur, -1);
+	if (prev && prev.tagName === cur.tagName && (sameAttrs(prev, cur) || !cur.attributes.length || !prev.attributes.length)) {
+		if (!prev.attributes.length) copyAttrs(cur, prev);
+		for (let n = prev.nextSibling; n && n !== cur; ) {
+			const next = n.nextSibling;
+			n.remove();
+			n = next;
+		}
+		prev.append(...Array.from(cur.childNodes));
+		cur.remove();
+		cur = prev;
+		TOUCH(t, cur);
+	}
+	const next = siblingAcrossSpace(cur, 1);
+	if (next && next.tagName === cur.tagName && (sameAttrs(next, cur) || !cur.attributes.length || !next.attributes.length)) {
+		if (!cur.attributes.length) copyAttrs(next, cur, { skip: ['id'] });
+		while (cur.nextSibling && cur.nextSibling !== next) cur.nextSibling.remove();
+		cur.append(...Array.from(next.childNodes));
+		next.remove();
+		TOUCH(t, cur);
+	}
+	return cur;
 }
 
 /** A shallow copy for the second half of a split container: attributes kept, `id` dropped. */
@@ -422,6 +480,11 @@ function liftItem(li: Element, t?: Track): void {
 		} else run.push(n);
 	}
 	flush();
+	// An empty item still gives a line to type in
+	if (bare && !out.length) {
+		run = [doc.createElement('br')];
+		flush();
+	}
 	li.remove();
 	list.after(...out);
 	// The last lifted nested list joins the rest of the list when it is the same kind
@@ -460,10 +523,12 @@ function listify(range: BlockRange, kind: ListKind, t?: Track): void {
 	}
 	const nodes = wrapInlineRuns(nodesOf(range), t);
 	let cur: Element | null = null;
+	const made: Element[] = [];
 	const ensure = (before: Element) => {
 		if (!cur) {
 			cur = doc.createElement(kind);
 			before.before(cur);
+			made.push(cur);
 			TOUCH(t, cur);
 		}
 		return cur;
@@ -493,12 +558,18 @@ function listify(range: BlockRange, kind: ListKind, t?: Track): void {
 		} else if (LIST_TAG.test(tag)) {
 			if (!cur) {
 				cur = tag === kind.toUpperCase() ? el : retag(el, kind);
+				made.push(cur);
 				TOUCH(t, cur);
 			} else {
 				(cur as Element).append(...Array.from(el.childNodes));
 				el.remove();
 			}
 		} else cur = null; // table, quote, dl, atom, author div with blocks: the list breaks here
+	}
+	// The first and last list join a list of the kind directly above or below
+	if (made.length) {
+		joinAdjacentLists(made[0], t);
+		if (made.length > 1) joinAdjacentLists(made[made.length - 1], t);
 	}
 }
 
@@ -513,24 +584,81 @@ function listify(range: BlockRange, kind: ListKind, t?: Track): void {
  */
 export function toggleList(range: BlockRange, leaves: Element[], kind: ListKind, t?: Track): void {
 	const root = range.container.closest('[data-bf-content]') ?? range.container.ownerDocument.documentElement;
-	const items = leaves.map((l) => itemOf(l, root));
-	if (leaves.length && items.every(Boolean)) {
-		const lists = Array.from(new Set(items.map((li) => li!.parentElement!)));
-		const K = kind.toUpperCase();
-		if (lists.every((l) => l.tagName === K)) {
-			for (const li of topItems(items as Element[])) unlistItem(li, t);
-			return;
-		}
-		for (const l of lists) if (l.tagName !== K) TOUCH(t, retag(l, kind));
-		return;
-	}
+	if (allListed(leaves, root, kind, t)) return;
 	listify(range, kind, t);
+}
+
+/**
+ * The list-off and retag cases of toggleList: every leaf in a list item. All
+ * in lists of `kind`: unlist them; otherwise retag the other lists (a retagged
+ * list joins a list of its new kind beside it). False when some leaf is not
+ * in a list (the blocks are to be made into lists).
+ */
+function allListed(leaves: Element[], root: Element, kind: ListKind, t?: Track): boolean {
+	const items = leaves.map((l) => itemOf(l, root));
+	if (!leaves.length || !items.every(Boolean)) return false;
+	const lists = Array.from(new Set(items.map((li) => li!.parentElement!)));
+	const K = kind.toUpperCase();
+	if (lists.every((l) => l.tagName === K)) {
+		unlist(leaves, root, t);
+		return true;
+	}
+	for (const l of lists) {
+		if (l.tagName === K || !l.isConnected) continue;
+		const n = retag(l, kind);
+		TOUCH(t, n);
+		joinAdjacentLists(n, t);
+	}
+	return true;
+}
+
+/** The innermost table cell holding a node, within root (null outside tables). */
+function cellOf(el: Element, root: Element): Element | null {
+	const c = el.closest('td, th');
+	return c && c !== root && root.contains(c) ? c : null;
+}
+
+/**
+ * Lists for a selection whose leaves are in more than one table cell, or in
+ * a cell and outside the table: each cell gets lists of its own, and the
+ * blocks outside are made into lists as usual (the table breaks the list).
+ * The groups are consecutive leaves with the same cell (or none).
+ */
+function listPerCell(root: Element, leaves: Element[], kind: ListKind, t?: Track): void {
+	if (allListed(leaves, root, kind, t)) return;
+	const groups: Element[][] = [];
+	let key: Element | null | undefined;
+	for (const l of leaves) {
+		const c = cellOf(l, root);
+		if (!groups.length || c !== key) groups.push([]);
+		groups[groups.length - 1].push(l);
+		key = c;
+	}
+	for (const g of groups) {
+		const first = g[0];
+		const last = g[g.length - 1];
+		if (!first.isConnected || !last.isConnected) continue;
+		const sub: Sel = { col: '', anchor: { block: pathOf(root, first), offset: 0 }, focus: { block: pathOf(root, last), offset: Number.MAX_SAFE_INTEGER } };
+		const r = blockRangeOf(root, sub);
+		if (r) listify(r, kind, t);
+	}
+}
+
+/** The selection's leaves are spread over table cells (more than one, or a cell and blocks outside it). */
+function spansCells(root: Element, leaves: Element[]): boolean {
+	const cells = new Set(leaves.map((l) => cellOf(l, root)));
+	return cells.size > 1 && [...cells].some(Boolean);
 }
 
 /** Take the leaves' items out of their lists (all levels). */
 export function unlist(leaves: Element[], root: Element, t?: Track): void {
-	const items = leaves.map((l) => itemOf(l, root)).filter(Boolean) as Element[];
-	for (const li of topItems(items)) unlistItem(li, t);
+	// Outer items first: their nested lists are lifted a level, and a selected
+	// item in one of those is then taken out in turn
+	for (let round = 0; round < 32; round++) {
+		const items = leaves.filter((l) => l.isConnected).map((l) => itemOf(l, root)).filter(Boolean) as Element[];
+		if (!items.length) return;
+		for (const li of topItems(items)) unlistItem(li, t);
+	}
 }
 
 function shiftMargin(el: HTMLElement, delta: 1 | -1, t?: Track): void {
@@ -631,6 +759,23 @@ export function wrapQuote(range: BlockRange, t?: Track): void {
 	TOUCH(t, bq);
 }
 
+/** Blocks only their parent may hold: a quote can't come between them and it. */
+const BOUND = /^(FIGCAPTION|SUMMARY|DT|DD|CAPTION|LEGEND)$/;
+
+/**
+ * The range a quote can wrap: a range that takes in a figure's caption (or a
+ * details' summary, a term or definition) quotes that figure, details or list
+ * whole, as a table is quoted whole.
+ */
+function quotable(root: Element, range: BlockRange): BlockRange {
+	let r = range;
+	while (r.container !== root && r.container.parentElement && !isInlineRange(r) && nodesOf(r).some((n) => n.nodeType === 1 && BOUND.test((n as Element).tagName))) {
+		const c = r.container;
+		r = { container: c.parentElement!, from: indexIn(c), to: indexIn(c) + 1 };
+	}
+	return r;
+}
+
 /** A cell left holding one attribute-less `p`: its bare text again. */
 function cellBack(cell: Element | null, t?: Track): void {
 	if (!cell || !/^(TD|TH)$/.test(cell.tagName)) return;
@@ -684,6 +829,19 @@ export function unwrapQuote(root: Element, sel: Sel, t?: Track): void {
 	else TOUCH(t, bq);
 	TOUCH(t, ...moving);
 	cellBack(parent, t);
+}
+
+/** The lift op: the focus line one level out of its list item or quote (see BlockOp). */
+export function lift(root: Element, sel: Sel, t?: Track): void {
+	const at = sel.focus.gap ? null : elementAt(root, sel.focus.block);
+	if (!at) return;
+	const li = itemOf(at, root);
+	const bq = at.closest('blockquote');
+	// The nearer of the two: a list inside a quote lifts the item, a quote inside an item the line
+	if (li && (!bq || !root.contains(bq) || bq.contains(li))) {
+		const caret: Sel = { ...sel, anchor: sel.focus };
+		outdentList(leavesOf(root, caret), root, t);
+	} else if (bq && bq !== root && root.contains(bq)) unwrapQuote(root, { ...sel, anchor: sel.focus }, t);
 }
 
 /** Every touched leaf (or node-selected atom) inside a `blockquote` within the root. */
@@ -851,8 +1009,12 @@ export function applyBlock(root: Element, sel0: Sel, op: BlockOp): BlockResult {
 			setBlockType(leaves(), op.tag, t);
 			break;
 		case 'toggleList': {
-			const r = range();
-			if (r) toggleList(r, leaves(), op.kind, t);
+			const ls = leaves();
+			if (spansCells(root, ls)) listPerCell(root, ls, op.kind, t);
+			else {
+				const r = range();
+				if (r) toggleList(r, ls, op.kind, t);
+			}
 			break;
 		}
 		case 'indent':
@@ -868,12 +1030,15 @@ export function applyBlock(root: Element, sel0: Sel, op: BlockOp): BlockResult {
 			if (off) unwrapQuote(root, sel, t);
 			else {
 				const r = range();
-				if (r) wrapQuote(r, t);
+				if (r) wrapQuote(quotable(root, r), t);
 			}
 			break;
 		}
 		case 'align':
 			setAlign(leaves(), op.value, t);
+			break;
+		case 'lift':
+			lift(root, sel, t);
 			break;
 	}
 	const na = restore(root, mA, a, t);
@@ -886,15 +1051,31 @@ export function applyBlock(root: Element, sel0: Sel, op: BlockOp): BlockResult {
 }
 
 /** Block state at the selection, for the toolbar (plan oracle 8). */
-export function blockStateOf(root: Element, sel: Sel): { tag: string | null; list: ListKind | null; quote: boolean; align: Align | null } {
-	const leaves = leavesOf(root, sel);
+export interface BlockState {
+	/** The focus leaf's block type: `p`, `h1`-`h6` or `pre` (any other text block reads as `p`). */
+	tag: string | null;
+	/** The kind of the list the focus leaf is an item of. */
+	list: ListKind | null;
+	/** Every touched leaf is quoted. */
+	quote: boolean;
+	align: Align | null;
+}
+
+export function blockStateOf(root: Element, sel: Sel): BlockState {
+	// A caret in a leaf (the usual case, on every key): that leaf, without walking the column
+	const caretLeaf = comparePos(sel.anchor, sel.focus) === 0 && !sel.focus.gap ? elementAt(root, sel.focus.block) : null;
+	const leaves = caretLeaf && isTextBlock(caretLeaf) ? [caretLeaf] : leavesOf(root, sel);
 	const focus = leaves.length ? (comparePos(sel.anchor, sel.focus) <= 0 ? leaves[leaves.length - 1] : leaves[0]) : null;
 	if (!focus) return { tag: null, list: null, quote: false, align: null };
 	const li = itemOf(focus, root);
+	const quoted = (l: Element) => {
+		const bq = l.closest('blockquote');
+		return !!bq && bq !== root && root.contains(bq);
+	};
 	return {
 		tag: RETAGGABLE.test(focus.tagName) ? focus.tagName.toLowerCase() : 'p',
 		list: li ? (li.parentElement!.tagName.toLowerCase() as ListKind) : null,
-		quote: isQuoted(root, sel),
+		quote: leaves.length === 1 ? quoted(focus) : isQuoted(root, sel),
 		align: alignOf(focus),
 	};
 }

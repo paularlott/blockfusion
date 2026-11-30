@@ -203,7 +203,8 @@ export async function runCell(page: Page, cell: Cell, opts: RunOptions & { expec
 			});
 			// 8: the toolbar against the marks at a caret (or as the row says)
 			const pressed: Record<string, boolean> = {};
-			for (const id of ['bold', 'italic', 'underline', 'strike', 'subscript', 'superscript']) pressed[id] = !!ed.commands.get(id)?.isActive?.(ed);
+			// (a row may also name other commands: block type, list, quote and alignment state)
+			for (const id of ['bold', 'italic', 'underline', 'strike', 'subscript', 'superscript', ...Object.keys(pressedWant ?? {})]) pressed[id] = !!ed.commands.get(id)?.isActive?.(ed);
 			const sel = ed.canvas.doc.getSelection();
 			if (pressedWant) {
 				for (const [k, want] of Object.entries(pressedWant)) if (pressed[k] !== want) v.push({ oracle: 'pressed', message: `${k} is ${pressed[k] ? '' : 'not '}pressed, expected ${want ? '' : 'not '}pressed` });
