@@ -84,7 +84,7 @@ test('cut writes the content as saved and deletes it as one undo step', async ({
 	});
 	await settle(page);
 	expect(copied.prevented).toBe(true);
-	expect(copied.html).toBe('<p>two</p><h2>three</h2>');
+	expect(copied.html).toBe('<p>two</p><h2>three</h2><!--bf:copy-->');
 	expect(await colHtml(page)).toBe('<p>one four</p>');
 	await page.evaluate(() => (window as any).ed.undo());
 	await settle(page);

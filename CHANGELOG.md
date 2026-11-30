@@ -138,6 +138,14 @@ All notable changes to BlockFusion are recorded here. The format follows
   under a table into its last row under the caret, and out of a cell spanning the last rows; the
   arrows go from one divider straight to the next, and Shift+→ takes a divider in one step; joining
   into a paragraph that ends in a blank line puts the text on that line.
+- Copy and paste within the editor: a copy of list items or table cells is valid HTML on its own
+  (items in their list, keeping its type and start; cells in their rows and table; an item's text
+  with its nested list in the item), and copying then pasting over the same selection changes
+  nothing. Cells pasted back fill the cells one each instead of landing in one cell; a list pasted
+  into an item of paragraphs adds items; blocks ending in a heading keep the heading for the text
+  after them; pasted content keeps its own formatting instead of taking the styled text's around
+  the caret; and adjacent links to the same address join after a paste. The editor's own copies
+  keep their classes and styles when pasted back (made safe first).
 - Editing fixes after the new editing core: joining two blocks (Backspace or Delete at their edge)
   no longer pulls the second block's text into the first block's last bold, italic, link or
   coloured span; Backspace and Delete next to an icon (an empty element with a class) delete the

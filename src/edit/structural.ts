@@ -9,12 +9,12 @@
  */
 import { markDivider } from '../commands/divider';
 import type { Editor } from '../editor';
-import { cleanPasteResult, textToHtml, textToTable } from '../paste/clean';
+import { CELLS_END_MARK, CELLS_START_MARK, OWN_COPY_MARK, cleanPasteResult, ownCopyFragment, textToHtml, textToTable } from '../paste/clean';
 import { markNewTables, styleNewTables } from '../commands/table';
 import { PENDING_COL, dropTypingLines, stripUiAttrs } from '../ui/canvas';
 import { deleteInline, deleteRange, holderOf, iconBeside, isIcon, itemBefore, insertFragment, insertionPoint, insertLineBreak, insertText, joinBackward, joinForward, splitBlock, atHolderEdge } from './dom';
 import { comparePos, isCollapsed, isNodeSel, posFromDom, resolveSel, readSel, type Pos, type Sel } from './position';
-import { isAtom, keepsWhitespace, roleOf } from './schema';
+import { isAtom, isBlockRole, isRoot, keepsWhitespace, LIST_TAGS, roleOf, TABLE_PART_TAGS } from './schema';
 import type { EditOptions, Tr } from './transaction';
 import { isComposing, keepSpaceVisible, nativeDeleteOk } from './typing';
 
@@ -244,29 +244,60 @@ const sameHolder = (a: Pos, b: Pos) => !a.gap && a.block.length === b.block.leng
 /**
  * A range of the canvas as the clipboard gets it: the content as saved
  * (editor-only markup off, links and image sources as the author wrote
- * them). A range wholly inside inline elements (a bold word, part of a
- * link) carries them, up to its block, as the browsers' own copy does.
+ * them), as HTML that stands on its own. A range wholly inside inline
+ * elements (a bold word, part of a link) carries them, up to its block, as
+ * the browsers' own copy does; list items carry their list (its type and
+ * start kept), an item's text with its nested list the item, and table
+ * cells their rows and table. The HTML is marked (at its end) as the editor's own copy
+ * (OWN_COPY_MARK), and as starting or ending inside a table cell, so a
+ * paste back merges those cells into the cells at the caret.
  */
 export function serialiseRange(range: Range): string {
-	const box = range.startContainer.ownerDocument!.createElement('div');
+	const doc = range.startContainer.ownerDocument!;
+	const box = doc.createElement('div');
 	let content: Node = range.cloneContents();
 	const common = range.commonAncestorContainer;
-	for (let el = isText(common) ? common.parentElement : (common as Element); el; el = el.parentElement) {
+	const wrap = (el: Element) => {
+		const shell = el.cloneNode(false) as Element;
+		shell.append(content);
+		content = shell;
+	};
+	const hasBlock = (n: Node) => Array.from(n.childNodes).some((c) => c.nodeType === 1 && isBlockRole(c as Element));
+	let el = isText(common) ? common.parentElement : (common as Element);
+	for (; el && !isRoot(el); el = el.parentElement) {
 		const role = roleOf(el);
 		if (role !== 'mark' && role !== 'opaque') break;
-		const wrap = el.cloneNode(false) as Element;
-		wrap.append(content);
-		content = wrap;
+		wrap(el);
+	}
+	if (el && !isRoot(el)) {
+		const t = el.localName;
+		if (t === 'li' && hasBlock(content)) {
+			// An item's text and (part of) its nested list: the item and its list
+			wrap(el);
+			if (el.parentElement && LIST_TAGS.has(el.parentElement.localName)) wrap(el.parentElement);
+		} else if (LIST_TAGS.has(t)) wrap(el);
+		else if (TABLE_PART_TAGS.has(t)) {
+			// Cells, rows: the rows and the table around them
+			for (let n: Element | null = el; n && !isRoot(n); n = n.parentElement) {
+				wrap(n);
+				if (n.localName === 'table') break;
+			}
+		}
 	}
 	box.append(content);
 	for (const m of Array.from(box.querySelectorAll('.bf-dictation'))) m.remove();
 	dropTypingLines(box);
 	stripUiAttrs(box);
-	for (const el of Array.from(box.querySelectorAll('.bf-selected'))) {
-		el.classList.remove('bf-selected');
-		if (!el.getAttribute('class')) el.removeAttribute('class');
+	for (const e of Array.from(box.querySelectorAll('.bf-selected'))) {
+		e.classList.remove('bf-selected');
+		if (!e.getAttribute('class')) e.removeAttribute('class');
 	}
-	return box.innerHTML;
+	const inCell = (n: Node) => {
+		const c = (isText(n) ? n.parentElement : (n as Element))?.closest('td, th');
+		return !!c && !c.contains(common) && !!box.querySelector('table');
+	};
+	// (the marks last, so the HTML starts with its content)
+	return box.innerHTML + OWN_COPY_MARK + (inCell(range.startContainer) ? CELLS_START_MARK : '') + (inCell(range.endContainer) ? CELLS_END_MARK : '');
 }
 
 /**
@@ -315,7 +346,8 @@ function pasteTextIn(tr: Tr, editor: Editor, text: string): void {
 		insertText(tr, text.replace(/\n+$/, ''));
 		return;
 	}
-	insertFragment(tr, parse(tr.doc, markNewTables(textToTable(text) ?? textToHtml(text))));
+	// (plain: the text takes the formatting at the caret, as typing would)
+	insertFragment(tr, parse(tr.doc, markNewTables(textToTable(text) ?? textToHtml(text))), { plain: true });
 	styleNewTables(tr.root, editor.converter);
 }
 
@@ -334,6 +366,15 @@ export function pasteTransfer(editor: Editor, data: DataTransfer, label: string)
 	const files = Array.from(data.files ?? []).filter((f) => f.type.startsWith('image/'));
 	const html = data.getData('text/html');
 	const text = data.getData('text/plain');
+	// The editor's own copy: pasted as it was copied (classes, styles, spans kept), only made safe
+	if (html.includes(OWN_COPY_MARK)) {
+		editor.edit(label, (tr) => {
+			if (text && inPre(tr)) pasteTextIn(tr, editor, text);
+			else insertFragment(tr, ownCopyFragment(tr.doc, html), { cellsStart: html.includes(CELLS_START_MARK), cellsEnd: html.includes(CELLS_END_MARK) });
+		});
+		after(editor);
+		return;
+	}
 	const cleaned = html ? cleanPasteResult(html, editor.pasteFilters, { lineBreaks: false }) : null;
 	if (files.length && !cleaned?.hasText) {
 		void editor.insertImageFiles(files);

@@ -5,11 +5,11 @@
  */
 import { insertBlockAtom } from '../edit/dom';
 import { firstCaretIn } from '../edit/position';
+import { serialiseRange } from '../edit/structural';
 import { buildTable, cellOf, cellsInOrder, newTableClasses, tableOf, type TableSpec } from '../commands/table';
 import type { Editor } from '../editor';
 import { TABLE_COPY_MARK } from '../paste/clean';
 import type { Plugin } from '../types';
-import { stripUiAttrs } from '../ui/canvas';
 import { tableDialog } from '../ui/dialogs/table';
 import { TableBar, addRowAtEnd, caretIn } from '../ui/tablebar';
 
@@ -103,13 +103,9 @@ export function tableCopy(range: Range): { html: string; text: string } | null {
 	box.append(out);
 	const styled = Array.from(box.querySelectorAll('table, td, th')).some((el) => el.hasAttribute('style'));
 	if (!styled) return null;
-	stripUiAttrs(box);
 	for (const m of Array.from(box.querySelectorAll('.bf-dictation'))) m.remove();
-	for (const el of Array.from(box.querySelectorAll('.bf-selected'))) {
-		el.classList.remove('bf-selected');
-		if (!el.getAttribute('class')) el.removeAttribute('class');
-	}
-	const html = TABLE_COPY_MARK + box.innerHTML;
+	// The HTML as the editor's own copy writes it (its list and table context, its cells marked), so a paste back fills the cells
+	const html = TABLE_COPY_MARK + serialiseRange(range);
 	// Plain text as a spreadsheet takes it: cells split by tabs, rows by lines
 	for (const tr of Array.from(box.querySelectorAll('tr'))) {
 		const cells = Array.from(tr.children).filter((c) => c.localName === 'td' || c.localName === 'th');
