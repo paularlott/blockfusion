@@ -483,6 +483,12 @@ export interface EditorOptions {
 	/** A status bar under the page with the word count and reading time (default true). */
 	statusbar?: boolean;
 	/**
+	 * Check every edit against the editing schema (src/edit/schema.ts): after
+	 * each transaction the blocks it touched are validated and any violation
+	 * goes to console.error. For development and tests (default false).
+	 */
+	debugEditing?: boolean;
+	/**
 	 * HTML and JavaScript code rows and columns (default true). false takes
 	 * away every way of adding or editing code in the editor; code already in
 	 * the page stays, and can be moved or deleted. It shapes the editor, not

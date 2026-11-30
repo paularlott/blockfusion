@@ -404,7 +404,9 @@ export function domFromPos(root: Element, pos: Pos): DomPoint | null {
  * Where a caret at pos really is (pure, no DOM change):
  * - a leaf position: its offset clamped and its `side` made canonical;
  * - a gap: the end of the previous sibling's last leaf if it has one, else the
- *   start of the next sibling's first leaf, else it stays a gap;
+ *   start of the next sibling's first leaf, else it stays a gap; a table with
+ *   nothing after it counts as having no leaf here, like an atom-block, so the
+ *   caret after a table that ends the column stays a gap (a typing line);
  * - a point inside an atom-block: the gap after it (then as a gap);
  * - a path that no longer fits (a typing line gone after undo): the nearest
  *   valid point where the path stops fitting, then as above.
@@ -436,7 +438,10 @@ function resolveOnce(root: Element, pos: Pos): Pos {
 		const i = Math.max(0, Math.min(pos.offset, el.children.length));
 		const before = el.children[i - 1];
 		const after = el.children[i];
-		const p = (before && lastCaretIn(root, before)) || (after && firstCaretIn(root, after));
+		// A table that ends its container is passed like an atom-block: the caret after
+		// it stays a gap (a typing line goes there: ensureCaretBlock), not its last cell
+		const pass = before && !(before.tagName === 'TABLE' && !after);
+		const p = (pass && lastCaretIn(root, before)) || (after && firstCaretIn(root, after));
 		return p || { block: pos.block.slice(), offset: i, gap: true };
 	}
 	const s = holderScan(root, el);

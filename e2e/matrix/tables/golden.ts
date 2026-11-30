@@ -117,10 +117,10 @@ export const GOLDEN: Golden[] = [
 	{ id: 'R4-6', bug: 'quote off removes the whole quote', context: 'quote-3', selection: 'mid', op: 'quote', expect: N('<blockquote><p>one</p></blockquote><p>tw|o</p><blockquote><p>three</p></blockquote>') },
 	// R5 (open)
 	{ id: 'R5-1', bug: 'toolbar Bold then Italic: italic only, Bold not pressed', context: 'p', selection: 'end', op: 'bold-italic-toolbar', expect: N('<p>alpha beta gamma|</p>'), pressed: { bold: true, italic: true }, fail: { id: 'R5-1' } },
-	{ id: 'R5-1b', bug: 'toolbar Bold then Italic, then type: both marks', context: 'p', selection: 'end', op: 'bold-italic-toolbar', expect: N('<p>alpha beta gamma<strong><em>|</em></strong></p>'), fail: { id: 'R5-1' }, skipOracles: { html: 'stored marks: only the sentinel shows them' } },
+	{ id: 'R5-1b', bug: 'toolbar Bold then Italic, then type: both marks', context: 'p', selection: 'end', op: 'bold-italic-toolbar', expect: N('<p>alpha beta gamma<strong><em>|</em></strong></p>'), skipOracles: { html: 'stored marks: only the sentinel shows them' } },
 	{ id: 'R5-2', bug: 'list on a paragraph with <br> reverses the lines', context: 'p-br', selection: 'mid', op: 'ul', expect: N('<ul><li>fi|rst line<br>second line</li></ul>'), fail: { id: 'R5-2' } },
 	{ id: 'R5-3', bug: 'bold off in a link inside bold splits the link', context: 'in-strong-a', selection: 'mid', op: 'bold-off', expect: N('<p><strong>see </strong><a href="#l"><strong>this</strong>|<strong> link</strong></a> end</p>'), fail: { id: 'R5-3' }, skipOracles: { html: 'stored marks: only the sentinel shows them' } },
-	{ id: 'R5-4a', bug: 'bold off is lost on Enter', context: 'li-strong', selection: 'end', op: 'bold-off-enter', expect: N('<ul><li><strong>item</strong></li><li>|<br></li></ul>'), fail: { id: 'R5-4' } },
+	{ id: 'R5-4a', bug: 'bold off is lost on Enter', context: 'li-strong', selection: 'end', op: 'bold-off-enter', expect: N('<ul><li><strong>item</strong></li><li>|<br></li></ul>') },
 	{ id: 'R5-4b', bug: 'bold off is lost on paste', context: 'in-strong', selection: 'mid', op: 'bold-off-paste', expect: N('<p><strong>boldwo</strong>PLAIN|<strong>rd</strong> rest</p>'), fail: { id: 'R5-4' } },
 	{ id: 'R5-5', bug: 'a space typed after bold off is saved as &nbsp;', context: 'p', selection: 'end', op: 'bold-B-off-space', expect: N('<p>alpha beta gamma<strong>B</strong> </p>'), fail: { id: 'R5-5' } },
 	{

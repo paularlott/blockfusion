@@ -1,7 +1,9 @@
 /**
- * Mark types (CORE-PLAN 2.6). Types only for now: stored marks (`StoredMarks`, `toggleMark`,
- * `effectiveMarks`) are phase P3 and need `Pos` from `position.ts`.
+ * Mark types (CORE-PLAN 2.6). Types only for now: `toggleMark` and `effectiveMarks` are
+ * phase P3. The editor keeps `StoredMarks` (Editor.storedMarks) and transactions carry them
+ * (Tr.marks) from P2 on.
  */
+import type { Pos } from './position';
 
 /** The formatting marks the toolbar toggles. */
 export type MarkType = 'bold' | 'italic' | 'underline' | 'strike' | 'sub' | 'sup';
@@ -22,4 +24,15 @@ export function sameMark(a: Mark, b: Mark): boolean {
 	if (a.type !== b.type) return false;
 	if (a.type === 'style' && b.type === 'style') return a.prop === b.prop && a.value === b.value;
 	return true;
+}
+
+/**
+ * Formatting to apply to the next text typed at a caret (toggled with a collapsed
+ * selection): marks to add and to remove relative to those at `at`.
+ */
+export interface StoredMarks {
+	col: string;
+	at: Pos;
+	add: Mark[];
+	remove: MarkSpec[];
 }

@@ -30,15 +30,26 @@ doesn't work from `file://`). After changing `extensions/ai`, build it too
   `editor.columns`). Pass the grid size to the span helpers, and rescale with `scaleSpan` /
   `scaleRows` when content crosses grids.
 - **Every change goes through the history.** Structural changes use
-  `editor.apply(label, draft => ...)`. Text changes use `editor.runText(label, (doc,
-  content, colId) => ...)`, which restores the selection, normalises the content and records
-  the undo step. Don't mutate the canvas DOM or `editor.doc` directly.
+  `editor.apply(label, draft => ...)`. Text changes are transactions:
+  `editor.edit(label, tr => ..., opts)` (`src/edit/transaction.ts`): `fn` changes the
+  column's DOM, marks what it changed (`tr.touch`, `tr.created`) and sets the selection
+  (`tr.setSel`, positions from `src/edit/position.ts`); the editor normalises only the
+  touched blocks, writes the selection once, serialises the column and records one undo
+  step with the selection before and after. `editor.runText(label, (doc, content, colId)
+  => ...)` is the compatibility wrapper for plugins that edit the DOM and its selection
+  directly (changes are picked up by a MutationObserver). Don't mutate the canvas DOM or
+  `editor.doc` directly.
 - **Content is read back through `editor.readCol()`**, which strips editor-only markup and
   normalises semantics: `<b>`/`<i>` become `<strong>`/`<em>`, and `<u>` becomes an underlined
   span (`semanticInline` in `src/commands/normalise-legacy.ts`). Keep that a single place.
 - **The canvas is a same-origin iframe** carrying the site's own stylesheets, so content looks
-  as it will on the site. Selection lives in the iframe document. Use `canvas.range` (saved
-  on selectionchange, so it survives a dialog taking focus) and `canvas.restoreSelection()`.
+  as it will on the site. Selection lives in the iframe document. The stored selection is
+  `canvas.sel` (a `Sel`, recorded on selectionchange, so it survives a dialog taking focus);
+  `canvas.currentSel()`, `canvas.range` and `canvas.selectionCol` read it (the live one when
+  the canvas has focus) and `canvas.restoreSelection()` puts it back. Nothing that runs on
+  selectionchange may change the DOM: caret repair after navigation is `src/edit/nav.ts`
+  (key release, pointer up). Input events go through `editor.input` (`src/edit/input.ts`);
+  the phases of the editing core switch input types over behind `src/edit/flags.ts`.
 - **Plugins** register commands, toolbar items and menu items through the editor API:
   `registerCommand`, `addToolbarItem`, and `addHandleAction` for the row and column menus.
   Built-in features are plugins too (`src/plugins`). Add a feature as a plugin, not by

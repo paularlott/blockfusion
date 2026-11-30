@@ -1,17 +1,20 @@
 {
 	"cell-to-nested-list × letter": [
-		"artefacts"
+		"styles"
 	],
 	"cell-to-nested-list × space": [
-		"artefacts"
+		"styles"
 	],
 	"cell-to-nested-list × two-spaces": [
-		"artefacts"
+		"styles"
 	],
 	"cell-to-nested-list × shift-enter": [
-		"artefacts"
+		"styles"
 	],
 	"cell-to-nested-list × paste-plain": [
-		"artefacts"
+		"styles"
+	],
+	"cell-to-nested-list × arrow-up-2-paste": [
+		"validate"
 	]
 }

@@ -190,9 +190,16 @@ export function checkPressed(pressed: Partial<Record<MarkName, boolean>>, expect
 	return out;
 }
 
-/** Oracle 2: the schema check on a column root (a stub until src/edit/schema.ts exists; see validate.ts). */
-export function checkValidate(root: Element): Violation[] {
-	return validate(root).map((v) => ({ oracle: 'validate', message: v.message }));
+/**
+ * Oracle 2: the schema check (src/edit/schema.ts) on a column root, limited to
+ * the touched nodes (the blocks an operation changed: owner decision 1 leaves
+ * untouched author content as it is). Without `touched` the whole column.
+ */
+export function checkValidate(root: Element, touched?: readonly Node[]): Violation[] {
+	// The selection's ends: a leaf or cell holding the caret keeps its placeholder (N3)
+	const ds = root.ownerDocument.getSelection();
+	const points = ds?.anchorNode && ds.focusNode && root.contains(ds.anchorNode) ? [{ node: ds.anchorNode, offset: ds.anchorOffset }, { node: ds.focusNode, offset: ds.focusOffset }] : [];
+	return validate(root, { ...(touched ? { touched } : {}), ctx: { points } }).map((v) => ({ oracle: 'validate', message: `${v.rule} ${v.message}: ${v.html}` }));
 }
 
 /**

@@ -71,6 +71,13 @@ export interface NormaliseCtx {
 	aligned?: Iterable<Element>;
 	/** Innermost empty mark wrappers made for stored marks: kept empty (N4), the placeholder goes inside (N3). */
 	materialised?: Iterable<Element>;
+	/**
+	 * Text nodes N7 leaves as separate nodes (not merged with a neighbour).
+	 * Legacy, until P6: a non-breaking space the author inserted is kept in a
+	 * text node of its own, so the browser's native typing next to it does not
+	 * turn it into an ordinary space.
+	 */
+	separate?: { has(node: Node): boolean };
 }
 
 /**
@@ -121,6 +128,7 @@ export function normaliseRules(root: Element, touched: readonly Node[], ctx: Omi
 		seal: ctx.seal,
 		aligned: mapAll(ctx.aligned),
 		materialised: mapAll(ctx.materialised),
+		separate: ctx.separate && { has: (n: Node) => ctx.separate!.has(toOrig.get(n) ?? n) },
 	};
 	const out: Violation[] = [];
 	const seen = new Set<string>();
@@ -311,7 +319,10 @@ class Engine {
 		this.provisional = ctx.provisionalSpace ?? null;
 		if (this.provisional) this.tracker.add(this.provisional, false);
 		this.seal = !!ctx.seal;
+		this.separate = ctx.separate ?? null;
 	}
+
+	private separate: { has(node: Node): boolean } | null;
 
 	finish(ctx: NormaliseCtx): void {
 		this.tracker.finish();
@@ -962,7 +973,7 @@ class Engine {
 						c = next;
 						continue;
 					}
-					if (isText(next)) {
+					if (isText(next) && !this.separate?.has(c) && !this.separate?.has(next)) {
 						this.hit('N7', next, 'Adjacent text nodes');
 						this.mergeText(c, next);
 						continue;

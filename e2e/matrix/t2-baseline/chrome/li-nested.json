@@ -1,1 +1,50 @@
-{}
+{
+	"mid × bold-off-paste": [
+		"validate"
+	],
+	"mid × ul": [
+		"redo"
+	],
+	"mid × outdent": [
+		"redo"
+	],
+	"mid × paste-plain": [
+		"validate"
+	],
+	"mid × paste-lines": [
+		"validate"
+	],
+	"mid × paste-inline": [
+		"validate"
+	],
+	"mid × paste-blocks": [
+		"validate"
+	],
+	"mid × arrow-up-2-paste": [
+		"validate"
+	],
+	"end × bold-off-paste": [
+		"validate"
+	],
+	"end × ul": [
+		"redo"
+	],
+	"end × outdent": [
+		"redo"
+	],
+	"end × paste-plain": [
+		"validate"
+	],
+	"end × paste-lines": [
+		"validate"
+	],
+	"end × paste-inline": [
+		"validate"
+	],
+	"end × paste-blocks": [
+		"validate"
+	],
+	"start × arrow-up-2-paste": [
+		"validate"
+	]
+}

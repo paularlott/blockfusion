@@ -1,7 +1,8 @@
 /**
  * The Editor ties the model, converter, canvas, toolbar, history and plugins
- * together. Structural changes go through `apply()`, text changes through
- * `runText()` or typing, so every change lands in the history.
+ * together. Structural changes go through `apply()`, text changes through the
+ * transaction `edit()` (or its legacy wrapper `runText()`) or typing, so every
+ * change lands in the history.
  */
 import { normalizeBlock } from './blocks/normalize';
 import { loadHTML } from './converters/convert';
@@ -35,8 +36,17 @@ import { dividerClick, dividerKey, dividerSelectionChanged } from './commands/di
 import { fluidImage, insertImage } from './commands/image';
 import { typeOutsideStyles } from './commands/inline';
 import { quoteEnter } from './commands/block';
-import { blocksAroundSelection, looseBreaks, normaliseContent, tidyEdgeSpaces, trailingSpaces, semanticInline, snapshotSpans, tidySpans, trailingBreaks, type SpanSnapshot } from './commands/normalise-legacy';
-import { Canvas, PENDING_COL, dropTypingLines, endsWithoutText, isEmptyContent, stripUiAttrs, textOffsetOf, type CaretPos } from './ui/canvas';
+import { authorSpaces, blocksAroundSelection, looseBreaks, normaliseContent, tidyEdgeSpaces, snapshotSpans, tidySpans, type SpanSnapshot } from './commands/normalise-legacy';
+import { Canvas, PENDING_COL, dropTypingLines, endsWithoutText, isEmptyContent, stripUiAttrs, textOffsetOf } from './ui/canvas';
+import { ensureCaretBlock } from './edit/nav';
+import { InputRouter } from './edit/input';
+import type { StoredMarks } from './edit/marks';
+import { isCollapsed, resolveSel, writeSel, type Sel } from './edit/position';
+import { validate } from './edit/schema';
+import { normalise, type NormaliseCtx } from './edit/normalise';
+import { normaliseSel } from './edit/sel-points';
+import { serialiseCol } from './edit/serialise';
+import { Transaction, savedSel, sameBlock, touchedByMutations, type EditOptions, type Tr } from './edit/transaction';
 import { CanvasDrag } from './ui/drag';
 import { deepActiveElement } from './ui/dialog';
 import { h, isMac } from './ui/dom';
@@ -198,13 +208,24 @@ export class Editor {
 	private openPanelId: string | null = null;
 	private fitPanel: () => void = () => {};
 	private panelReturn: HTMLElement | null = null;
-	private suppressInput = 0;
-	/** Where the caret was before the change being made (beforeinput, runText), for undo to put it back. */
-	private caretBefore: { col: string; pos: CaretPos | null } | null = null;
+	/**
+	 * Non-zero while a transaction runs (edit, runText): selectionchange and
+	 * input handlers return at once, so events the transaction's own DOM
+	 * changes fire are not taken for the author's.
+	 */
+	locked = 0;
+	/** Stored marks (CORE-PLAN 2.6, phase P3): formatting to apply to the next text typed at the caret. */
+	storedMarks: StoredMarks | null = null;
+	/** Routes the canvas's beforeinput and input events (src/edit/input.ts). */
+	readonly input: InputRouter;
+	/** The selection before the native edit being made (beforeinput), as saved positions, for undo to put it back. */
+	private caretBefore: { col: string; sel: Sel | null } | null = null;
+	/** The selection before a key made a typing line to type in (onCanvasKeyDown): the "before" of the typing that follows. */
+	private spotBefore: { col: string; sel: Sel | null } | null = null;
 	/** The column's span styles before a browser edit that can join blocks (see tidySpans). */
 	private spanSnap: { col: string; snap: SpanSnapshot } | null = null;
-	/** The block the last typing ended in, so typing elsewhere starts a new undo step. */
-	private typedAt: { col: string; block: number } | null = null;
+	/** The block the last typing ended in (a saved path), so typing elsewhere starts a new undo step. */
+	private typedAt: { col: string; block: number[] } | null = null;
 	private syncTimer = 0;
 	private destroyed = false;
 
@@ -235,6 +256,14 @@ export class Editor {
 		this.assistant = opts.assistant ? queuedProvider(opts.assistant) : null;
 		this.ai = this.assistant ? editorAI(this.assistant, () => this.canvas?.doc?.documentElement.lang || document.documentElement.lang || 'en') : null;
 		this.codeEditor = opts.codeEditor ?? textareaCodeEditor;
+		this.input = new InputRouter({ beforeInput: (e) => this.legacyBeforeInput(e), input: (e) => this.legacyInput(e) });
+		// Undo and redo from the browser (a context menu, a shake): always the editor's own
+		this.input.onBeforeInput(['historyUndo', 'historyRedo'], (e) => {
+			e.preventDefault();
+			if (e.inputType === 'historyUndo') this.undo();
+			else this.redo();
+			return true;
+		});
 
 		let initial = opts.value;
 		if (target instanceof HTMLTextAreaElement) {
@@ -548,13 +577,13 @@ export class Editor {
 	undo(): void {
 		const e = this.history.undo();
 		if (!e) return this.announce('Nothing to undo');
-		this.restore(e.before, `Undone: ${e.label}`, e.caret && { col: e.caret.col, pos: e.caret.before as CaretPos | undefined });
+		this.restore(e.before, `Undone: ${e.label}`, e.caret?.before);
 	}
 
 	redo(): void {
 		const e = this.history.redo();
 		if (!e) return this.announce('Nothing to redo');
-		this.restore(e.after, `Redone: ${e.label}`, e.caret && { col: e.caret.col, pos: e.caret.after as CaretPos | undefined });
+		this.restore(e.after, `Redone: ${e.label}`, e.caret?.after);
 	}
 
 	announce(message: string): void {
@@ -861,28 +890,104 @@ export class Editor {
 	}
 
 	/**
+	 * The transaction entry point (CORE-PLAN 2.2): run a text edit in the
+	 * column holding the selection as one history step.
+	 *
+	 * `fn` gets a `Tr` with the resolved selection. It changes the column's DOM,
+	 * marks what it changed (`tr.touch`, `tr.created`) and sets where the
+	 * selection ends (`tr.setSel`); returning false aborts (fn must not have
+	 * changed anything). Then, always in this order: the touched blocks are
+	 * normalised (src/edit/normalise.ts, keeping the selection), the selection
+	 * is written once, the column is serialised into the model and one history
+	 * step is recorded with the selection before and after (undo and redo put
+	 * the whole selection back), stored marks are cleared unless `fn` set them
+	 * or `opts.keepMarks`, and the toolbar updates.
+	 *
+	 * Returns false when there is no selection in a text column (announced) or
+	 * `fn` aborted.
+	 */
+	edit(label: string, fn: (tr: Tr) => void | false, opts: EditOptions = {}): boolean {
+		return this.transact(label, fn, opts, false);
+	}
+
+	/**
 	 * Run a text command in the column that last had the caret, as one
 	 * history step. `fn` gets the canvas document with the selection restored.
+	 *
+	 * The compatibility wrapper for plugins: a transaction (see edit) whose fn
+	 * calls the old-style `fn(doc, content, colId)`, which edits the DOM and its
+	 * selection directly. What it changed is picked up by a MutationObserver,
+	 * and the selection is read back from the DOM afterwards.
 	 */
 	runText(label: string, fn: (doc: Document, content: HTMLElement, colId: string) => void): boolean {
-		const colId = this.canvas.restoreSelection();
-		if (!colId) {
+		return this.transact(label, (tr) => fn(tr.doc, tr.root, tr.col), {}, true);
+	}
+
+	private transact(label: string, fn: (tr: Tr) => void | false, opts: EditOptions, legacy: boolean): boolean {
+		// 1. The selection: the live one when the canvas has focus in a column, else the stored one
+		let raw = this.canvas.currentSel();
+		if (opts.col && raw?.col !== opts.col) {
+			const start = { block: [], offset: 0, gap: true as const };
+			raw = this.canvas.content(opts.col) ? { col: opts.col, anchor: start, focus: start } : null;
+		}
+		if (!raw) {
 			this.announce('Place the cursor in a text column first');
 			return false;
 		}
-		this.history.seal();
-		const before = clone(this.doc);
-		this.caretBefore = { col: colId, pos: this.canvas.caretPos(colId) };
-		this.suppressInput++;
+		const col = raw.col;
+		const root = this.canvas.content(col)!;
+		const doc = this.canvas.doc;
+		// 3. Locked: events the edit's own changes fire are not the author's
+		this.locked++;
+		const observer = new MutationObserver(() => {});
 		try {
-			const content = this.canvas.content(colId)!;
-			fn(this.canvas.doc, content, colId);
-			normaliseContent(content);
-			tidyEdgeSpaces(blocksAroundSelection(content));
+			// 2. Resolved, except for legacy commands, which place their own caret from the selection as it is
+			let sel = legacy ? raw : resolveSel(root, raw);
+			const selBefore = savedSel(root, sel);
+			if (opts.inserting && !legacy && isCollapsed(sel) && sel.anchor.gap) {
+				const p = ensureCaretBlock(root, sel.anchor);
+				sel = { col, anchor: p, focus: p };
+			}
+			// 4. A new history step, unless typing carries on (commitCol decides)
+			const mergeKey = opts.merge ? `type:${col}` : undefined;
+			if (!mergeKey) this.history.seal();
+			const before = clone(this.doc);
+			// The iframe keeps its active element while focus is outside it (the
+			// toolbar, a dialog): focus again unless the canvas really has focus
+			if (doc.activeElement !== root || !doc.hasFocus()) root.focus({ preventScroll: true });
+			if (legacy) writeSel(doc, sel);
+			const tr = new Transaction(doc, root, col, sel, this.storedMarks);
+			observer.observe(root, { childList: true, subtree: true, characterData: true, attributes: true });
+			if (fn(tr) === false) return false;
+			// 5. Normalise what fn changed. A legacy command's own clean-up (the whole
+			// column, as before) first; it placed the selection in the DOM itself
+			if (legacy) {
+				normaliseContent(root);
+				tidyEdgeSpaces(blocksAroundSelection(root));
+				tr.setSel(this.canvas.selIn(col) ?? tr.sel);
+			}
+			const touched = [...new Set([...tr.touched, ...touchedByMutations(root, observer.takeRecords())])].filter((n) => n.isConnected && root.contains(n));
+			if (touched.length) {
+				const ctx = { root, created: tr.made, separate: authorSpaces };
+				const n = normaliseSel(touched, ctx, tr.sel);
+				tr.setSel(n.sel);
+				// A legacy command's selection is in the DOM already: written again only when normalising moved it
+				if (legacy && n.changed) writeSel(doc, tr.sel);
+				this.debugCheck(label, root, touched, ctx);
+			}
+			// 6. The selection, written once
+			if (!legacy) writeSel(doc, tr.sel);
+			this.canvas.sel = tr.sel;
+			// 7, 8. Into the model, and one history step with the selection before and after
+			this.commitCol(col, label, before, mergeKey, selBefore, savedSel(root, tr.sel));
+			// 9. Stored marks last only as long as the op says
+			if (tr.marksSet) this.storedMarks = tr.marks;
+			else if (!opts.keepMarks) this.storedMarks = null;
 		} finally {
-			this.suppressInput--;
+			observer.disconnect();
+			this.locked--;
 		}
-		this.commitCol(colId, label, before);
+		// 10.
 		this.toolbar.update();
 		return true;
 	}
@@ -895,45 +1000,71 @@ export class Editor {
 		return checkPage(this, opts);
 	}
 
+	/** With options.debugEditing: the touched blocks checked against the schema, violations to console.error. */
+	private debugCheck(label: string, root: Element, touched: readonly Node[], ctx?: Omit<NormaliseCtx, 'root'>): void {
+		if (!this.options.debugEditing) return;
+		for (const v of validate(root, { touched, ctx })) console.error(`BlockFusion: ${label}: ${v.rule} ${v.message}: ${v.html}`);
+	}
+
+	/**
+	 * Changes the browser made in the canvas (native typing and deletes),
+	 * collected between beforeinput and input so the input handler can
+	 * normalise just the blocks they touched.
+	 */
+	private nativeChanges: MutationObserver | null = null;
+	/** The records collected since the last beforeinput (the observer may deliver them before input fires). */
+	private nativeRecords: MutationRecord[] | null = null;
+
+	/**
+	 * After a native edit: normalise the nodes the browser changed (the
+	 * transaction's normalise step for the native route), keeping the
+	 * selection. The selection is written back only when normalising moved
+	 * something, so the browser's typing state is kept otherwise.
+	 */
+	private normaliseNative(colId: string, content: HTMLElement): void {
+		const records = [...(this.nativeRecords ?? []), ...(this.nativeChanges?.takeRecords() ?? [])];
+		this.nativeRecords = null;
+		const touched = touchedByMutations(content, records.filter((r) => content.contains(r.target)));
+		if (!touched.length) return;
+		const sel = this.canvas.selIn(colId);
+		// A non-breaking space the author inserted stays a text node of its own (legacy, until P6)
+		const ctx = { root: content, separate: authorSpaces };
+		if (!sel) normalise(touched, ctx);
+		else {
+			const n = normaliseSel(touched, ctx, sel);
+			if (n.changed) writeSel(this.canvas.doc, n.sel);
+		}
+		this.debugCheck('Typing', content, touched.filter((t) => t.isConnected && content.contains(t)), { separate: authorSpaces });
+	}
+
 	/** Read a column's content from the canvas into the model (neutral classes). */
 	readCol(colId: string): string | null {
 		const el = this.canvas.content(colId);
-		if (!el) return null;
-		const copy = el.cloneNode(true) as HTMLElement;
-		// Dictation's interim words are not content
-		for (const m of Array.from(copy.querySelectorAll('.bf-dictation'))) m.remove();
-		// Lines the editor made for the caret are not content until typed in
-		dropTypingLines(copy);
-		stripUiAttrs(copy);
-		for (const img of Array.from(copy.querySelectorAll('.bf-selected'))) {
-			img.classList.remove('bf-selected');
-			if (!img.getAttribute('class')) img.removeAttribute('class');
-		}
-		semanticInline(copy);
-		trailingBreaks(copy);
-		trailingSpaces(copy);
-		// "text-align: center; " (Chrome's alignment) saved without the space at the end
-		for (const el of Array.from(copy.querySelectorAll('[style]'))) {
-			const v = el.getAttribute('style')!;
-			if (/\s$/.test(v)) el.setAttribute('style', v.trimEnd());
-		}
-		let html = copy.innerHTML.trim();
-		if (/^(<p>)?(<br>)?(<\/p>)?$/.test(html)) html = '';
-		return this.converter.mapHtml(html, 'in');
+		return el ? serialiseCol(el, this.converter) : null;
 	}
 
-	private commitCol(colId: string, label: string, before: Doc, mergeKey?: string): void {
+	/**
+	 * A column's changed content into the model, as a history step. `was` and
+	 * `now` are the selection before and after, as saved positions (see
+	 * savedSel); without `now` the live selection is read. Unchanged content
+	 * records nothing.
+	 */
+	private commitCol(colId: string, label: string, before: Doc, mergeKey?: string, was?: Sel | null, now?: Sel | null): void {
 		if (colId === PENDING_COL) return this.startFromPending(mergeKey !== undefined);
 		const html = this.readCol(colId);
 		const ref = findCol(this.doc, colId);
-		const was = this.caretBefore?.col === colId ? this.caretBefore.pos : null;
 		this.caretBefore = null;
 		if (html === null || !ref || ref.col.html === html) return;
 		ref.col.html = html;
-		const after = this.canvas.caretPos(colId);
+		const root = this.canvas.content(colId)!;
+		let after = now;
+		if (after === undefined) {
+			const live = this.canvas.selIn(colId);
+			after = live && savedSel(root, live);
+		}
 		// Typing goes on as one undo step only in the same block: a caret moved to another cell or paragraph starts a new one
-		if (mergeKey && was && this.typedAt && (this.typedAt.col !== colId || this.typedAt.block !== was.block)) this.history.seal();
-		this.typedAt = after ? { col: colId, block: after.block } : null;
+		if (mergeKey && was && this.typedAt && (this.typedAt.col !== colId || !sameBlock({ block: this.typedAt.block, offset: 0 }, was.focus))) this.history.seal();
+		this.typedAt = after ? { col: colId, block: after.focus.block } : null;
 		const caret = { col: colId, before: was ?? undefined, after: after ?? undefined };
 		this.history.record(label, before, this.doc, { mergeKey, caret });
 		this.changed();
@@ -979,7 +1110,7 @@ export class Editor {
 		if (this.canvas.colOf(e.target as Node) === PENDING_COL) this.commitCol(PENDING_COL, 'Typing', this.doc, 'type:');
 	}
 
-	private restore(target: Doc, message: string, caret?: { col: string; pos?: CaretPos }): void {
+	private restore(target: Doc, message: string, caret?: Sel): void {
 		const prev = this.doc;
 		this.doc = this.fitDoc(clone(target));
 		const active = deepActiveElement();
@@ -1004,16 +1135,18 @@ export class Editor {
 			}
 			if (keepFocus) {
 				/* focus stays in the toolbar or chat */
-			} else if (caret?.pos && this.canvas.content(caret.col)) this.canvas.placeCaret(caret.col, caret.pos);
-			else if (last) this.canvas.focusCol(last);
+			} else if (caret && this.canvas.content(caret.col) && this.canvas.placeSel(caret)) {
+				/* the selection the step had */
+			} else if (last) this.canvas.focusCol(last);
 		} else {
 			this.renderCanvas();
 			if (keepFocus) {
 				/* focus stays in the toolbar or chat */
 			} else if (wasHandle && handleId && this.canvas.focusHandle(wasHandle as 'row' | 'col', handleId)) {
 				/* focus kept on the same handle */
-			} else if (caret?.pos && this.canvas.content(caret.col)) this.canvas.placeCaret(caret.col, caret.pos);
-			else if (this.activeCol && this.canvas.content(this.activeCol)) this.canvas.focusCol(this.activeCol);
+			} else if (caret && this.canvas.content(caret.col) && this.canvas.placeSel(caret)) {
+				/* the selection the step had */
+			} else if (this.activeCol && this.canvas.content(this.activeCol)) this.canvas.focusCol(this.activeCol);
 			// Redo after undoing back to the empty page: carry on at the end of the text
 			else this.focusCanvas(true);
 		}
@@ -1082,14 +1215,32 @@ export class Editor {
 
 	/* ================================================== canvas events */
 
+	/** beforeinput on the canvas: through the InputRouter. */
 	onCanvasBeforeInput(e: InputEvent): void {
-		if (e.inputType === 'historyUndo' || e.inputType === 'historyRedo') {
-			e.preventDefault();
-			if (e.inputType === 'historyUndo') this.undo();
-			else this.redo();
-			return;
+		this.input.beforeInput(e);
+	}
+
+	/** input on the canvas: through the InputRouter. */
+	onCanvasInput(e: InputEvent): void {
+		this.input.input(e);
+	}
+
+	/** The legacy beforeinput handling: what the router does with input types no phase has switched over. */
+	private legacyBeforeInput(e: InputEvent): void {
+		if (this.locked || e.defaultPrevented) return;
+		// From here to the input event: the browser's own changes (see normaliseNative)
+		if (!this.nativeChanges && this.canvas.root) {
+			this.nativeChanges = new MutationObserver((list) => {
+				if (!this.nativeRecords) return;
+				this.nativeRecords.push(...list);
+				// No input came (a cancelled edit): stop collecting
+				if (this.nativeRecords.length > 5000) this.nativeRecords = null;
+			});
+			this.nativeChanges.observe(this.canvas.root, { childList: true, subtree: true, characterData: true, attributes: true });
+			this.cleanups.push(() => this.nativeChanges?.disconnect());
 		}
-		if (this.suppressInput || e.defaultPrevented) return;
+		this.nativeChanges?.takeRecords();
+		this.nativeRecords = [];
 		// A style turned off at the caret: the letter goes in outside it
 		if (typeOutsideStyles(this, e.inputType === 'insertText' && !e.isComposing ? (e.data ?? '') : '')) {
 			e.preventDefault();
@@ -1098,15 +1249,21 @@ export class Editor {
 		const colId = this.canvas.colOf(e.target as Node);
 		if (!colId) return;
 		// An input method's run of updates is one change: keep where it started
-		if (!(e.isComposing && this.caretBefore?.col === colId)) this.caretBefore = { col: colId, pos: this.canvas.caretPos(colId) };
+		if (this.spotBefore?.col === colId) this.caretBefore = this.spotBefore;
+		else if (!(e.isComposing && this.caretBefore?.col === colId)) {
+			const live = this.canvas.selIn(colId);
+			this.caretBefore = { col: colId, sel: live && savedSel(this.canvas.content(colId)!, live) };
+		}
+		this.spotBefore = null;
 		// Edits that can join or split blocks: the browser may wrap the moved text in styled spans
 		const sel = this.canvas.doc.getSelection();
 		const joins = /^(delete|insertParagraph|insertLineBreak|insertFromDrop)/.test(e.inputType) || (/^insert(Text|ReplacementText)$/.test(e.inputType) && !!sel && !sel.isCollapsed);
 		this.spanSnap = joins ? { col: colId, snap: snapshotSpans(this.canvas.content(colId)!) } : null;
 	}
 
-	onCanvasInput(e: InputEvent): void {
-		if (this.suppressInput) return;
+	/** The legacy input handling: the browser made the change; tidy it and commit the column. */
+	private legacyInput(e: InputEvent): void {
+		if (this.locked) return;
 		const colId = this.canvas.colOf(e.target as Node);
 		if (!colId) return;
 		// Re-rendering mid-composition would lose it: wait for compositionend
@@ -1118,10 +1275,20 @@ export class Editor {
 		if (content && colId !== PENDING_COL) {
 			tidyEdgeSpaces(blocksAroundSelection(content));
 			if (e.inputType?.startsWith('delete')) looseBreaks(content);
+			// Not during a composition: the input method owns the text until it ends
+			if (!e.isComposing) {
+				this.locked++;
+				try {
+					this.normaliseNative(colId, content);
+				} finally {
+					this.locked--;
+				}
+			}
 		}
 		const label = e.inputType?.startsWith('delete') ? 'Delete text' : e.inputType === 'insertFromDrop' ? 'Drop' : 'Typing';
 		const before = clone(this.doc);
-		this.commitCol(colId, label, before, label === 'Drop' ? undefined : `type:${colId}`);
+		const was = this.caretBefore?.col === colId ? this.caretBefore.sel : null;
+		this.commitCol(colId, label, before, label === 'Drop' ? undefined : `type:${colId}`, was);
 	}
 
 	onCanvasKeyDown(e: KeyboardEvent): void {
@@ -1138,8 +1305,17 @@ export class Editor {
 		// Typing with the caret between blocks (selectionchange not yet in), or over a
 		// selected divider: into a block first, a new line when there's none
 		if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing && (e.key.length === 1 || e.key === 'Enter')) {
-			// Enter's new line is the one just made
-			if (this.canvas.typingSpot() === 'line' && e.key === 'Enter') e.preventDefault();
+			// The selection before the line is made, for undo of the typing that follows (a selected divider comes back selected)
+			// (Read only where typingSpot may act: not for a caret in text, the usual keystroke)
+			const ds = this.canvas.doc.getSelection();
+			const inText = !!ds?.isCollapsed && ds.anchorNode?.nodeType === 3 && !!ds.anchorNode.textContent?.trim();
+			const live = inText ? null : this.canvas.currentSel();
+			const was = live && { col: live.col, sel: savedSel(this.canvas.content(live.col)!, live) };
+			if (this.canvas.typingSpot() === 'line') {
+				this.spotBefore = was;
+				// Enter's new line is the one just made
+				if (e.key === 'Enter') e.preventDefault();
+			} else this.spotBefore = null;
 		}
 		const target = e.target as HTMLElement;
 		if (e.key === 'Escape' && target.hasAttribute?.('data-bf-content')) {

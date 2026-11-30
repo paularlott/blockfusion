@@ -3,11 +3,11 @@
  * operation's steps, and checks the oracles of CORE-PLAN.md 4.2:
  *
  *   1  exact HTML (golden rows, T1)          html  (white space between top-level blocks aside)
- *   2  validate() of the column              validate     (stub until P1A, test/edit/validate.ts)
+ *   2  validate() of the changed blocks      validate     (src/edit/schema.ts, touched = blocks the operation changed)
  *   3  no editor artefacts / invented styles artefacts, styles
  *   4  locality                              locality
  *   5  caret: a typed sentinel lands there    caret (the `|` in a golden expect)
- *   6  undo/redo exact HTML                   undo, redo   (selection part: from P2)
+ *   6  undo/redo exact HTML and selection     undo, redo   (the selection when the canvas has focus)
  *   7  getHTML → setHTML → getHTML           roundtrip
  *   8  toolbar state = marks at the caret    pressed
  *   9  no page or console errors             errors
@@ -85,6 +85,47 @@ export async function playOperation(page: Page, op: Operation): Promise<void> {
 	await settle(page, 80);
 }
 
+/** The history's top entry (count and time), to tell which steps edited. */
+const historyMark = (page: Page) =>
+	page.evaluate(() => {
+		const h = (window as any).ed.history;
+		const top = h.undoStack[h.undoStack.length - 1];
+		return `${h.undoStack.length}:${top?.time ?? ''}:${top?.label ?? ''}`;
+	});
+
+/** The selection in the column as undo keeps it (bfTest.selState), or null. */
+const selNow = (page: Page, col: number) =>
+	page.evaluate((c) => {
+		const ed = (window as any).ed;
+		const content = ed.canvas.content(ed.getDoc().rows[0].cols[c].id);
+		return content ? ((window as any).bfTest.selState(content) as string | null) : null;
+	}, col);
+
+/**
+ * Play an operation noting the selection just before its first edit and just
+ * after its last (oracle 6's selection part: what undo all and redo all must
+ * give back).
+ */
+async function playTracked(page: Page, op: Operation, col: number): Promise<{ before: string | null; after: string | null }> {
+	let before: string | null = null;
+	let after: string | null = null;
+	let edited = false;
+	let mark = await historyMark(page);
+	for (const s of op.steps) {
+		const sel = await selNow(page, col);
+		await playStep(page, s);
+		const now = await historyMark(page);
+		if (now !== mark) {
+			if (!edited) before = sel;
+			edited = true;
+			after = await selNow(page, col);
+		}
+		mark = now;
+	}
+	await settle(page, 80);
+	return { before, after };
+}
+
 export interface RunOptions {
 	/** Reuse the page's editor (setHTML) instead of making one (T2). */
 	reuse?: boolean;
@@ -112,10 +153,19 @@ export async function runCell(page: Page, cell: Cell, opts: RunOptions & { expec
 	const loaded = await load(page, fx.marked, { navigate: false, cols: fx.cols, reuse: opts.reuse });
 	const initialSaved = await page.evaluate(() => (window as any).ed.getHTML() as string);
 	await page.evaluate(() => ((window as any).__bfCopied = null));
-	await playOperation(page, op);
+	const col0 = Math.max(0, loaded.col);
+	// Live top-level blocks before, to find the ones the operation changed (oracle 2)
+	await page.evaluate((c) => {
+		const ed = (window as any).ed;
+		const content = ed.canvas.content(ed.getDoc().rows[0].cols[c].id) as HTMLElement;
+		(window as any).__bfLiveBefore = Array.from(content.children).map((e) => e.outerHTML);
+	}, col0);
+	// The selection part of oracle 6 needs undo and redo to be the run's own: not for operations that undo
+	const selTracked = !op.steps.some((x) => 'undo' in x || 'redo' in x);
+	const sel = selTracked ? await playTracked(page, op, col0) : (await playOperation(page, op), { before: null, after: null });
 	const final = await colHtmls(page);
 	const out: Violation[] = [];
-	const col = Math.max(0, loaded.col);
+	const col = col0;
 
 	if (opts.expectFinal && !skip.has('html')) out.push(...(await compareColumns(page, 'html', final, opts.expectFinal)));
 
@@ -126,7 +176,17 @@ export async function runCell(page: Page, cell: Cell, opts: RunOptions & { expec
 			const ed = (window as any).ed;
 			const v: Array<{ oracle: string; message: string }> = [];
 			const content = ed.canvas.content(ed.getDoc().rows[0].cols[col].id) as HTMLElement;
-			if (content) v.push(...t.checkValidate(content));
+			if (content) {
+				// The live blocks the operation changed (common start and end left out)
+				const was = ((window as any).__bfLiveBefore ?? []) as string[];
+				const kids = Array.from(content.children);
+				let a = 0;
+				while (a < was.length && a < kids.length && was[a] === kids[a].outerHTML) a++;
+				let z = 0;
+				while (z < was.length - a && z < kids.length - a && was[was.length - 1 - z] === kids[kids.length - 1 - z].outerHTML) z++;
+				const touched = kids.slice(a, kids.length - z);
+				if (touched.length) v.push(...t.checkValidate(content, touched));
+			}
 			// 3: editor markers in what is saved (framework classes), legacy tags in the touched blocks
 			v.push(...t.checkArtefacts(ed.getHTML(), document).filter((x: any) => !/^class bf-embed/.test(x.message)));
 			const wide = touched ? { from: Math.max(0, touched.from - (reach.before ?? 0)), to: touched.to + (reach.after ?? 0) } : null;
@@ -169,9 +229,19 @@ export async function runCell(page: Page, cell: Cell, opts: RunOptions & { expec
 		const steps = await undoAll(page);
 		const undone = await colHtmls(page);
 		if (!skip.has('undo') && JSON.stringify(undone) !== JSON.stringify(loaded.initial)) out.push(V('undo', `undo all: ${JSON.stringify(undone)}, want ${JSON.stringify(loaded.initial)}`));
+		// The selection too, when the canvas has focus (undo from the toolbar leaves focus there)
+		const inCanvas = () => page.evaluate(() => document.activeElement === (window as any).ed.canvas.iframe);
+		if (!skip.has('undo') && sel.before && (await inCanvas())) {
+			const got = await selNow(page, col0);
+			if (got !== sel.before) out.push(V('undo', `undo all: selection ${got}, want ${sel.before}`));
+		}
 		await redoAll(page, steps);
 		const redone = await colHtmls(page);
 		if (!skip.has('redo') && JSON.stringify(redone) !== JSON.stringify(final)) out.push(V('redo', `redo all: ${JSON.stringify(redone)}, want ${JSON.stringify(final)}`));
+		if (!skip.has('redo') && sel.after && steps && (await inCanvas())) {
+			const got = await selNow(page, col0);
+			if (got !== sel.after) out.push(V('redo', `redo all: selection ${got}, want ${sel.after}`));
+		}
 	}
 
 	// 7: saving and loading again changes nothing (and the load itself was a round trip)

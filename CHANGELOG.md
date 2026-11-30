@@ -54,6 +54,11 @@ All notable changes to BlockFusion are recorded here. The format follows
 
 ### Changed
 
+- Text edits are transactions (`editor.edit`; `runText` now wraps it): only the blocks an edit
+  changed are tidied, the selection is written once, and undo and redo put back the whole selection
+  (anchor and focus), not just the caret. Selecting no longer changes the content: a caret left
+  between blocks by an arrow key or a click is moved when the key is released or the press ends.
+  New `debugEditing` option.
 - The image bar is Edit…, Align and Size, then Remove as a bin icon (as on the table bar); Replace… is gone, since Edit… (with Browse images… when there is a file manager) does the same. The video bar's Remove is the bin icon too.
 - Glass: the Add a block cards are light outlined cards, like the Add row layouts, instead of solid chips.
 - The Insert menu lists Row… before Block…, as the "+" menus on rows do.
@@ -76,6 +81,9 @@ All notable changes to BlockFusion are recorded here. The format follows
 
 ### Fixed
 
+- Bold then Italic from the toolbar, then typing, gives both (the second button no longer resets the
+  first's pending style).
+- Turning bold off and pressing Enter no longer carries bold into the new line.
 - Clicks, arrow keys and focus no longer add empty paragraphs to the saved page. Where the caret has
   no block to type in (beside a table, divider or embed), the editor gives it a typing line that is
   only saved while it holds text (typed in and emptied again, it isn't saved either), wherever it

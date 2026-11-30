@@ -49,8 +49,15 @@ describe('invariant checker', () => {
 		expect(checkPressed({ bold: true, italic: false }, ['bold', 'italic']).map((x) => x.message)).toEqual(['italic button is not pressed, expected pressed']);
 	});
 
-	it('validate is wired (empty until the schema exists)', () => {
-		expect(checkValidate(document.createElement('div'))).toEqual([]);
+	it('validate is the schema check, on the touched blocks only', () => {
+		const root = document.createElement('div');
+		root.setAttribute('data-bf-content', 'c');
+		root.innerHTML = '<p><b>author</b></p><p><b>edited</b></p>';
+		// Untouched: the author's <b> is left alone (owner decision 1)
+		expect(checkValidate(root, [])).toEqual([]);
+		const v = checkValidate(root, [root.children[1]]);
+		expect(v.map((x) => x.oracle)).toEqual(['validate']);
+		expect(v[0].message).toMatch(/^N5 /);
 	});
 
 	it('exact comparison says where', () => {

@@ -90,6 +90,7 @@ Plugins can add toolbar items, commands, panels, row and column menu items, bloc
 ## Undo and redo
 
 - **What a history step holds.** Each structural command is one entry with the document snapshot from before and after. Text typing is merged into one entry per pause or per column.
+- **Text edits are transactions** (`editor.edit`, `src/edit/transaction.ts`; `runText` wraps it for plugins). A transaction reads the selection, runs its change, normalises only the blocks it touched (`src/edit/normalise.ts`), writes the selection once and records one entry. Text entries carry the selection before and after (anchor and focus, as `src/edit/position.ts` positions valid against the saved HTML), so undo and redo put the whole selection back.
 - **Keys.** Ctrl/Cmd+Z undoes, and Ctrl/Cmd+Shift+Z or Ctrl+Y redoes. Toolbar buttons mirror these, and their accessible labels say which step they would undo or redo.
 
 ## Accessibility

@@ -1,9 +1,12 @@
 /**
- * Round 5: bugs found after the inline-styles-off and block-command fixes,
- * all still open (CORE-PLAN.md 1.7, 1.8, 1.2). Every test here is an
- * expected failure until the editing core lands the phase that fixes it:
- * P3 (marks) for R5-1, R5-3, R5-4, R5-5; P4 (blocks) for R5-2, R5-6, R5-7;
- * P5 (input) for the author's empty paragraph.
+ * Round 5: bugs found after the inline-styles-off and block-command fixes
+ * (CORE-PLAN.md 1.7, 1.8, 1.2). Every test here is an expected failure until
+ * the editing core lands the phase that fixes it: P3 (marks) for R5-3, R5-4
+ * (paste), R5-5; P4 (blocks) for R5-2, R5-6, R5-7; P5 (input) for the
+ * author's empty paragraph. Two pass since P2: R5-1 (a command no longer
+ * rewrites a selection that is already there, so the second toggle keeps the
+ * first's typing style) and R5-4 on Enter (the empty <strong> Enter leaves in
+ * the new item is removed by normalising the blocks the edit touched).
  *
  * The expected HTML is what the plan specifies (2.6-2.8), not what any
  * browser does today.
@@ -13,7 +16,6 @@ import { T, expect, test } from './fixture';
 
 test('R5-1 toolbar Bold then Italic, then type: both marks, both buttons pressed', async ({ page, isMobile }) => {
 	test.skip(isMobile, 'Toolbar clicks: the phone toolbar folds these into its More menu');
-	test.fail(true, 'R5-1: the second toggle resets the browser typing style left by the first');
 	await load(page, '<p>x|</p>');
 	await page.locator('.bf-toolbar [data-id="bold"]').click();
 	await page.locator('.bf-toolbar [data-id="italic"]').click();
@@ -53,7 +55,7 @@ test('R5-3 bold off in the middle of a link inside bold, then type', async ({ pa
 });
 
 test('R5-4 bold off, Enter, type: the new item is not bold', async ({ page }) => {
-	test.fail(true, 'R5-4: the pending "off" is dropped on any beforeinput');
+	// Passes since P2: Enter leaves an empty <strong> (or <b>) in the new item, which normalising the blocks the edit touched removes
 	await load(page, '<ul><li><strong>item|</strong></li></ul>');
 	await page.keyboard.press('ControlOrMeta+b');
 	await page.keyboard.press('Enter');

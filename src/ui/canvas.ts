@@ -10,6 +10,8 @@ import type { Editor } from '../editor';
 import { spanKeyFor } from '../model/doc';
 import type { Col, Doc, Row } from '../model/types';
 import type { ColorMode, SiteTheme } from '../types';
+import { CaretNav, NO_TEXT, TYPING_LINE, edgeCaret, ensureCaretBlock, significant, typingLine } from '../edit/nav';
+import { colRoot, comparePos, domFromPos, elementAt, readSel, resolveSel, writeSel, type Sel } from '../edit/position';
 import { CANVAS_CSS } from './canvas-css';
 import { hIn } from './dom';
 import { icon } from './icons';
@@ -44,8 +46,15 @@ export class Canvas {
 	doc!: Document;
 	root!: HTMLElement;
 	ready: Promise<void>;
-	/** Last selection inside a column, restored before text commands. */
-	private savedRange: Range | null = null;
+	/**
+	 * The stored selection: the last selection inside a column, restored
+	 * before text commands. Written by selectionchange (read only: nothing
+	 * else happens there), by transactions and by the caret placing methods
+	 * below. Positions are live-DOM positions (src/edit/position.ts).
+	 */
+	sel: Sel | null = null;
+	/** Caret placement after navigation keys and pointer presses (src/edit/nav.ts). */
+	readonly nav: CaretNav;
 	private resizeObs?: ResizeObserver;
 	private resizeFrame = 0;
 	private emptyObs?: MutationObserver;
@@ -66,6 +75,7 @@ export class Canvas {
 		this.iframe.style.colorScheme = 'light';
 		this.iframe.title = config.title;
 		this.iframe.srcdoc = this.srcdoc();
+		this.nav = new CaretNav(this);
 		host.appendChild(this.iframe);
 		this.ready = new Promise((resolve) => {
 			this.iframe.addEventListener('load', () => {
@@ -130,24 +140,11 @@ export class Canvas {
 		d.addEventListener('dragstart', () => ed.onCanvasDragStart());
 		d.addEventListener('dragend', () => ed.onCanvasDragEnd());
 		d.addEventListener('pointerdown', (e) => ed.onCanvasPointerDown(e));
-		// A caret the pointer leaves between blocks goes into one when the press ends
-		d.addEventListener('pointerdown', () => (this.pointerHeld = true), true);
-		// Only a caret the author moved (arrow keys and the like) is put into a block on
-		// selectionchange, never one a command leaves for a moment (see caretIntoBlock)
-		d.addEventListener(
-			'keydown',
-			(e) => {
-				// The last ArrowDown's check first, so a key typed straight after goes where it left the caret
-				this.pendingDown?.();
-				this.navKey = /^(Arrow|Page|Home$|End$)/.test(e.key);
-				if (e.key === 'ArrowDown' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) this.downPastBlocks();
-			},
-			true,
-		);
-		d.addEventListener('pointerup', () => {
-			this.pointerHeld = false;
-			this.caretIntoBlock();
-		});
+		// A caret an arrow key or the pointer leaves between blocks goes into one when the
+		// key is released or the press ends (src/edit/nav.ts), never on selectionchange
+		d.addEventListener('keydown', (e) => this.nav.keyDown(e), true);
+		d.addEventListener('keyup', (e) => this.nav.keyUp(e));
+		d.addEventListener('pointerup', () => this.nav.pointerUp());
 		d.addEventListener('compositionend', (e) => ed.onCanvasCompositionEnd(e));
 		ed.drag.attach(d);
 		this.applyTheme();
@@ -343,7 +340,7 @@ export class Canvas {
 		// An empty page offers what to add; once there are rows, the "+" on
 		// each row's edges adds the next one
 		if (!n) this.root.appendChild(this.renderAddBar(false));
-		this.savedRange = null;
+		this.sel = null;
 		requestAnimationFrame(() => {
 			this.fitHeight();
 			this.layoutControls();
@@ -597,135 +594,21 @@ export class Canvas {
 
 	/* --------------------------------------------------------- selection */
 
-	private pointerHeld = false;
-	private navKey = false;
-
+	/** selectionchange: record where the selection is. Nothing else; never a DOM change. */
 	private onSelectionChange(): void {
-		if (this.navKey && !this.pointerHeld) {
-			this.navKey = false;
-			this.caretIntoBlock();
-		}
+		if (this.editor.locked) return;
 		this.saveSelection();
 		this.editor.onCanvasSelection();
 	}
 
 	/**
-	 * A caret between blocks (beside a table or a rule, after a click in the
-	 * space around one or an arrow key out of one) would make typing land as
-	 * bare text in the column: move it into the block before or after. After a
-	 * table, rule or embed that ends the column, it goes into a typing line (an
-	 * empty paragraph that isn't saved until it's typed in). Between two such
-	 * blocks, or before one that starts the column, nothing changes until the
-	 * author types (`typing`): only then is a typing line made there, so a click
-	 * or an arrow key never moves the content.
+	 * A caret between blocks goes into one (see CaretNav.caretIntoBlock). With
+	 * `typing` (the author is about to type) a typing line is made there when
+	 * there is no block to go into.
 	 */
 	caretIntoBlock(typing = false): false | 'moved' | 'line' {
-		const sel = this.doc?.getSelection();
-		if (!sel?.rangeCount || !sel.isCollapsed) return false;
-		const r = sel.getRangeAt(0);
-		let content = r.startContainer as Element;
-		let at = r.startOffset;
-		// Inside an embed (Firefox, an arrow key onto one): typing there is lost. After it instead.
-		const unit = (content.nodeType === 1 ? content : content.parentElement)?.closest?.('[data-bf-embed]');
-		if (unit?.parentElement && this.colOf(unit)) {
-			at = Array.prototype.indexOf.call(unit.parentElement.childNodes, unit) + 1;
-			content = unit.parentElement;
-			if (!content.hasAttribute('data-bf-content')) {
-				const after = this.doc.createRange();
-				after.setStart(content, at);
-				sel.removeAllRanges();
-				sel.addRange(after);
-				this.savedRange = after.cloneRange();
-				return 'moved';
-			}
-		}
-		// In the white space between two blocks (Firefox, and Chrome after a table),
-		// in a table but outside its cells (Firefox, an arrow key out of the last row),
-		// or in a rule (Firefox, a click just above one)
-		while ((content.nodeType === 3 ? !significant(content) : content.matches('table,thead,tbody,tfoot,tr,colgroup,hr')) && content.parentElement) {
-			const end = content.nodeType === 1 && content.childNodes.length > 0 && at >= content.childNodes.length;
-			at = Array.prototype.indexOf.call(content.parentElement.childNodes, content) + (end ? 1 : 0);
-			content = content.parentElement;
-		}
-		if (content.nodeType !== 1 || !content.hasAttribute('data-bf-content') || content.getAttribute('data-bf-content') === PENDING_COL) return false;
-		const kids = Array.from(content.childNodes);
-		let before: Node | undefined;
-		for (let i = at - 1; i >= 0 && !before; i--) if (significant(kids[i])) before = kids[i];
-		let after: Node | undefined;
-		for (let i = at; i < kids.length && !after; i++) if (significant(kids[i])) after = kids[i];
-		// Bare text already there, or an empty column: leave it to the browser
-		if (before?.nodeType === 3 || after?.nodeType === 3 || (!before && !after)) return false;
-		const prev = before as Element | undefined;
-		const next = after as Element | undefined;
-		let to = prev && !prev.matches(NO_TEXT) ? edgeSpot(prev, false) : null;
-		if (!to && next && !next.matches(NO_TEXT)) to = edgeSpot(next, true);
-		let made = false;
-		if (!to) {
-			if (next && !typing) return false;
-			const p = typingLine(this.doc);
-			if (prev) prev.after(p);
-			else next!.before(p);
-			to = this.doc.createRange();
-			to.setStart(p, 0);
-			made = true;
-		}
-		sel.removeAllRanges();
-		sel.addRange(to);
-		this.savedRange = to.cloneRange();
-		return made ? 'line' : 'moved';
+		return this.nav.caretIntoBlock(typing);
 	}
-
-	/**
-	 * ArrowDown from the last line before a table, rule or embed: browsers
-	 * can't always go past one (Chrome stays on the line when it ends the
-	 * column, Firefox goes into an embed). When the caret hasn't left the line,
-	 * it goes on to the text after them, or a typing line when they end the
-	 * column.
-	 */
-	private downPastBlocks(): void {
-		const sel = this.doc.getSelection();
-		if (!sel?.rangeCount || !sel.isCollapsed) return;
-		const r = sel.getRangeAt(0);
-		const colId = this.colOf(r.startContainer);
-		const content = colId ? this.content(colId) : null;
-		if (!content || colId === PENDING_COL) return;
-		let block: Node | null = r.startContainer;
-		while (block && block.parentNode !== content) block = block.parentNode;
-		if (!block || block.nodeType !== 1 || (block as Element).matches(NO_TEXT)) return;
-		let next = block.nextSibling;
-		while (next && !significant(next)) next = next.nextSibling;
-		if (!next || next.nodeType !== 1 || !(next as Element).matches(NO_TEXT)) return;
-		const node = r.startContainer;
-		const offset = r.startOffset;
-		const top = r.getBoundingClientRect().top;
-		const check = () => {
-			this.pendingDown = null;
-			const now = this.doc.getSelection();
-			if (!now?.rangeCount || !now.isCollapsed) return;
-			const nr = now.getRangeAt(0);
-			const same = nr.startContainer === node && nr.startOffset === offset;
-			const inBlock = (block as Element).contains(nr.startContainer);
-			const sameLine = inBlock && Math.abs(nr.getBoundingClientRect().top - top) < 2;
-			// Where it went: into the blocks with no text, or between blocks, is stuck too
-			let at: Node | null = nr.startContainer;
-			while (at && at.parentNode !== content) at = at.parentNode;
-			const stuck = nr.startContainer === content || !at || (at.nodeType === 1 ? (at as Element).matches(NO_TEXT) && !(at as Element).matches('table') : !significant(at));
-			if (!same && !sameLine && !stuck) return;
-			// The first text after the blocks with none, else a typing line at the end
-			let n: Node | null = next;
-			while (n && (!significant(n) || (n.nodeType === 1 && (n as Element).matches(NO_TEXT) && !(n as Element).matches('table')))) n = n.nextSibling;
-			const to = n && n.nodeType === 1 ? edgeSpot(n as Element, true) : null;
-			const range = to ?? edgeCaret(content, false);
-			now.removeAllRanges();
-			now.addRange(range);
-			this.savedRange = range.cloneRange();
-		};
-		this.pendingDown = check;
-		this.win.setTimeout(() => this.pendingDown === check && check(), 0);
-	}
-
-	/** A check from downPastBlocks still to run (the next key runs it first). */
-	private pendingDown: (() => void) | null = null;
 
 	/**
 	 * The author is about to type (a key, Enter, a paste): make sure it goes
@@ -746,49 +629,86 @@ export class Canvas {
 		to.setStart(p, 0);
 		sel.removeAllRanges();
 		sel.addRange(to);
-		this.savedRange = to.cloneRange();
+		this.saveSelection();
 		return 'line';
 	}
 
-	/** Remember the selection now (selectionchange comes later) when it's in a column. */
+	/** Whether the canvas has focus in a column's text now (its live selection is the current one). */
+	private liveInCol(): boolean {
+		return !!this.doc && this.iframe.ownerDocument.activeElement === this.iframe && !!this.doc.activeElement?.hasAttribute('data-bf-content');
+	}
+
+	/** Record the live selection as the stored one (selectionchange comes later) when it is in a column. */
 	saveSelection(): void {
-		const sel = this.doc?.getSelection();
-		if (sel && sel.rangeCount) {
-			const range = sel.getRangeAt(0);
-			if (this.colOf(range.commonAncestorContainer)) this.savedRange = range.cloneRange();
-		}
-	}
-
-	get range(): Range | null {
-		return this.savedRange;
-	}
-
-	/** Column holding the saved selection, if it is still in the canvas. */
-	get selectionCol(): string | null {
-		// With the caret in a column now, its live selection is the one to use: selectionchange
-		// comes later, so a command run straight after a key or a click would find an old one
-		if (this.doc && this.iframe.ownerDocument.activeElement === this.iframe && this.doc.activeElement?.hasAttribute('data-bf-content')) this.saveSelection();
-		const r = this.savedRange;
-		if (!r || !r.commonAncestorContainer.isConnected) return null;
-		return this.colOf(r.commonAncestorContainer);
+		const s = this.doc ? readSel(this.doc) : null;
+		if (s) this.sel = s;
 	}
 
 	/**
-	 * Put focus and the saved selection back into the canvas so a toolbar
+	 * The current selection: the live one when the canvas has focus in a
+	 * column (selectionchange comes later, so a command run straight after a
+	 * key or a click would find an old stored one), otherwise the stored one
+	 * while its column is still there. Reads only.
+	 */
+	currentSel(): Sel | null {
+		if (this.liveInCol()) {
+			const live = readSel(this.doc);
+			if (live) return live;
+		}
+		return this.storedSel();
+	}
+
+	/** The stored selection while its column is there and its paths still fit. */
+	private storedSel(): Sel | null {
+		const s = this.sel;
+		const root = s && this.content(s.col);
+		return root && elementAt(root, s.anchor.block) && elementAt(root, s.focus.block) ? s : null;
+	}
+
+	/** The current selection as a DOM range (see currentSel), or null. */
+	get range(): Range | null {
+		if (this.liveInCol()) {
+			const ds = this.doc.getSelection();
+			if (ds?.rangeCount && this.colOf(ds.getRangeAt(0).commonAncestorContainer)) return ds.getRangeAt(0).cloneRange();
+		}
+		const s = this.storedSel();
+		const root = s && this.content(s.col);
+		if (!s || !root) return null;
+		const [from, to] = comparePos(s.anchor, s.focus, root) <= 0 ? [s.anchor, s.focus] : [s.focus, s.anchor];
+		const a = domFromPos(root, from);
+		const b = domFromPos(root, to);
+		if (!a || !b) return null;
+		const r = this.doc.createRange();
+		r.setStart(a.node, a.offset);
+		r.setEnd(b.node, b.offset);
+		return r;
+	}
+
+	/** Column holding the current selection (see currentSel), if it is still in the canvas. Reads only. */
+	get selectionCol(): string | null {
+		if (this.liveInCol()) {
+			const ds = this.doc.getSelection();
+			const col = ds?.rangeCount ? this.colOf(ds.anchorNode) : null;
+			if (col) return col;
+		}
+		return this.storedSel()?.col ?? null;
+	}
+
+	/**
+	 * Put focus and the current selection back into the canvas so a toolbar
 	 * command applies where the user left the caret. Returns the column id.
+	 * A selection already there is left alone.
 	 */
 	restoreSelection(): string | null {
-		const colId = this.selectionCol;
-		if (!colId) return null;
-		const el = this.content(colId)!;
-		const sel = this.doc.getSelection()!;
-		const r = this.savedRange!;
+		const s = this.currentSel();
+		if (!s) return null;
+		const el = this.content(s.col)!;
 		// The iframe keeps its active element while focus is outside it (the
 		// toolbar, a dialog): focus again unless the canvas really has focus
 		if (this.doc.activeElement !== el || !this.doc.hasFocus()) el.focus({ preventScroll: true });
-		sel.removeAllRanges();
-		sel.addRange(r);
-		return colId;
+		writeSel(this.doc, s);
+		this.sel = s;
+		return s.col;
 	}
 
 	/** Place the caret in a column: at the end by default, or the start, or after `offset` characters of its text. */
@@ -800,30 +720,40 @@ export class Canvas {
 		const sel = this.doc.getSelection()!;
 		sel.removeAllRanges();
 		sel.addRange(r);
-		this.savedRange = r.cloneRange();
+		this.saveSelection();
 		el.scrollIntoView({ block: 'nearest' });
 		return true;
 	}
 
-	/** Where the caret is in a column, to put it back after its content is replaced (undo, redo). */
-	caretPos(colId: string): CaretPos | null {
-		const el = this.content(colId);
-		const sel = this.doc?.getSelection();
-		if (!el || !sel?.rangeCount || !sel.focusNode || !el.contains(sel.focusNode)) return null;
-		return caretPosOf(el, sel.focusNode, sel.focusOffset);
+	/** The live selection when it is in a column (anchor and focus), or null. */
+	selIn(colId: string): Sel | null {
+		const s = this.doc ? readSel(this.doc) : null;
+		return s && s.col === colId ? s : null;
 	}
 
-	/** Put the caret back at a place from caretPos(). */
-	placeCaret(colId: string, pos: CaretPos): boolean {
-		const el = this.content(colId);
+	/**
+	 * Put a selection back (undo, redo): focus its column, resolve both ends
+	 * (a caret between blocks goes into one, or a typing line when there is
+	 * none: ensureCaretBlock), write it once and keep it as the stored one.
+	 */
+	placeSel(sel: Sel): boolean {
+		const el = colRoot(this.doc, sel.col) as HTMLElement | null;
 		if (!el) return false;
 		el.focus({ preventScroll: true });
-		const r = rangeAtCaretPos(el, pos);
-		const sel = this.doc.getSelection()!;
-		sel.removeAllRanges();
-		sel.addRange(r);
-		this.savedRange = r.cloneRange();
-		const box = r.startContainer.nodeType === 1 ? (r.startContainer as Element) : r.startContainer.parentElement;
+		// Both ends beside one block: a node selection (an embed may not be marked as one yet), kept as it is
+		const a = sel.anchor;
+		const f = sel.focus;
+		const node = a.gap && f.gap && a.block.length === f.block.length && a.block.every((x, i) => x === f.block[i]) && Math.abs(a.offset - f.offset) === 1;
+		let s = node ? sel : resolveSel(el, sel);
+		if (s.anchor.gap && s.focus.gap && comparePos(s.anchor, s.focus) === 0) {
+			const p = ensureCaretBlock(el, s.anchor);
+			s = { col: s.col, anchor: p, focus: p };
+		}
+		if (!writeSel(this.doc, s)) return false;
+		this.sel = s;
+		const ds = this.doc.getSelection();
+		const n = ds?.focusNode;
+		const box = n ? (n.nodeType === 1 ? (n as Element) : n.parentElement) : null;
 		(box ?? el).scrollIntoView({ block: 'nearest' });
 		return true;
 	}
@@ -843,7 +773,7 @@ export class Canvas {
 		const sel = this.doc.getSelection()!;
 		sel.removeAllRanges();
 		sel.addRange(r);
-		this.savedRange = r.cloneRange();
+		this.saveSelection();
 		target.scrollIntoView({ block: 'center' });
 		this.flash(target);
 		return true;
@@ -1028,7 +958,7 @@ export class Canvas {
 
 	/** Forget the remembered caret (after deselecting). */
 	clearSavedSelection(): void {
-		this.savedRange = null;
+		this.sel = null;
 	}
 
 	focusHandle(kind: 'row' | 'col', id: string): boolean {
@@ -1111,162 +1041,15 @@ export function rangeAtTextOffset(root: Node, offset: number): Range {
 	return r;
 }
 
-/** Blocks that hold text directly; a caret's place is kept as one of these and an offset in its text. */
-const TEXT_HOLDER = 'p,h1,h2,h3,h4,h5,h6,li,td,th,caption,dt,dd,figcaption,pre,blockquote,summary,address,div';
-
-/** Blocks with no place for the caret beside them in the same line: a caret at the column's edge next to one gets a paragraph. */
-const NO_TEXT = 'table,hr,[data-bf-embed],iframe,video,audio,object,embed,picture,img';
-
-/** A caret's place in a column: the text block it is in (by order) and the characters before it there. */
-export interface CaretPos {
-	/** Index of the text block among the column's text blocks, or -1 when it's in none. */
-	block: number;
-	/** Characters before the caret in that block (or in the column when block is -1). */
-	offset: number;
-	/** Characters before the caret in the whole column, used when the caret is in no block (-1 otherwise). */
-	text: number;
-}
-
-export function caretPosOf(root: Element, node: Node, offset: number): CaretPos {
-	const el = node.nodeType === 1 ? (node as Element) : node.parentElement;
-	const holder = el?.closest(TEXT_HOLDER);
-	if (!holder || holder === root || !root.contains(holder)) {
-		const text = textOffsetOf(root, node, offset);
-		return { block: -1, offset: text, text };
-	}
-	const block = Array.from(root.querySelectorAll(TEXT_HOLDER)).indexOf(holder);
-	// The column's text up to the caret is only needed when the blocks change, and costs a
-	// long column's whole text each keystroke: left out (-1, the end) inside a block
-	return { block, offset: textOffsetOf(holder, node, offset), text: -1 };
-}
-
-export function rangeAtCaretPos(root: Element, pos: CaretPos): Range {
-	const holder = pos.block >= 0 ? root.querySelectorAll(TEXT_HOLDER)[pos.block] : null;
-	if (!holder) {
-		if (pos.text >= 0) return rangeAtTextOffset(root, pos.text);
-		const r = root.ownerDocument!.createRange();
-		r.selectNodeContents(root);
-		r.collapse(false);
-		return r;
-	}
-	// An empty block (a new line): the caret goes inside it, before its <br>
-	if (!(holder.textContent ?? '').length) {
-		const r = root.ownerDocument!.createRange();
-		let inner: Element = holder;
-		while (inner.firstElementChild && !inner.firstElementChild.matches('br,' + NO_TEXT)) inner = inner.firstElementChild;
-		r.setStart(inner, 0);
-		r.collapse(true);
-		return r;
-	}
-	return rangeAtTextOffset(holder, pos.offset);
-}
-
 /** The last block of a column when it holds no text (a table, a rule, an embed), else null. */
 export function endsWithoutText(content: Element): Element | null {
 	const last = Array.from(content.childNodes).filter(significant).pop();
 	return last?.nodeType === 1 && (last as Element).matches(NO_TEXT) ? (last as Element) : null;
 }
 
-function significant(n: Node): boolean {
-	return n.nodeType === 1 || (n.nodeType === 3 && !!n.textContent?.trim());
-}
-
-/**
- * A collapsed range at the start or end of a column's text, always inside a
- * block: at the edge of the first or last text (past a rule or an embed that
- * starts the column), inside the first or last table cell, or, when the column
- * ends with something that holds no text (a table, a rule, an embed), in a
- * typing line after it. A caret left between blocks would make typing land as
- * bare text in the column.
- */
-export function edgeCaret(content: Element, atStart: boolean): Range {
-	const doc = content.ownerDocument!;
-	const r = doc.createRange();
-	const kids = Array.from(content.childNodes).filter(significant);
-	if (!kids.length) {
-		r.selectNodeContents(content);
-		r.collapse(atStart);
-		return r;
-	}
-	if (atStart) {
-		// The first text, past rules and embeds (a table's first cell counts)
-		for (const k of kids) {
-			if (k.nodeType === 3) {
-				r.setStart(k, 0);
-				return r;
-			}
-			const el = k as Element;
-			if (el.matches(NO_TEXT) && !el.matches('table')) continue;
-			const spot = edgeSpot(el, true);
-			if (spot) return spot;
-		}
-	}
-	const edge = kids[kids.length - 1];
-	if (edge.nodeType === 3) {
-		r.setStart(edge, (edge as Text).length);
-		return r;
-	}
-	const el = edge as Element;
-	const spot = el.matches(NO_TEXT) ? null : edgeSpot(el, false);
-	if (spot) return spot;
-	const p = typingLine(doc);
-	el.after(p);
-	r.setStart(p, 0);
-	return r;
-}
-
-/**
- * Marks a typing line: a paragraph the editor made for the caret, not saved
- * while it is empty (also when it is typed in and emptied again). The mark is
- * listed in data-bf-ui, so it never reaches the saved HTML.
- */
-export const TYPING_LINE = 'data-bf-typing';
-
-/** A typing line: an empty paragraph marked as the editor's (see TYPING_LINE), its mark listed in data-bf-ui so saving takes it off. */
-export function typingLine(doc: Document): HTMLElement {
-	const p = doc.createElement('p');
-	p.setAttribute(TYPING_LINE, '');
-	p.setAttribute('data-bf-ui', TYPING_LINE);
-	p.append(doc.createElement('br'));
-	return p;
-}
+export { TYPING_LINE, edgeCaret, typingLine };
 
 /** Take out the typing lines still empty (for saving), wherever they are. */
 export function dropTypingLines(root: Element): void {
 	for (const el of Array.from(root.querySelectorAll(`[${TYPING_LINE}]`))) if (isEmptyContent(el)) el.remove();
-}
-
-/** A caret at the first or last place inside a block that can hold one (text, a line break, an image). */
-function edgeSpot(block: Element, atStart: boolean): Range | null {
-	const doc = block.ownerDocument;
-	const r = doc.createRange();
-	const walker = doc.createTreeWalker(block, 1 | 4 /* elements and text */);
-	const nodes: Node[] = [];
-	for (let n = walker.nextNode(); n; n = walker.nextNode()) nodes.push(n);
-	if (!atStart) nodes.reverse();
-	for (const n of nodes) {
-		if (n.nodeType === 3) {
-			if (!n.textContent?.trim()) continue;
-			r.setStart(n, atStart ? 0 : (n as Text).length);
-			return r;
-		}
-		const e = n as Element;
-		if (e.closest('[data-bf-embed]')) continue;
-		if (e.matches('br')) {
-			r.setStartBefore(e);
-			return r;
-		}
-		if (e.matches('img')) {
-			if (atStart) r.setStartBefore(e);
-			else r.setStartAfter(e);
-			return r;
-		}
-	}
-	// Nothing to stand beside: inside the innermost first or last element (an empty cell or item)
-	let inner: Element = block;
-	for (let c = atStart ? inner.firstElementChild : inner.lastElementChild; c && !c.matches(NO_TEXT); c = atStart ? inner.firstElementChild : inner.lastElementChild) inner = c;
-	if (inner.matches(NO_TEXT) || inner.querySelector(NO_TEXT)) return null;
-	r.selectNodeContents(inner);
-	r.collapse(atStart);
-	return r;
 }

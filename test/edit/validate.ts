@@ -1,20 +1,9 @@
 /**
  * The schema check the editing core runs in debug mode (plan 2.5: `validate`
- * in src/edit/schema.ts). Until that exists this reports nothing, so every
- * caller (the invariant checker, the browser matrix's oracle 2, the Level A
- * tables) already goes through it.
- *
- * When src/edit/schema.ts lands (phase P1A), replace the body with:
- *
- *   export { validate } from '../../src/edit/schema';
- *
- * and the matrix and regression specs start checking it everywhere.
+ * in src/edit/schema.ts), as the invariant checker, the browser matrix's
+ * oracle 2 and the Level A tables use it. Callers pass `touched` (the blocks
+ * an edit changed) so untouched author content is not checked (owner
+ * decision 1).
  */
-export interface SchemaViolation {
-	rule: string;
-	message: string;
-}
-
-export function validate(_root: Element): SchemaViolation[] {
-	return [];
-}
+export { validate } from '../../src/edit/schema';
+export type { Violation as SchemaViolation, ValidateOptions } from '../../src/edit/schema';

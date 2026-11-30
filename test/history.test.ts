@@ -81,14 +81,16 @@ describe('History', () => {
 });
 
 describe('History caret marks', () => {
-	it('keeps the caret before the first change of a merged run and after the latest', () => {
+	it('keeps the selection before the first change of a merged run and after the latest', () => {
 		let t = 0;
+		const at = (offset: number, end = offset) => ({ col: 'c', anchor: { block: [0], offset }, focus: { block: [0], offset: end } });
 		const h = new History(200, 1000, () => t);
-		h.record('Typing', doc(''), doc('h'), { mergeKey: 'type:c', caret: { col: 'c', before: 0, after: 1 } });
+		h.record('Typing', doc(''), doc('h'), { mergeKey: 'type:c', caret: { col: 'c', before: at(0, 3), after: at(1) } });
 		t = 300;
-		h.record('Typing', doc('h'), doc('he'), { mergeKey: 'type:c', caret: { col: 'c', before: 1, after: 2 } });
+		h.record('Typing', doc('h'), doc('he'), { mergeKey: 'type:c', caret: { col: 'c', before: at(1), after: at(2) } });
 		const e = h.undo()!;
-		expect(e.caret).toEqual({ col: 'c', before: 0, after: 2 });
-		expect(h.redo()!.caret?.after).toBe(2);
+		// The whole selection (anchor and focus) the run started from
+		expect(e.caret).toEqual({ col: 'c', before: at(0, 3), after: at(2) });
+		expect(h.redo()!.caret?.after).toEqual(at(2));
 	});
 });

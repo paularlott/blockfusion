@@ -4,6 +4,7 @@
  * column) inside the merge window fold into one entry.
  */
 import { clone } from '../model/doc';
+import type { Sel } from '../edit/position';
 import type { Doc } from '../model/types';
 
 export interface HistoryEntry {
@@ -14,14 +15,19 @@ export interface HistoryEntry {
 	time: number;
 	/** Extra state the editor wants back on undo (e.g. which column had focus). */
 	meta?: Record<string, unknown>;
-	/** Where the caret was in a column before and after the change, to put it back on undo and redo. */
+	/** The selection in a column before and after the change, to put it back on undo and redo. */
 	caret?: CaretMarks;
 }
 
+/**
+ * The selection (anchor and focus) before and after a text change. Positions
+ * are valid against the column's saved HTML for that step rendered into the
+ * canvas (empty typing lines left out: see savedSel in src/edit/transaction.ts).
+ */
 export interface CaretMarks {
 	col: string;
-	before?: unknown;
-	after?: unknown;
+	before?: Sel;
+	after?: Sel;
 }
 
 export interface RecordOptions {
