@@ -19,6 +19,7 @@ import type {
 	Command,
 	EditorOptions,
 	HandleAction,
+	InsertItem,
 	ImageDialogHook,
 	MediaProvider,
 	NamedValue,
@@ -155,6 +156,8 @@ export class Editor {
 	readonly ai: EditorAI | null;
 	blocks: Block[] = [];
 	handleActions: HandleAction[] = [];
+	/** Items plugins add to the Insert menu. */
+	insertItems: InsertItem[] = [];
 	/** Additions to the image dialog from plugins. */
 	imageDialogHooks: ImageDialogHook[] = [];
 	private plugins = new Set<string>();
@@ -646,6 +649,11 @@ export class Editor {
 	removeToolbarItem(id: string): void {
 		this.toolbar.remove(id);
 		if (this.isReady) this.toolbar.build(this.options.toolbar);
+	}
+
+	/** Add an item to the toolbar's Insert menu (replacing one with the same id). */
+	addInsertItem(item: InsertItem): void {
+		this.insertItems = [...this.insertItems.filter((i) => i.id !== item.id), item].sort((a, b) => (a.order ?? 100) - (b.order ?? 100));
 	}
 
 	addHandleAction(action: HandleAction): void {

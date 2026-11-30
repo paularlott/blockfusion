@@ -13,7 +13,8 @@
  */
 import { defineConfig, devices } from '@playwright/test';
 
-const PORT = 5199;
+// BF_E2E_PORT lets several checkouts run their tests at once
+const PORT = Number(process.env.BF_E2E_PORT ?? 5199);
 
 export default defineConfig({
 	testDir: 'e2e',

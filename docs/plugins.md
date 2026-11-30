@@ -25,6 +25,9 @@ const wordCount = {
 		// On a narrow toolbar (under 600px) items go into a "More" menu unless they
 		// say narrow: 'keep'. A button that opens a dialog or panel sets popup: 'dialog'.
 		editor.addToolbarItem({ type: 'button', id: 'wordCount', command: 'wordCount' }, { after: 'help' });
+		// An item in the toolbar's Insert menu (after Block, Row and HTML), shown
+		// while its command exists and is enabled; order sorts the added items.
+		editor.addInsertItem({ id: 'insert-note', label: 'Note…', icon: 'plus', command: 'wordCount', order: 50 });
 		// Row/column handle menu actions.
 		editor.addHandleAction({ id: 'row-log', kind: 'row', label: 'Log row', run: (ed, { rowId }) => console.log(rowId) });
 		// Side panels.

@@ -129,3 +129,26 @@ describe('htmlSource option', () => {
 		ed.destroy();
 	});
 });
+
+describe('Insert menu items from plugins', () => {
+	it('come after a divider, sorted, while their command is enabled', async () => {
+		const ed = await make();
+		let enabled = true;
+		ed.registerCommand({ id: 'x-b', label: 'B', run: () => {} });
+		ed.registerCommand({ id: 'x-a', label: 'A', isEnabled: () => enabled, run: () => {} });
+		ed.addInsertItem({ id: 'b', label: 'Second…', command: 'x-b', order: 20 });
+		ed.addInsertItem({ id: 'a', label: 'First…', command: 'x-a', order: 10 });
+		ed.addInsertItem({ id: 'gone', label: 'Missing', command: 'nope' });
+		const labels = () => {
+			(ed.root.querySelector('.bf-toolbar [data-id="insert"]') as HTMLElement).click();
+			const out = Array.from(ed.root.querySelectorAll('.bf-menu > *')).map((el) => (el.getAttribute('role') === 'separator' ? '--' : el.querySelector('.bf-menu-label')?.textContent));
+			ed.root.querySelector('.bf-menu')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+			ed.root.querySelector('.bf-menu')?.remove();
+			return out;
+		};
+		expect(labels().slice(-3)).toEqual(['--', 'First…', 'Second…']);
+		enabled = false;
+		expect(labels().slice(-2)).toEqual(['--', 'Second…']);
+		ed.destroy();
+	});
+});

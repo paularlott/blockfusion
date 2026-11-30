@@ -133,11 +133,19 @@ export const structurePlugin: Plugin = {
 			items: (ed) => {
 				const blocks = ed.commands.get('blocks');
 				const anchor = ed.root.querySelector<HTMLElement>('.bf-toolbar [data-id="insert"]');
-				return [
+				const core = [
 					...(blocks && (!blocks.isEnabled || blocks.isEnabled(ed)) ? [{ label: 'Block…', icon: 'blocks', shortcut: keys(ed, 'blocks'), run: () => ed.exec('blocks', { anchor }) }] : []),
 					{ label: 'Row…', icon: 'addRow', shortcut: keys(ed, 'addRow'), run: () => ed.exec('addRow') },
 					...(ed.commands.has('addRaw') ? [{ label: 'HTML or JavaScript…', icon: 'code', shortcut: keys(ed, 'addRaw'), run: () => ed.exec('addRaw') }] : []),
 				];
+				// What plugins add (a table, a video, ...), after a divider
+				const added = ed.insertItems
+					.filter((i) => {
+						const c = ed.commands.get(i.command);
+						return !!c && (!c.isEnabled || c.isEnabled(ed));
+					})
+					.map((i) => ({ label: i.label, icon: i.icon, shortcut: keys(ed, i.command), run: () => ed.exec(i.command, i.arg) }));
+				return added.length ? [...core, { label: '', separator: true }, ...added] : core;
 			},
 		});
 

@@ -301,6 +301,18 @@ export interface Panel {
 	onOpen?(editor: Editor): void;
 }
 
+/** An item a plugin adds to the toolbar's Insert menu (after Block, Row and HTML). */
+export interface InsertItem {
+	id: string;
+	label: string;
+	icon?: string;
+	/** The command it runs, with `arg`. Shown only while the command exists and is enabled. */
+	command: string;
+	arg?: unknown;
+	/** Sorts the added items, lowest first (default 100). */
+	order?: number;
+}
+
 /** An action in a row or column handle menu. */
 export interface HandleAction {
 	id: string;
