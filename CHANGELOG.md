@@ -128,6 +128,16 @@ All notable changes to BlockFusion are recorded here. The format follows
 
 ### Fixed
 
+- More editing fixes: the arrow keys (and Shift with them) step over an icon as one unit, and a
+  word delete stops at an icon; text from an input method (or the browser's insert-text) lands
+  where typed text would (over a selected divider or image, before a leading space, after an
+  icon), with newlines and spaces in it written as typing writes them; Shift+Enter at the end of a
+  list item's text before its nested list keeps the line break; Enter in an item that holds only a
+  nested list adds an empty item before it; Backspace in an empty paragraph under a divider selects
+  the divider and keeps the paragraph; ↑/↓ in tables go into and out of the caption, from the line
+  under a table into its last row under the caret, and out of a cell spanning the last rows; the
+  arrows go from one divider straight to the next, and Shift+→ takes a divider in one step; joining
+  into a paragraph that ends in a blank line puts the text on that line.
 - Editing fixes after the new editing core: joining two blocks (Backspace or Delete at their edge)
   no longer pulls the second block's text into the first block's last bold, italic, link or
   coloured span; Backspace and Delete next to an icon (an empty element with a class) delete the

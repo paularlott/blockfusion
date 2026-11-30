@@ -12,8 +12,8 @@ import type { Editor } from '../editor';
 import { cleanPasteResult, textToHtml, textToTable } from '../paste/clean';
 import { markNewTables, styleNewTables } from '../commands/table';
 import { PENDING_COL, dropTypingLines, stripUiAttrs } from '../ui/canvas';
-import { deleteInline, deleteRange, holderOf, iconBeside, insertFragment, insertionPoint, insertLineBreak, insertText, joinBackward, joinForward, splitBlock, atHolderEdge } from './dom';
-import { isCollapsed, isNodeSel, posFromDom, resolveSel, readSel, type Pos, type Sel } from './position';
+import { deleteInline, deleteRange, holderOf, iconBeside, isIcon, itemBefore, insertFragment, insertionPoint, insertLineBreak, insertText, joinBackward, joinForward, splitBlock, atHolderEdge } from './dom';
+import { comparePos, isCollapsed, isNodeSel, posFromDom, resolveSel, readSel, type Pos, type Sel } from './position';
 import { isAtom, keepsWhitespace, roleOf } from './schema';
 import type { EditOptions, Tr } from './transaction';
 import { isComposing, keepSpaceVisible, nativeDeleteOk } from './typing';
@@ -61,6 +61,9 @@ export function installStructuralInput(editor: Editor): void {
 			if (!t) return false;
 			// A caret between blocks: the typing line made there is the new line
 			if (isCollapsed(t.sel) && t.sel.focus.gap) return run(editor, e, 'New line', () => {}, { inserting: true });
+			// A caret in an item that holds only a nested list, before it: a new item before that one
+			const item = itemBeforeList(editor.canvas.doc);
+			if (item) return run(editor, e, 'New line', (tr) => void itemBefore(tr, item));
 			return run(editor, e, 'New line', (tr) => void splitBlock(tr));
 		},
 	);
@@ -129,6 +132,19 @@ export function installStructuralInput(editor: Editor): void {
 	);
 }
 
+/** The list item a live caret is in, before its nested list with no text before it (`<li>|<ul>…</ul></li>`). */
+function itemBeforeList(doc: Document): Element | null {
+	const s = doc.getSelection();
+	const li = s?.isCollapsed ? s.anchorNode : null;
+	if (!li || li.nodeType !== 1 || (li as Element).localName !== 'li') return null;
+	for (let i = 0; i < li.childNodes.length; i++) {
+		const n = li.childNodes[i];
+		if (isText(n) && !n.data.trim()) continue;
+		return n.nodeType === 1 && /^(ul|ol)$/.test((n as Element).localName) && s!.anchorOffset <= i ? (li as Element) : null;
+	}
+	return null;
+}
+
 /** Delete keys: native inside one text node, the editor's at block edges and over ranges. */
 function onDelete(editor: Editor, e: InputEvent): boolean {
 	const t = target(editor, e);
@@ -150,7 +166,8 @@ function onDelete(editor: Editor, e: InputEvent): boolean {
 	if (back && atHolderEdge(root, p, false)) return run(editor, e, 'Delete text', (tr) => (joinBackward(tr) === 'none' ? false : undefined));
 	if (!back && atHolderEdge(root, p, true)) return run(editor, e, 'Delete text', (tr) => (joinForward(tr) === 'none' ? false : undefined));
 	// An icon beside the caret (an empty element with a class) goes as one unit, in every browser
-	if (type === 'deleteContentBackward' || type === 'deleteContentForward') {
+	// (a word delete too: the icon is its own word)
+	if (/^delete(Content|Word)(Back|For)ward$/.test(type)) {
 		const icon = iconBeside(root, p, back);
 		if (icon) return run(editor, e, 'Delete text', (tr) => void (deleteInline(tr, icon), keepSpaceVisible(tr)));
 	}
@@ -161,6 +178,19 @@ function onDelete(editor: Editor, e: InputEvent): boolean {
 		let from = posFromDom(root, tr0.startContainer, tr0.startOffset);
 		let to = posFromDom(root, tr0.endContainer, tr0.endOffset);
 		if (!from || !to) return false;
+		// A word delete stops at an icon (the engines differ)
+		if (/^deleteWord/.test(type)) {
+			const a = from;
+			const b = to;
+			const at = (n: Element, d: number) => posFromDom(root, n.parentNode!, Array.prototype.indexOf.call(n.parentNode!.childNodes, n) + d);
+			const icons = Array.from(holderOf(root, p)?.querySelectorAll('*') ?? []).filter((n) => {
+				const q = isIcon(n) && at(n, 0);
+				return !!q && comparePos(a, q) <= 0 && comparePos(q, b) < 0;
+			});
+			const stop = back ? icons[icons.length - 1] : icons[0];
+			const q = stop && at(stop, back ? 1 : 0);
+			if (q) back ? (from = q) : (to = q);
+		}
 		// Clamped to the block the caret is in
 		if (!sameHolder(from, p)) from = { block: p.block, offset: 0 };
 		if (!sameHolder(to, p)) to = { block: p.block, offset: Number.MAX_SAFE_INTEGER };

@@ -29,7 +29,7 @@ import { PENDING_COL } from '../ui/canvas';
 import { marksChanged } from '../commands/marks';
 import { textToHtml, textToTable } from '../paste/clean';
 import { markNewTables, styleNewTables } from '../commands/table';
-import { atHolderEdge, charAfter, charBefore, deleteRange, holderOf, insertFragment, insertLineBreak, insertText, joinBackward, joinForward, spaceHooks, splitBlock } from './dom';
+import { atHolderEdge, charAfter, charBefore, deleteRange, holderOf, iconBeside, insertFragment, insertionPoint, insertLineBreak, insertText, joinBackward, joinForward, spaceHooks, splitBlock } from './dom';
 import { applyStoredMarks, effectiveMarks, storedFor, type Mark, type StoredMarks } from './marks';
 import { domFromPos, elementAt, isCollapsed, posFromDom, readSel, resolveSel, selRange, writeSel, type DomPoint, type Pos, type Sel } from './position';
 import { isAtom, isBlockRole, keepsWhitespace, leafBlockOf } from './schema';
@@ -41,6 +41,8 @@ const isText = (n: Node | null | undefined): n is Text => !!n && n.nodeType === 
 /** White space a browser rebalances: spaces, no-break spaces, tabs, newlines (zero-width characters with them). */
 const WS = /[\s ​-‍﻿]/;
 const isWs = (c: string) => c !== '' && WS.test(c);
+/** Text with no-break spaces read as spaces (a browser writes either for a typed space). */
+const sp = (t: string | null) => (t ?? '').replace(/\u00a0/g, ' ');
 
 /* ------------------------------------------------------------------ */
 /* Per-editor state                                                    */
@@ -54,6 +56,12 @@ interface Composing {
 	from: Pos | null;
 	marks: Mark[] | null;
 	stored: StoredMarks | null;
+	/**
+	 * Where the browser would compose somewhere typing wouldn't (beside an
+	 * icon, before a space that doesn't show): the holder as it was and the
+	 * selection, to put back at compositionend and type the text as the editor.
+	 */
+	replay: { sel: Sel; holder: Element; copy: Node; k: number; force: boolean } | null;
 }
 
 interface Snapshot {
@@ -528,6 +536,25 @@ function replay(editor: Editor, e: InputEvent): boolean {
 /* ------------------------------------------------------------------ */
 
 /**
+ * A caret the browser would compose at differently from where typing goes:
+ * not in a text node (beside an icon or an image, where the browsers move
+ * it), or before a space that doesn't show (the start of a line, another
+ * space before it), which the browser would drop.
+ */
+function composeUnsafe(root: Element, doc: Document): boolean {
+	const s = doc.getSelection();
+	const a = s?.anchorNode;
+	if (!a || !root.contains(a)) return false;
+	if (!isText(a)) {
+		const holder = leafBlockOf(a, root);
+		// (an empty block: the browser composes into it as typing does)
+		return !!holder && !!holder.textContent;
+	}
+	const { before, after } = around(root, a, s!.anchorOffset, s!.anchorOffset);
+	return isWs(after) && (before === '' || before === '\n' || isWs(before));
+}
+
+/**
  * compositionstart: the input method owns the text until compositionend.
  * Keep the selection before it (for the undo step) and, with stored marks
  * at the caret, the marks the composed text is to take. A selection across
@@ -539,9 +566,10 @@ export function compositionStart(editor: Editor, e: Event): void {
 	if (!col || !root || editor.locked) return;
 	let live = editor.canvas.selIn(col);
 	const s = editor.canvas.doc.getSelection();
-	// Over a range the browser would join blocks or split inline elements by itself: the editor deletes it first
+	// Over a range the browser would join blocks or split inline elements by itself, or a selected divider
+	// or embed: the editor deletes it first (an atom becomes a line to compose in), as typing does
 	if (col !== PENDING_COL && live && !isCollapsed(live) && !(s && isText(s.anchorNode) && s.anchorNode === s.focusNode)) {
-		editor.edit('Typing', (tr) => void deleteRange(tr, undefined, undefined, { keepSpaces: true }), { merge: 'typing', keepMarks: true });
+		editor.edit('Typing', (tr) => void insertionPoint(tr), { merge: 'typing', keepMarks: true });
 		live = editor.canvas.selIn(col);
 	}
 	// A caret between blocks (beside a table): a typing line to compose in, as for typing
@@ -549,7 +577,22 @@ export function compositionStart(editor: Editor, e: Event): void {
 		editor.edit('Typing', () => {}, { merge: 'typing', inserting: true, keepMarks: true });
 		live = editor.canvas.selIn(col);
 	}
-	const c: Composing = { col, before: live && savedSel(root, live), from: null, marks: null, stored: null };
+	const c: Composing = { col, before: live && savedSel(root, live), from: null, marks: null, stored: null, replay: null };
+	// (Chrome moves a caret after an icon to before it as composing starts: the caret as last recorded)
+	const kept = editor.canvas.sel;
+	const icon = kept?.col === col && isCollapsed(kept) && !kept.focus.gap && !!(iconBeside(root, kept.focus, true) || iconBeside(root, kept.focus, false));
+	if (icon) live = kept;
+	if (live && col !== PENDING_COL && isCollapsed(live)) {
+		const sel = resolveSel(root, live);
+		const holder = holderOf(root, sel.focus);
+		const pt = holder && holder !== root && domFromPos(root, sel.focus);
+		if (holder && pt) {
+			const r = root.ownerDocument.createRange();
+			r.setStart(holder, 0);
+			r.setEnd(pt.node, pt.offset);
+			c.replay = { sel, holder, copy: holder.cloneNode(true), k: r.toString().length, force: icon || composeUnsafe(root, editor.canvas.doc) };
+		}
+	}
 	if (live && col !== PENDING_COL && editor.storedMarks) {
 		const sel = resolveSel(root, live);
 		const stored = storedFor(sel, editor.storedMarks);
@@ -575,6 +618,23 @@ export function compositionEnd(editor: Editor, e: Event, commit: (col: string, w
 	st.composing = null;
 	const root = editor.canvas.content(c.col);
 	if (!root) return true;
+	const r = c.replay;
+	const data = (e as CompositionEvent).data ?? '';
+	const was = r?.copy.textContent ?? '';
+	// Composed where typing wouldn't have put it, or white space composed (a newline, a space to keep visible)
+	// as a plain insert at the caret: the holder put back, and the text typed by the editor
+	if (r && r.holder.isConnected && (r.force || (WS.test(data) && sp(r.holder.textContent) === sp(was.slice(0, r.k) + data + was.slice(r.k))))) {
+		// Composed where typing wouldn't have put it: the holder put back, and the text typed by the editor
+		editor.locked++;
+		try {
+			r.holder.replaceWith(r.copy);
+			writeSel(editor.canvas.doc, r.sel);
+		} finally {
+			editor.locked--;
+		}
+		if (data) editor.edit('Typing', (tr) => void insertText(tr, data), { merge: 'typing', inserting: true });
+		return true;
+	}
 	const live = editor.canvas.selIn(c.col);
 	const at = live ? resolveSel(root, live) : null;
 	const touch = [at && holderOf(root, at.focus), c.from && holderOf(root, c.from), c.before && !c.before.focus.gap ? elementAt(root, c.before.focus.block) : null].filter((n): n is Element => !!n);

@@ -6,7 +6,7 @@
  * rules of deleteRange, fragments (paste) and block atoms.
  */
 import { describe, expect, it } from 'vitest';
-import { afterInlineAtom, deleteInline, deleteRange, iconBeside, insertBlockAtom, insertFragment, insertLineBreak, insertText, joinBackward, joinForward, splitBlock } from '../../src/edit/dom';
+import { afterInlineAtom, deleteInline, deleteRange, iconBeside, insertBlockAtom, itemBefore, insertFragment, insertLineBreak, insertText, joinBackward, joinForward, splitBlock } from '../../src/edit/dom';
 import { normaliseSel } from '../../src/edit/sel-points';
 import { Transaction, type Tr } from '../../src/edit/transaction';
 import { load, print } from './sel-markers';
@@ -118,7 +118,8 @@ rows('joinBackward (Backspace at the start)', (tr) => joinBackward(tr), [
 	['<table><tbody><tr><td>a</td></tr></tbody></table><p>|two</p>', '<table><tbody><tr><td>a|</td></tr></tbody></table><p>two</p>'],
 	['<table><tbody><tr><td>a</td></tr></tbody></table><p>|<br></p>', '<table><tbody><tr><td>a|</td></tr></tbody></table>'],
 	['<p>one</p><hr><p>|two</p>', '<p>one</p>[<hr>]<p>two</p>'],
-	['<p>one</p><hr><p>|<br></p>', '<p>one</p>[<hr>]'],
+	// The empty line after it stays (R2-10, owner decision): a second Backspace deletes the divider and the caret is back in it
+	['<p>one</p><hr><p>|<br></p>', '<p>one</p>[<hr>]<p><br></p>'],
 	['<table><tbody><tr><td>a</td><td>|b</td></tr></tbody></table>', '<table><tbody><tr><td>a</td><td>|b</td></tr></tbody></table>'],
 	['<table><caption>|Cap</caption><tbody><tr><td>a</td></tr></tbody></table>', '<table><caption>|Cap</caption><tbody><tr><td>a</td></tr></tbody></table>'],
 	['<p>one</p><p><span style="color: red;">|red</span> tail</p>', '<p>one|<span style="color: red;">red</span> tail</p>'],
@@ -313,5 +314,30 @@ describe('afterInlineAtom', () => {
 		expect(afterInlineAtom(b.root, b.sel)).toBeNull();
 		const c = load('<p>ab|c</p>');
 		expect(afterInlineAtom(c.root, c.sel)).toBeNull();
+	});
+});
+
+// Round 2 of the hunt (R2-n)
+
+rows('joinBackward into a block ending in a blank line puts the text on that line (R2-14)', (tr) => joinBackward(tr), [
+	['<p>ab<br><br></p><p>|cd</p>', '<p>ab<br>|cd</p>'],
+	['<p>ab<br></p><p>|cd</p>', '<p>ab|cd</p>'],
+	['<p>a<br>b</p><p>|cd</p>', '<p>a<br>b|cd</p>'],
+]);
+
+rows('joinForward from a block ending in a blank line (R2-14)', (tr) => joinForward(tr), [
+	['<p>ab<br>|<br></p><p>cd</p>', '<p>ab<br>|cd</p>'],
+]);
+
+rows('insertLineBreak at the end of an item\'s text before its nested list (R2-6)', (tr) => insertLineBreak(tr), [
+	['<ul><li>ab|<ul><li>n</li></ul></li></ul>', '<ul><li>ab<br>|<br><ul><li>n</li></ul></li></ul>'],
+]);
+
+describe('itemBefore (R2-8)', () => {
+	it('a new empty item before an item that holds only a nested list, the caret in it', () => {
+		const { root, sel } = load('<ul><li>z</li><li><ul><li>n|</li></ul></li></ul>');
+		const tr = new Transaction(document, root, 'c', sel, null);
+		itemBefore(tr, root.querySelectorAll('li')[1]);
+		expect(print(root, tr.sel)).toBe('<ul><li>z</li><li>|<br></li><li><ul><li>n</li></ul></li></ul>');
 	});
 });
