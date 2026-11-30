@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { blockLineBreaks, cleanPaste, cleanPasteResult, textToHtml, textToTable } from '../src/paste/clean';
+import { blockLineBreaks, cleanPaste, cleanPasteResult, ownCopyFragment, textToHtml, textToTable } from '../src/paste/clean';
 
 describe('cleanPaste', () => {
 	it('strips Word markup, styles and classes but keeps semantics', () => {
@@ -174,5 +174,29 @@ describe('blockLineBreaks', () => {
 		expect(once).toBe('<p>a</p>\n<ul>\n<li>b</li>\n<li>c\n<ol>\n<li>d</li>\n</ol>\n</li>\n</ul>\n<h3>e</h3>\n<pre>x\ny</pre>\n');
 		blockLineBreaks(root);
 		expect(root.innerHTML).toBe(once);
+	});
+});
+
+describe('ownCopyFragment (the editor\'s own copy, pasted back)', () => {
+	const html = (f: DocumentFragment) => {
+		const d = document.createElement('div');
+		d.append(f);
+		return d.innerHTML;
+	};
+	it('keeps classes, styles, data attributes, images, media and dividers', () => {
+		const src = '<p class="lead" data-x="1"><span style="color: red;">a</span><img src="a.png" alt="A"></p><hr><video src="v.mp4" controls=""></video>';
+		expect(html(ownCopyFragment(document, src))).toBe(src);
+	});
+	it('keeps an embed its check accepts, drops any other frame', () => {
+		const ok = (f: Element) => (f.getAttribute('src') ?? '').startsWith('https://www.youtube-nocookie.com/');
+		expect(html(ownCopyFragment(document, '<div class="bf-embed"><iframe src="https://www.youtube-nocookie.com/embed/x" title="V"></iframe></div><iframe src="https://evil.example/"></iframe>', ok))).toBe('<div class="bf-embed"><iframe src="https://www.youtube-nocookie.com/embed/x" title="V"></iframe></div>');
+	});
+	it('drops what runs code', () => {
+		expect(html(ownCopyFragment(document, '<a href="javascript:x()" onclick="y()">a</a><script>z()</script><iframe srcdoc="<script>1</script>"></iframe><span style="background: url(x)">b</span>', () => true))).toBe('<a>a</a><iframe></iframe><span>b</span>');
+	});
+	it('keeps an id the page does not have yet (a cut pasted back), drops one it has (a copy)', () => {
+		document.body.insertAdjacentHTML('beforeend', '<p id="taken">t</p>');
+		expect(html(ownCopyFragment(document, '<h2 id="taken">a</h2><h2 id="free">b</h2>'))).toBe('<h2>a</h2><h2 id="free">b</h2>');
+		document.getElementById('taken')!.remove();
 	});
 });

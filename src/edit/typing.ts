@@ -688,7 +688,7 @@ export function insertPlainText(editor: Editor, text: string, label: string): bo
 	return editor.edit(
 		label,
 		(tr) => {
-			insertFragment(tr, parse(tr.doc, markNewTables(textToTable(one) ?? textToHtml(one))));
+			insertFragment(tr, parse(tr.doc, markNewTables(textToTable(one) ?? textToHtml(one))), { plain: true });
 			styleNewTables(tr.root, editor.converter);
 		},
 		{ inserting: true },

@@ -239,7 +239,10 @@ rows('insertFragment: cells into cells', (tr) => insertFragment(tr, frag('<table
 	['<table><tbody><tr><td>a</td><td>b|</td></tr></tbody></table>', '<table><tbody><tr><td>a</td><td>b<table><tbody><tr><td>X</td><td>Y|</td></tr></tbody></table></td></tr></tbody></table>'],
 ]);
 rows('insertFragment: a paragraph and the first cells before their table', (tr) => insertFragment(tr, frag('<p>X</p><table><tbody><tr><td>Y</td></tr></tbody></table>'), { cellsEnd: true }), [
-	['<p>ab|</p><table><tbody><tr><td>c</td></tr></tbody></table>', '<p>abX</p><table><tbody><tr><td>Y|c</td></tr></tbody></table>'],
+	// Over a selection that ended in the table: its cells filled
+	['<p>a[b</p><table><tbody><tr><td>]c</td></tr></tbody></table>', '<p>aX</p><table><tbody><tr><td>Y|c</td></tr></tbody></table>'],
+	// At a caret: any table after it is not the one the cells came from
+	['<p>ab|</p><table><tbody><tr><td>c</td></tr></tbody></table>', '<p>abX</p><table><tbody><tr><td>Y|</td></tr></tbody></table><table><tbody><tr><td>c</td></tr></tbody></table>'],
 ]);
 
 rows('insertFragment: a table', (tr) => insertFragment(tr, frag('<table><tbody><tr><td>t</td></tr></tbody></table>')), [

@@ -1265,12 +1265,15 @@ function mergeLinks(holder: Element): void {
 export function insertFragment(tr: Tr, frag: DocumentFragment, opts: { plain?: boolean; cellsStart?: boolean; cellsEnd?: boolean } = {}): Pos {
 	const root = tr.root;
 	const doc = tr.doc;
+	// The table a selection being pasted over ends in (cells copied up to a cell fill only that one)
+	const endIn = opts.cellsEnd && !isCollapsed(tr.sel) ? domFromPos(root, selRange(tr.sel).to) : null;
+	const endTable = endIn ? (isEl(endIn.node) ? endIn.node : endIn.node.parentElement)?.closest('table') ?? null : null;
 	let p = insertionPoint(tr);
 	let holder = holderOf(root, p);
 	if (!holder) return p;
 	const { inline, blocks, nodes } = blocksOf(doc, frag);
 	// Cells copied from a table, pasted into a cell or before the rest of their table: they fill the cells
-	const cells = !inline && (opts.cellsStart || opts.cellsEnd) ? intoCells(tr, holder, p, blocks, opts) : null;
+	const cells = !inline && (opts.cellsStart || opts.cellsEnd) ? intoCells(tr, holder, p, blocks, opts, endTable) : null;
 	if (cells) return cells;
 	const single = !inline && blocks.length === 1 && tag(blocks[0]) === 'p' && !blocks[0].attributes.length;
 	// A code block takes text: lines become new lines in it
@@ -1506,12 +1509,12 @@ function cellRows(table: Element): Element[][] | null {
  * a cell) pasted back: they fill the cells of the table at the caret, row
  * by row from the caret's cell (a copy that starts in a cell), or from the
  * first cell of the table right after the caret (a copy that ends in a
- * cell, pasted at the end of the block before it). The first cell's
+ * cell, pasted over a selection that ended in that table). The first cell's
  * content goes in at the caret, each other cell's at the start of its
  * cell; the cells are never merged into one. Null (and nothing changed)
  * when the cells don't fit the table, so the table is pasted as one.
  */
-function intoCells(tr: Tr, holder: Element, p: Pos, blocks: Element[], opts: { cellsStart?: boolean; cellsEnd?: boolean }): Pos | null {
+function intoCells(tr: Tr, holder: Element, p: Pos, blocks: Element[], opts: { cellsStart?: boolean; cellsEnd?: boolean }, endTable: Element | null): Pos | null {
 	const root = tr.root;
 	const first = blocks[0];
 	const last = blocks[blocks.length - 1];
@@ -1532,7 +1535,8 @@ function intoCells(tr: Tr, holder: Element, p: Pos, blocks: Element[], opts: { c
 		let top: Element = holder;
 		while (top.parentElement && top.parentElement !== root && roleOf(top.parentElement) !== 'flow') top = top.parentElement;
 		target = top.nextElementSibling;
-		if (!target || tag(target) !== 'table') return null;
+		// Only over a selection that ended in that table: any other table is not where the cells came from
+		if (!target || target !== endTable) return null;
 	} else return null;
 	const to = cellRows(target!);
 	const from = cellRows(pasted);

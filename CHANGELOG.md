@@ -145,7 +145,8 @@ All notable changes to BlockFusion are recorded here. The format follows
   into an item of paragraphs adds items; blocks ending in a heading keep the heading for the text
   after them; pasted content keeps its own formatting instead of taking the styled text's around
   the caret; and adjacent links to the same address join after a paste. The editor's own copies
-  keep their classes and styles when pasted back (made safe first).
+  keep their classes and styles when pasted back (made safe first), and their images, media, dividers
+  and embeds (those the embed providers accept), so moving a video by cut and paste keeps it.
 - Editing fixes after the new editing core: joining two blocks (Backspace or Delete at their edge)
   no longer pulls the second block's text into the first block's last bold, italic, link or
   coloured span; Backspace and Delete next to an icon (an empty element with a class) delete the

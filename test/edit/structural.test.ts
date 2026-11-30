@@ -154,11 +154,11 @@ describe('clipboard', () => {
 		expect(clip(root, 'copy').data['text/html']).toBe('<ul><li>b<ul><li>c</li></ul></li></ul><!--bf:copy-->');
 	});
 
-	it('R2-1 own copies paste as they were copied (styles and classes kept), made safe', async () => {
+	it('R2-1 own copies paste as they were copied (styles, classes, an id the page lacks kept), made safe', async () => {
 		const { ed, root } = await editor('<p>z</p>');
 		caret(root, 'z', 1);
 		clip(root, 'paste', { 'text/html': '<span class="badge" style="color: red;" onclick="x()" id="i">b</span><img src="x" onerror="y()"><script>z()</script><!--bf:copy-->' });
-		expect(ed.doc.rows[0].cols[0].html).toBe('<p>z<span class="badge" style="color: red;">b</span><img src="x"></p>');
+		expect(ed.doc.rows[0].cols[0].html).toBe('<p>z<span class="badge" style="color: red;" id="i">b</span><img src="x"></p>');
 	});
 
 	it('BUG-11 plain text pasted into a code block goes in as lines, the HTML of the copy ignored', async () => {

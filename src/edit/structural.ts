@@ -8,12 +8,14 @@
  * and drag events call `cutSelection`, `pasteTransfer` and `dropFromCanvas`.
  */
 import { markDivider } from '../commands/divider';
+import { providerOf } from '../commands/embed';
+import { embedProviders } from '../plugins/embeds';
 import type { Editor } from '../editor';
 import { CELLS_END_MARK, CELLS_START_MARK, OWN_COPY_MARK, cleanPasteResult, ownCopyFragment, textToHtml, textToTable } from '../paste/clean';
 import { markNewTables, styleNewTables } from '../commands/table';
 import { PENDING_COL, dropTypingLines, stripUiAttrs } from '../ui/canvas';
-import { deleteInline, deleteRange, holderOf, iconBeside, isIcon, itemBefore, insertFragment, insertionPoint, insertLineBreak, insertText, joinBackward, joinForward, splitBlock, atHolderEdge } from './dom';
-import { comparePos, isCollapsed, isNodeSel, posFromDom, resolveSel, readSel, type Pos, type Sel } from './position';
+import { deleteInline, deleteRange, holderOf, iconBeside, isIcon, itemBefore, insertFragment, insertLineBreak, insertText, joinBackward, joinForward, splitBlock, atHolderEdge } from './dom';
+import { comparePos, isCollapsed, isNodeSel, posFromDom, resolveSel, readSel, selRange, type Pos, type Sel } from './position';
 import { isAtom, isBlockRole, isRoot, keepsWhitespace, LIST_TAGS, roleOf, TABLE_PART_TAGS } from './schema';
 import type { EditOptions, Tr } from './transaction';
 import { isComposing, keepSpaceVisible, nativeDeleteOk } from './typing';
@@ -326,9 +328,9 @@ export function cutSelection(editor: Editor, e: ClipboardEvent): void {
 	after(editor);
 }
 
-/** Whether the caret (after the selection is deleted) is in a block that keeps white space (a code block). */
+/** Whether the selection starts in a block that keeps white space (a code block). Changes nothing. */
 function inPre(tr: Tr): boolean {
-	const holder = holderOf(tr.root, insertionPoint(tr));
+	const holder = holderOf(tr.root, selRange(tr.sel).from);
 	return !!holder && keepsWhitespace(holder, tr.root);
 }
 
@@ -368,9 +370,12 @@ export function pasteTransfer(editor: Editor, data: DataTransfer, label: string)
 	const text = data.getData('text/plain');
 	// The editor's own copy: pasted as it was copied (classes, styles, spans kept), only made safe
 	if (html.includes(OWN_COPY_MARK)) {
+		// An embed stays when one of the editor's embed providers takes its address (as it was: a cut pasted back is the same)
+		const providers = embedProviders(editor.options.embeds);
+		const keepFrame = (f: Element) => !!providerOf(f.getAttribute('src') ?? '', providers);
 		editor.edit(label, (tr) => {
 			if (text && inPre(tr)) pasteTextIn(tr, editor, text);
-			else insertFragment(tr, ownCopyFragment(tr.doc, html), { cellsStart: html.includes(CELLS_START_MARK), cellsEnd: html.includes(CELLS_END_MARK) });
+			else insertFragment(tr, ownCopyFragment(tr.doc, html, keepFrame), { cellsStart: html.includes(CELLS_START_MARK), cellsEnd: html.includes(CELLS_END_MARK) });
 		});
 		after(editor);
 		return;

@@ -6,7 +6,7 @@
  */
 import type { Page } from '@playwright/test';
 import { colHtml, load, paste, settle } from '../editing';
-import { expect, test } from './fixture';
+import { YT, YT_SAVED, expect, test } from './fixture';
 
 const M = 'ControlOrMeta';
 const T = (rows: string) => `<table class="table"><tbody>${rows}</tbody></table>`;
@@ -44,7 +44,21 @@ const FIXTURES: Array<[string, string]> = [
 	['out of a styled span', '<p>x<span style="color: red;">r[e</span>d]</p>'],
 	['a classed span', '<p>[x<span class="badge">b</span>]y</p>'],
 	['styled span into a paragraph', '<p><span style="color: red;">a[b</span></p><p>c]d</p>'],
+	// Embeds, images, dividers: moved by cut and paste, never lost
+	['an embed between paragraphs', `<p>a[b</p>${YT}<p>c]d</p>`],
+	['an image', '<p>a[b <img src="../demo/test-image.png" alt="A test"> c]d</p>'],
+	['a divider', '<p>a[b</p><hr><p>c]d</p>'],
 ];
+
+/**
+ * Cut and pasted back where cells copied up to a cell would have to fill the
+ * table after the caret: a paste at a caret never fills a table it wasn't
+ * copied over (it may be any table), so the cells come back as a table of
+ * their own before it. Nothing is lost.
+ */
+const CUT_ASIDE: Record<string, string> = {
+	'paragraph into a table': `<p>ab</p>${T('<tr><td>c</td></tr>')}${T('<tr><td>d</td><td>e</td></tr>')}`,
+};
 
 const run = async (page: Page, html: string, keys: string[]) => {
 	await load(page, html);
@@ -57,14 +71,40 @@ const run = async (page: Page, html: string, keys: string[]) => {
 };
 
 for (const [name, html] of FIXTURES) {
-	const want = html.replace(/[[\]]/g, '');
+	const want = html.replace(/[[\]]/g, '').replace(YT, YT_SAVED);
 	test(`copy then paste over the selection changes nothing: ${name}`, async ({ page }) => {
 		expect(await run(page, html, [`${M}+c`, `${M}+v`])).toBe(want);
 	});
 	test(`cut then paste gives it back: ${name}`, async ({ page }) => {
-		expect(await run(page, html, [`${M}+x`, `${M}+v`])).toBe(want);
+		expect(await run(page, html, [`${M}+x`, `${M}+v`])).toBe(CUT_ASIDE[name] ?? want);
 	});
 }
+
+test('a selected embed cut and pasted back is the same embed', async ({ page }) => {
+	await load(page, `<p>ab</p>${YT}<p>cd</p>`);
+	await page.frameLocator('iframe.bf-canvas').locator('[data-bf-embed]').click();
+	await settle(page, 200);
+	for (const k of [`${M}+x`, `${M}+v`]) {
+		await page.keyboard.press(k);
+		await settle(page, 100);
+	}
+	expect(await colHtml(page)).toBe(`<p>ab</p>${YT_SAVED}<p>cd</p>`);
+});
+
+test('cells copied up to a cell, pasted at a caret before another table: a table of their own, the other table untouched', async ({ page }) => {
+	const other = T('<tr><td>x</td><td>y</td></tr>');
+	await load(page, `<p>a[b</p>${T('<tr><td>c]d</td><td>e</td></tr>')}<p>z</p>${other}`);
+	await page.keyboard.press(`${M}+c`);
+	await settle(page);
+	await page.evaluate(() => {
+		const d = (window as any).ed.canvas.doc as Document;
+		const z = Array.from(d.querySelectorAll('[data-bf-content] p')).find((p) => p.textContent === 'z')!;
+		d.getSelection()!.collapse(z.firstChild!, 1);
+	});
+	await page.keyboard.press(`${M}+v`);
+	await settle(page, 150);
+	expect(await colHtml(page)).toBe(`<p>ab</p>${T('<tr><td>cd</td><td>e</td></tr>')}<p>zb</p>${T('<tr><td>c</td></tr>')}${other}`);
+});
 
 test('R2-16 a list pasted into an item of paragraphs adds items to its list', async ({ page }) => {
 	await load(page, '<ul><li><p>ab|</p></li></ul>');

@@ -47,22 +47,24 @@ function isSafeUrl(url: string): boolean {
 
 /**
  * The editor's own copy (OWN_COPY_MARK) as a fragment, made safe: it is
- * pasted as it was copied, classes, styles and spans kept, but clipboard
- * HTML can come from anywhere, so nothing that runs or loads code stays
- * (scripts, frames, forms, event handlers, unsafe addresses and styles),
- * and ids go (they would be repeated).
+ * pasted as it was copied (classes, styles, spans, data attributes, images,
+ * media and the embeds `keepFrame` accepts kept), but clipboard HTML can
+ * come from anywhere, so nothing that runs code stays (scripts, other
+ * frames, forms, event handlers, unsafe addresses and styles). An id goes
+ * only when the page already has it (a copy; a cut pasted back keeps it).
  */
-export function ownCopyFragment(doc: Document, html: string): DocumentFragment {
+export function ownCopyFragment(doc: Document, html: string, keepFrame: (frame: Element) => boolean = () => false): DocumentFragment {
 	const t = doc.createElement('template');
 	t.innerHTML = html;
 	for (const el of Array.from(t.content.querySelectorAll('*'))) {
-		if (DROP.has(el.localName) || /^(i?frame|frameset|base|applet|audio|video|source|track|canvas)$/.test(el.localName)) {
+		const name = el.localName;
+		if ((DROP.has(name) && name !== 'iframe') || /^(frame|frameset|base|applet)$/.test(name) || (name === 'iframe' && !keepFrame(el))) {
 			el.remove();
 			continue;
 		}
 		for (const a of Array.from(el.attributes)) {
 			const n = a.name.toLowerCase();
-			if (n === 'id' || n.startsWith('on') || n === 'srcdoc' || (/^(href|src|cite|action|formaction|xlink:href|poster)$/.test(n) && !isSafeUrl(a.value)) || (n === 'style' && /url\s*\(|expression|javascript:/i.test(a.value))) el.removeAttribute(a.name);
+			if ((n === 'id' && doc.getElementById(a.value)) || n.startsWith('on') || n === 'srcdoc' || (/^(href|src|cite|action|formaction|xlink:href|poster)$/.test(n) && !isSafeUrl(a.value)) || (n === 'style' && /url\s*\(|expression|javascript:/i.test(a.value))) el.removeAttribute(a.name);
 		}
 	}
 	return t.content;

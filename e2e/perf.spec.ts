@@ -14,8 +14,9 @@ test('bundle stays within its size budget', async ({}, info) => {
 	// 137-161: the new editing core (src/edit) built beside the legacy execCommand code (160.5KB at its largest);
 	// 154: the rewritten editing core alone, the legacy code and phase flags removed (152.5KB);
 	// 156: fixes from the first bug hunt on the new core (joins, dividers, icons, table arrows, clipboard) (154KB).
+	// 160: round-2 hunt fixes: clipboard context, cell paste, composition, table and divider navigation (157.2KB).
 	// CSS 9: the glass skin's chips, rims and sheen (8.2KB with them)
-	expect(gz('dist/blockfusion.js')).toBeLessThan(156 * 1024);
+	expect(gz('dist/blockfusion.js')).toBeLessThan(160 * 1024);
 	expect(gz('dist/blockfusion.css')).toBeLessThan(9 * 1024);
 	expect(gz('dist/blockfusion-assistant.js')).toBeLessThan(24 * 1024);
 });
