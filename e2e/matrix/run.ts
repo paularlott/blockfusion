@@ -161,6 +161,10 @@ export async function runCell(page: Page, cell: Cell, opts: RunOptions & { expec
 		const ed = (window as any).ed;
 		const content = ed.canvas.content(ed.getDoc().rows[0].cols[c].id) as HTMLElement;
 		(window as any).__bfLiveBefore = Array.from(content.children).map((e) => e.outerHTML);
+		// Oracle 4 by cache identity too: each top-level block's saved HTML, cached by the read-back
+		ed.readCol(ed.getDoc().rows[0].cols[c].id);
+		const cached = (window as any).BlockFusion.internals.cachedBlock;
+		(window as any).__bfCacheBefore = Array.from(content.children).map((el) => ({ el, html: cached(el) as string | undefined }));
 	}, col0);
 	// The selection part of oracle 6 needs undo and redo to be the run's own: not for operations that undo
 	const selTracked = !op.steps.some((x) => 'undo' in x || 'redo' in x);
@@ -173,7 +177,7 @@ export async function runCell(page: Page, cell: Cell, opts: RunOptions & { expec
 
 	// 2, 3, 4, 8 and 10: in the page
 	const inPage = await page.evaluate(
-		([initial, final, col, touched, reach, styles, pressedWant, clipboardWant, opKind]) => {
+		([initial, final, col, touched, reach, styles, pressedWant, clipboardWant, opKind, tracked]) => {
 			const t = (window as any).bfTest;
 			const ed = (window as any).ed;
 			const v: Array<{ oracle: string; message: string }> = [];
@@ -203,6 +207,17 @@ export async function runCell(page: Page, cell: Cell, opts: RunOptions & { expec
 				if (i === col && wide) v.push(...t.checkLocality(h, final[i], wide, document));
 				else if (i !== col && h !== final[i]) v.push({ oracle: 'locality', message: `column ${i} changed` });
 			});
+			// ... and by the block cache: a block outside the reach is the same element, never re-serialised
+			// (only where the live blocks are the fixture's blocks one for one, and the operation has no undo)
+			const kept = (window as any).__bfCacheBefore as Array<{ el: Element; html?: string }> | undefined;
+			if (content && wide && kept && tracked && kept.length === t.topBlocks(initial[col], document).length) {
+				const cached = (window as any).BlockFusion.internals.cachedBlock;
+				ed.readCol(ed.getDoc().rows[0].cols[col].id);
+				kept.forEach(({ el, html }, i) => {
+					if (i >= wide.from && i <= wide.to) return;
+					if (!content.contains(el) || html === undefined || cached(el) !== html) v.push({ oracle: 'locality', message: `block ${i} was not touched but was ${content.contains(el) ? 'serialised again' : 'replaced'} (block cache)` });
+				});
+			}
 			// 8: the toolbar against the marks at a caret (or as the row says)
 			const pressed: Record<string, boolean> = {};
 			// (a row may also name other commands: block type, list, quote and alignment state)
@@ -222,7 +237,7 @@ export async function runCell(page: Page, cell: Cell, opts: RunOptions & { expec
 			}
 			return v;
 		},
-		[loaded.initial, final, col, loaded.touched, op.reach ?? {}, op.styles ?? [], opts.pressed ?? null, opts.clipboard ?? null, op.kind] as const,
+		[loaded.initial, final, col, loaded.touched, op.reach ?? {}, op.styles ?? [], opts.pressed ?? null, opts.clipboard ?? null, op.kind, selTracked] as const,
 	);
 	for (const v of inPage) if (!skip.has(v.oracle as Oracle)) out.push(v);
 

@@ -4,6 +4,7 @@
  * contenteditable region; rows and columns get focusable handles; raw code
  * shows as a placeholder with an optional sandboxed preview.
  */
+import { cachedBlock } from '../edit/serialise';
 import type { Converter } from '../converters/types';
 import { escapeAttr } from '../converters/html';
 import type { Editor } from '../editor';
@@ -57,6 +58,10 @@ export class Canvas {
 	readonly nav: CaretNav;
 	private resizeObs?: ResizeObserver;
 	private resizeFrame = 0;
+	/** The page width layoutControls last placed the controls for. */
+	private controlsWidth = -1;
+	/** Content elements by column id (checked on use, so a re-render can't leave a stale one). */
+	private contentById = new Map<string, HTMLElement>();
 	private emptyObs?: MutationObserver;
 	private siteTheme: SiteTheme | null = null;
 	private colorMode: ColorMode = 'light';
@@ -182,12 +187,15 @@ export class Canvas {
 				this.resizeFrame = requestAnimationFrame(() => {
 					this.resizeFrame = 0;
 					this.fitHeight();
-					this.layoutControls();
+					// The controls depend on the page's width only: a page that just grew
+					// taller (a line typed, Enter) keeps them where they are
+					if (this.root.clientWidth !== this.controlsWidth) this.layoutControls();
 				});
 			});
 			this.resizeObs.observe(this.root);
-			// The page's width (the window resized): controls are placed again
-			this.win.addEventListener('resize', () => this.layoutControls(), { passive: true });
+			// The page's width (the window resized): controls are placed again. Not
+			// when only the height changed (fitHeight growing the iframe as text is typed)
+			this.win.addEventListener('resize', () => this.root.clientWidth !== this.controlsWidth && this.layoutControls(), { passive: true });
 		}
 	}
 
@@ -555,18 +563,48 @@ export class Canvas {
 		if (bar) bar.replaceWith(this.renderAddBar());
 	}
 
-	/** Replace one column's content without re-rendering (undo of typing). */
+	/**
+	 * Replace one column's content without re-rendering (undo of typing).
+	 * Only the top-level nodes that differ are replaced: the blocks undo
+	 * doesn't change stay the same elements (their saved HTML stays cached,
+	 * and a long column isn't rebuilt).
+	 */
 	setColContent(colId: string, html: string, conv: Converter): boolean {
 		const el = this.content(colId);
 		if (!el) return false;
-		el.innerHTML = conv.mapHtml(html, 'out') || '<p><br></p>';
+		const t = el.ownerDocument.createElement('template');
+		t.innerHTML = conv.mapHtml(html, 'out') || '<p><br></p>';
+		const fresh = Array.from(t.content.childNodes);
+		const live = Array.from(el.childNodes);
+		// The same node, or a block whose saved HTML (cached, editor-only attributes off) is this one's
+		const plain = el.ownerDocument.createElement('template');
+		plain.innerHTML = html;
+		const saved = Array.from(plain.content.childNodes).map((n) => (n.nodeType === 1 ? (n as Element).outerHTML : null));
+		const same = (i: number, n: Node) => fresh[i].isEqualNode(n) || (saved.length === fresh.length && n.nodeType === 1 && saved[i] !== null && cachedBlock(n as Element) === saved[i]);
+		let a = 0;
+		while (a < fresh.length && a < live.length && same(a, live[a])) a++;
+		let z = 0;
+		while (z < fresh.length - a && z < live.length - a && same(fresh.length - 1 - z, live[live.length - 1 - z])) z++;
+		const gone = live.slice(a, live.length - z);
+		const next = live[live.length - z] ?? null;
+		for (const n of gone) n.remove();
+		const frag = el.ownerDocument.createDocumentFragment();
+		frag.append(...fresh.slice(a, fresh.length - z));
+		el.insertBefore(frag, next);
 		return true;
 	}
 
 	/* --------------------------------------------------------- lookups */
 
 	content(colId: string): HTMLElement | null {
-		return this.doc?.querySelector(`[data-bf-content="${CSS.escape(colId)}"]`) ?? null;
+		if (!this.doc) return null;
+		// Looked up on every key: a query over the whole page costs more the longer the page
+		const known = this.contentById.get(colId);
+		if (known && known.isConnected && known.ownerDocument === this.doc && known.getAttribute('data-bf-content') === colId) return known;
+		const el = this.doc.querySelector<HTMLElement>(`[data-bf-content="${CSS.escape(colId)}"]`);
+		if (el) this.contentById.set(colId, el);
+		else this.contentById.delete(colId);
+		return el;
 	}
 
 	colEl(colId: string): HTMLElement | null {
@@ -917,23 +955,37 @@ export class Canvas {
 	/**
 	 * The "+" buttons stay centred on their row's edges. A column handle on
 	 * the top edge that would sit under the top "+" (a column boundary near
-	 * the middle of the row) moves left, clear of it.
+	 * the middle of the row) moves left, clear of it. Returned as three steps
+	 * (clear, measure, place) for layoutControls to run around its own reads.
 	 */
-	private layoutGaps(): void {
+	private layoutGaps(): Array<() => void> {
+		const writes: Array<() => void> = [];
+		const rows: Array<{ row: HTMLElement; top: boolean; handles: HTMLElement[] }> = [];
 		for (const row of Array.from(this.root.querySelectorAll<HTMLElement>(':scope > [data-bf-row]'))) {
-			const top = row.querySelector<HTMLElement>(':scope > .bf-gap-top');
-			const handles = Array.from(row.querySelectorAll<HTMLElement>(':scope > [data-bf-col] > .bf-col-handle'));
-			for (const h of handles) h.style.removeProperty('--bf-nudge');
-			if (!top) continue;
-			const r = row.getBoundingClientRect();
-			const centre = r.left + r.width / 2;
-			// The "+" with a little space either side
-			const [a, z] = [centre - 12 - 6, centre + 12 + 6];
-			for (const h of handles) {
-				const hr = h.getBoundingClientRect();
-				if (hr.width && hr.right > a && hr.left < z) h.style.setProperty('--bf-nudge', `${Math.ceil(hr.right - a)}px`);
-			}
+			rows.push({ row, top: !!row.querySelector(':scope > .bf-gap-top'), handles: Array.from(row.querySelectorAll<HTMLElement>(':scope > [data-bf-col] > .bf-col-handle')) });
 		}
+		// Reads after the handles are back in place, writes after every read: one layout, not one a row
+		return [
+			() => {
+				for (const { handles } of rows) for (const h of handles) h.style.removeProperty('--bf-nudge');
+			},
+			() => {
+				for (const { row, top, handles } of rows) {
+					if (!top) continue;
+					const r = row.getBoundingClientRect();
+					const centre = r.left + r.width / 2;
+					// The "+" with a little space either side
+					const [a, z] = [centre - 12 - 6, centre + 12 + 6];
+					for (const h of handles) {
+						const hr = h.getBoundingClientRect();
+						if (hr.width && hr.right > a && hr.left < z) writes.push(() => h.style.setProperty('--bf-nudge', `${Math.ceil(hr.right - a)}px`));
+					}
+				}
+			},
+			() => {
+				for (const w of writes) w();
+			},
+		];
 	}
 
 	/**
@@ -942,6 +994,9 @@ export class Canvas {
 	 */
 	layoutControls(): void {
 		if (!this.doc) return;
+		const [unnudge, measure, nudge] = this.layoutGaps();
+		unnudge();
+		const grips: Array<[HTMLElement, boolean]> = [];
 		for (const grip of Array.from(this.root.querySelectorAll<HTMLElement>('.bf-col-grip'))) {
 			const col = grip.parentElement!;
 			let next = col.nextElementSibling;
@@ -952,9 +1007,12 @@ export class Canvas {
 				const b = next.getBoundingClientRect();
 				beside = a.width > 0 && b.width > 0 && Math.abs(a.top - b.top) < 2 && b.left >= a.right - 2;
 			}
-			grip.classList.toggle('bf-grip-off', !beside);
+			grips.push([grip, beside]);
 		}
-		this.layoutGaps();
+		measure();
+		this.controlsWidth = this.root.clientWidth;
+		for (const [grip, beside] of grips) grip.classList.toggle('bf-grip-off', !beside);
+		nudge();
 	}
 
 	/** Forget the remembered caret (after deselecting). */

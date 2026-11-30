@@ -20,6 +20,7 @@ import { checkHtml } from './a11y/page-check';
 import { webSpeechDictation } from './plugins/dictation';
 import { deleteRecord, purgeAll } from './plugins/drafts-store';
 import type { EditorOptions, Plugin } from './types';
+import { cachedBlock } from './edit/serialise';
 
 registerBuiltinConverters();
 
@@ -56,6 +57,12 @@ export const drafts = Object.freeze({
 	clear: (id: string): Promise<void> => deleteRecord(id),
 	purge: (): Promise<void> => purgeAll(),
 });
+
+/**
+ * Editor internals the browser tests check (not a stable API): the saved
+ * HTML cached for a top-level block of a column, if it is cached.
+ */
+export const internals = Object.freeze({ cachedBlock });
 
 /** Add a plugin to every editor created from now on (add-ons such as blockfusion-assistant call it). */
 export function use(plugin: Plugin): void {

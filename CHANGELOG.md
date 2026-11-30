@@ -54,6 +54,16 @@ All notable changes to BlockFusion are recorded here. The format follows
 
 ### Changed
 
+- Typing, Enter and Backspace on a long page cost about the same as on a short one: a column is
+  read back block by block with each unchanged block's HTML cached, a text undo step holds only the
+  changed column's HTML (no copy of the whole page), the canvas places its row and column controls
+  again only when its width changes, and the word count, outline and saved HTML reuse what didn't
+  change. Enter on a 1,000-row page went from about 430 ms to under 10 ms in Chrome.
+- Undo steps for typing follow explicit rules: a run of typing (or of deleting) is one step while
+  the caret carries on from where it stopped, in the same column, with no pause over a second;
+  moving the caret, even within a paragraph, switching between typing and deleting, or Enter starts
+  a new step. An input method's composition is never split.
+
 - Enter, Shift+Enter, Backspace and Delete at the edge of a block or over a selection, cut, paste
   and dragging text within the page are now done by the editor rather than the browser, so every
   browser gives the same HTML (one undo step each). Enter follows the place it is pressed in: an

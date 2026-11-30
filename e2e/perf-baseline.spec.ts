@@ -1,6 +1,6 @@
 /**
- * Cost per key on long pages, against the baseline recorded before the
- * editing core was changed (e2e/perf-baseline.json, CORE-PLAN.md P0 and P7).
+ * Cost per key on long pages, against the recorded baseline
+ * (e2e/perf-baseline.json: P0's, re-recorded by P7 for P8 to compare with).
  *
  *   BF_PERF=record  npx playwright test e2e/perf-baseline.spec.ts --workers=1
  *   BF_PERF=compare npx playwright test e2e/perf-baseline.spec.ts --workers=1
@@ -58,6 +58,10 @@ function read(): Baseline {
 	return existsSync(FILE) ? JSON.parse(readFileSync(FILE, 'utf8')) : { note: '', results: {} };
 }
 
+// A trace snapshots the whole page on every key Playwright sends, a cost that grows with the
+// page and is not the editor's (P0's baseline included it: about 70 ms a key at 1000 rows)
+test.use({ trace: 'off' });
+
 test.describe('per-key cost against the baseline', () => {
 	test.skip(!MODE, 'Timings: run with BF_PERF=record or BF_PERF=compare, one worker');
 	test.describe.configure({ timeout: 180_000 });
@@ -92,7 +96,7 @@ test.describe('per-key cost against the baseline', () => {
 			console.log(`${info.project.name} ${s.id}: typing ${got.type} ms, Enter ${got.enter} ms, Backspace ${got.backspace} ms a key`);
 			if (MODE === 'record') {
 				const b = read();
-				b.note = 'ms a key (wall time, Playwright keyboard, one frame included), recorded before the editing core changed (P0). Compare on the same machine.';
+				b.note = `ms a key (wall time, Playwright keyboard, one frame included, no trace), recorded ${process.env.BF_PERF_LABEL ?? 'after P7'}. Compare on the same machine.`;
 				(b.results[info.project.name] ??= {})[s.id] = got;
 				writeFileSync(FILE, JSON.stringify(b, null, '\t') + '\n');
 				return;

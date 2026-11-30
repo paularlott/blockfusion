@@ -139,6 +139,9 @@ html.bf-resizing, html.bf-resizing * { cursor: col-resize !important; user-selec
 }
 .bf-gap-add:focus-visible { outline: 3px solid var(--bf-c-ring) !important; outline-offset: 2px !important; }
 html.bf-moving .bf-gap-add, html.bf-resizing .bf-gap-add { opacity: 0 !important; pointer-events: none !important; }
+/* Outside the active row the "+" buttons and resize grips (mouse extras, out of the tab order) are
+   not drawn at all: hidden but laid out, the thousands of them on a long page cost every frame */
+[data-bf-row]:not(.bf-active) > .bf-gap-add:not(:focus):not([aria-expanded="true"]), [data-bf-row]:not(.bf-active) > [data-bf-col] > .bf-col-grip { display: none !important; }
 
 /* Raw HTML/JavaScript placeholders. */
 .bf-raw-box {

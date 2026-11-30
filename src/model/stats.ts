@@ -10,7 +10,7 @@
  * Only text in rich columns counts: code rows and `pre` blocks are left out.
  */
 import { fragment } from '../converters/html';
-import type { Doc } from './types';
+import type { Col, Doc } from './types';
 
 export interface TextStats {
 	words: number;
@@ -70,6 +70,17 @@ export function textOf(html: string | Element): string {
 	return root.textContent ?? '';
 }
 
+/** Counts by column object, kept while its HTML is the same: after a keystroke only that column is counted again. */
+const counted = new WeakMap<Col, { html: string; stats: TextStats }>();
+
+function colStats(col: Col): TextStats {
+	const hit = counted.get(col);
+	if (hit && hit.html === col.html) return hit.stats;
+	const stats = countText(textOf(col.html));
+	counted.set(col, { html: col.html, stats });
+	return stats;
+}
+
 /** Words, characters and reading time for the page's text. */
 export function docWordCount(doc: Doc): WordCount {
 	let words = 0;
@@ -77,7 +88,7 @@ export function docWordCount(doc: Doc): WordCount {
 	for (const row of doc.rows) {
 		for (const col of row.cols) {
 			if (col.kind !== 'rich') continue;
-			const t = countText(textOf(col.html));
+			const t = colStats(col);
 			words += t.words;
 			characters += t.characters;
 		}

@@ -77,7 +77,10 @@ export function pathOf(root: Element, el: Element): number[] {
 	const path: number[] = [];
 	for (let n: Element = el; n !== root; n = n.parentElement!) {
 		if (!n.parentElement) throw new Error('pathOf: element is not inside root');
-		path.unshift(Array.prototype.indexOf.call(n.parentElement.children, n));
+		// (Counting siblings: an indexOf over a live HTMLCollection is many times slower in a long column)
+		let i = 0;
+		for (let p = n.previousElementSibling; p; p = p.previousElementSibling) i++;
+		path.unshift(i);
 	}
 	return path;
 }
@@ -580,9 +583,21 @@ function contentOf(node: Node | null): Element | null {
 	return null;
 }
 
+/** Column content elements found by colRoot, by document and id (checked on use). */
+const roots = new WeakMap<Document, Map<string, Element>>();
+
 /** The column content element for a column id. */
 export function colRoot(doc: Document, col: string): Element | null {
-	for (const el of Array.from(doc.querySelectorAll('[data-bf-content]'))) if (el.getAttribute('data-bf-content') === col) return el;
+	// Called for every selection written: remembered, so it doesn't scan every column on a long page
+	let known = roots.get(doc);
+	const hit = known?.get(col);
+	if (hit && hit.isConnected && hit.ownerDocument === doc && hit.getAttribute('data-bf-content') === col) return hit;
+	for (const el of Array.from(doc.querySelectorAll('[data-bf-content]'))) {
+		if (el.getAttribute('data-bf-content') !== col) continue;
+		if (!known) roots.set(doc, (known = new Map()));
+		known.set(col, el);
+		return el;
+	}
 	return null;
 }
 

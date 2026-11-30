@@ -103,7 +103,8 @@ export const OPERATIONS: Operation[] = [
 	{ id: 'ul', description: 'Bulleted list', kind: 'block', steps: [{ press: 'ControlOrMeta+Shift+8' }], reach: LIST_JOIN },
 	{ id: 'ol', description: 'Numbered list', kind: 'block', steps: [{ press: 'ControlOrMeta+Shift+7' }], reach: LIST_JOIN },
 	{ id: 'ul-ol', description: 'Bulleted then numbered list', kind: 'block', steps: [{ press: 'ControlOrMeta+Shift+8' }, { press: 'ControlOrMeta+Shift+7' }], reach: LIST_JOIN },
-	{ id: 'ul-off', description: 'Bulleted list on and off', kind: 'block', steps: [{ press: 'ControlOrMeta+Shift+8' }, { press: 'ControlOrMeta+Shift+8' }] },
+	{ id: 'ul-off', description: 'Bulleted list on and off', kind: 'block', steps: [{ press: 'ControlOrMeta+Shift+8' }, { press: 'ControlOrMeta+Shift+8' }], // (the new list joins a list next to it, which it splits off again)
+		reach: { before: 1, after: 1 } },
 	{ id: 'indent', description: 'Increase indent', kind: 'block', steps: [{ exec: 'indent' }], styles: ['margin-left'] },
 	{ id: 'outdent', description: 'Decrease indent', kind: 'block', steps: [{ exec: 'outdent' }], styles: ['margin-left'] },
 	{ id: 'quote', description: 'Quote (on or off)', kind: 'block', steps: [{ press: 'ControlOrMeta+Shift+9' }] },

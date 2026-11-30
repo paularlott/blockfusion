@@ -33,7 +33,7 @@ export const outlinePlugin: Plugin = {
 
 		const rebuild = () => {
 			if (!list || editor.openPanel !== ID) return;
-			const items = docOutline(editor.getDoc());
+			const items = docOutline(editor.doc);
 			// Keep the place in the list if focus is in it
 			const had = list.contains(document.activeElement);
 			const at = had ? Array.from(list.querySelectorAll('button')).indexOf(document.activeElement as HTMLButtonElement) : -1;

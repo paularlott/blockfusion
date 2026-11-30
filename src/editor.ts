@@ -50,7 +50,7 @@ import { validate } from './edit/schema';
 import { normalise, type NormaliseCtx } from './edit/normalise';
 import { normaliseSel } from './edit/sel-points';
 import { serialiseCol } from './edit/serialise';
-import { Transaction, savedSel, sameBlock, touchedByMutations, type EditOptions, type Tr } from './edit/transaction';
+import { Transaction, savedSel, touchedByMutations, type EditOptions, type Tr } from './edit/transaction';
 import { CanvasDrag } from './ui/drag';
 import { deepActiveElement } from './ui/dialog';
 import { h, isMac } from './ui/dom';
@@ -228,8 +228,6 @@ export class Editor {
 	private spotBefore: { col: string; sel: Sel | null } | null = null;
 	/** The column's span styles before a browser edit that can join blocks (see tidySpans). */
 	private spanSnap: { col: string; snap: SpanSnapshot } | null = null;
-	/** The block the last typing ended in (a saved path), so typing elsewhere starts a new undo step. */
-	private typedAt: { col: string; block: number[] } | null = null;
 	private syncTimer = 0;
 	private destroyed = false;
 
@@ -588,14 +586,16 @@ export class Editor {
 		this.storedMarks = null;
 		const e = this.history.undo();
 		if (!e) return this.announce('Nothing to undo');
-		this.restore(e.before, `Undone: ${e.label}`, e.caret?.before);
+		if (e.text) this.restoreText(e.text.map((c) => [c.col, c.before] as const).reverse(), `Undone: ${e.label}`, e.caret?.before);
+		else this.restore(e.before!, `Undone: ${e.label}`, e.caret?.before);
 	}
 
 	redo(): void {
 		this.storedMarks = null;
 		const e = this.history.redo();
 		if (!e) return this.announce('Nothing to redo');
-		this.restore(e.after, `Redone: ${e.label}`, e.caret?.after);
+		if (e.text) this.restoreText(e.text.map((c) => [c.col, c.after] as const), `Redone: ${e.label}`, e.caret?.after);
+		else this.restore(e.after!, `Redone: ${e.label}`, e.caret?.after);
 	}
 
 	announce(message: string): void {
@@ -960,10 +960,9 @@ export class Editor {
 				const p = ensureCaretBlock(root, sel.anchor);
 				sel = { col, anchor: p, focus: p };
 			}
-			// 4. A new history step, unless typing carries on (commitCol decides)
-			const mergeKey = opts.merge ? `type:${col}` : undefined;
+			// 4. A new history step, unless typing carries on (the history decides: same kind, column and caret)
+			const mergeKey = opts.merge ? `${opts.merge}:${col}` : undefined;
 			if (!mergeKey) this.history.seal();
-			const before = clone(this.doc);
 			// The iframe keeps its active element while focus is outside it (the
 			// toolbar, a dialog): focus again unless the canvas really has focus
 			if (doc.activeElement !== root || !doc.hasFocus()) root.focus({ preventScroll: true });
@@ -1000,7 +999,7 @@ export class Editor {
 			if (!legacy) writeSel(doc, tr.sel);
 			this.canvas.sel = tr.sel;
 			// 7, 8. Into the model, and one history step with the selection before and after
-			this.commitCol(col, label, before, mergeKey, selBefore, savedSel(root, tr.sel));
+			this.commitCol(col, label, mergeKey, selBefore, savedSel(root, tr.sel));
 			// 9. Stored marks last only as long as the op says
 			if (tr.marksSet) this.storedMarks = tr.marks;
 			else if (!opts.keepMarks) this.storedMarks = null;
@@ -1066,17 +1065,21 @@ export class Editor {
 	}
 
 	/**
-	 * A column's changed content into the model, as a history step. `was` and
-	 * `now` are the selection before and after, as saved positions (see
-	 * savedSel); without `now` the live selection is read. Unchanged content
-	 * records nothing.
+	 * A column's changed content into the model, as a history step holding
+	 * that column's saved HTML before and after (no copy of the document).
+	 * `was` and `now` are the selection before and after, as saved positions
+	 * (see savedSel); without `now` the live selection is read. `mergeKey`
+	 * (`typing:<col>` or `delete:<col>`) joins the open typing run when the
+	 * caret carries on from where it ended (src/history/history.ts).
+	 * Unchanged content records nothing.
 	 */
-	private commitCol(colId: string, label: string, before: Doc, mergeKey?: string, was?: Sel | null, now?: Sel | null): void {
+	private commitCol(colId: string, label: string, mergeKey?: string, was?: Sel | null, now?: Sel | null, composing = false): void {
 		if (colId === PENDING_COL) return this.startFromPending(mergeKey !== undefined);
 		const html = this.readCol(colId);
 		const ref = findCol(this.doc, colId);
 		this.caretBefore = null;
 		if (html === null || !ref || ref.col.html === html) return;
+		const before = ref.col.html;
 		ref.col.html = html;
 		const root = this.canvas.content(colId)!;
 		let after = now;
@@ -1084,11 +1087,8 @@ export class Editor {
 			const live = this.canvas.selIn(colId);
 			after = live && savedSel(root, live);
 		}
-		// Typing goes on as one undo step only in the same block: a caret moved to another cell or paragraph starts a new one
-		if (mergeKey && was && this.typedAt && (this.typedAt.col !== colId || !sameBlock({ block: this.typedAt.block, offset: 0 }, was.focus))) this.history.seal();
-		this.typedAt = after ? { col: colId, block: after.focus.block } : null;
 		const caret = { col: colId, before: was ?? undefined, after: after ?? undefined };
-		this.history.record(label, before, this.doc, { mergeKey, caret });
+		this.history.recordText(label, { col: colId, before, after: html }, { mergeKey, caret, composing });
 		this.changed();
 	}
 
@@ -1122,17 +1122,53 @@ export class Editor {
 				focus: { kind: 'col', id: col.id, offset },
 				// Not mid-word while typing: the caret staying put says enough
 				announce: typing ? '' : 'Row added',
-				mergeKey: typing ? `type:${col.id}` : undefined,
+				mergeKey: typing ? `typing:${col.id}` : undefined,
 			},
 		);
 	}
 
 	/** Typing with an input method: the empty page's typing area waits for the composed text. */
 	onCanvasCompositionEnd(e: Event): void {
-		if (this.canvas.colOf(e.target as Node) === PENDING_COL) this.commitCol(PENDING_COL, 'Typing', this.doc, 'type:');
+		if (this.canvas.colOf(e.target as Node) === PENDING_COL) this.commitCol(PENDING_COL, 'Typing', 'typing:');
 		// Composed into stored marks: the caret's placeholder goes, as part of the same typing step
 		const col = endComposition(this);
-		if (col && col !== PENDING_COL) this.commitCol(col, 'Typing', clone(this.doc), `type:${col}`);
+		if (col && col !== PENDING_COL) this.commitCol(col, 'Typing', `typing:${col}`, undefined, undefined, true);
+	}
+
+	/** Undo from the toolbar (or a chat's undo button) keeps focus there, so it can be pressed again. */
+	private focusOutside(): boolean {
+		const active = deepActiveElement();
+		return !!active && active.ownerDocument === document && active !== document.body;
+	}
+
+	/**
+	 * Undo or redo of a text entry: each column's HTML put back, in the model
+	 * and in its content element, nothing else touched or copied.
+	 */
+	private restoreText(cols: ReadonlyArray<readonly [string, string]>, message: string, caret?: Sel): void {
+		marksChanged(this);
+		const keepFocus = this.focusOutside();
+		let last: string | null = null;
+		for (const [id, html] of cols) {
+			const ref = findCol(this.doc, id);
+			if (!ref) continue;
+			ref.col.html = html;
+			this.canvas.setColContent(id, html, this.converter);
+			last = id;
+		}
+		this.placeAfterRestore(keepFocus, caret, last);
+		this.announce(message);
+		this.toolbar.update();
+		this.changed();
+	}
+
+	/** Focus after undo or redo changed only text: the step's selection, else the last column changed. */
+	private placeAfterRestore(keepFocus: boolean, caret: Sel | undefined, last: string | null): void {
+		if (keepFocus) {
+			/* focus stays in the toolbar or chat */
+		} else if (caret && this.canvas.content(caret.col) && this.canvas.placeSel(caret)) {
+			/* the selection the step had */
+		} else if (last) this.canvas.focusCol(last);
 	}
 
 	private restore(target: Doc, message: string, caret?: Sel): void {
@@ -1140,8 +1176,7 @@ export class Editor {
 		const prev = this.doc;
 		this.doc = this.fitDoc(clone(target));
 		const active = deepActiveElement();
-		// Undo from the toolbar (or a chat's undo button) keeps focus there, so it can be pressed again
-		const keepFocus = !!active && active.ownerDocument === document && active !== document.body;
+		const keepFocus = this.focusOutside();
 		const wasHandle = active?.getAttribute?.('data-bf-handle');
 		const handleId = wasHandle === 'row' ? active!.getAttribute('data-bf-for-row') : active?.getAttribute?.('data-bf-for-col');
 		const strip = (d: Doc) =>
@@ -1159,11 +1194,7 @@ export class Editor {
 					}
 				}
 			}
-			if (keepFocus) {
-				/* focus stays in the toolbar or chat */
-			} else if (caret && this.canvas.content(caret.col) && this.canvas.placeSel(caret)) {
-				/* the selection the step had */
-			} else if (last) this.canvas.focusCol(last);
+			this.placeAfterRestore(keepFocus, caret, last);
 		} else {
 			this.renderCanvas();
 			if (keepFocus) {
@@ -1313,13 +1344,19 @@ export class Editor {
 			}
 		}
 		const label = e.inputType?.startsWith('delete') ? 'Delete text' : e.inputType === 'insertFromDrop' ? 'Drop' : 'Typing';
-		const before = clone(this.doc);
 		const was = this.caretBefore?.col === colId ? this.caretBefore.sel : null;
-		this.commitCol(colId, label, before, label === 'Drop' ? undefined : `type:${colId}`, was);
+		// (A composition is one step however the input method moves the caret inside it)
+		const composing = e.isComposing || /Composition/.test(e.inputType ?? '');
+		this.commitCol(colId, label, label === 'Drop' ? undefined : `${label === 'Typing' || composing ? 'typing' : 'delete'}:${colId}`, was, undefined, composing);
 	}
 
 	/** An input method starts composing: with stored marks, their elements go in first for the text to land in. */
 	onCanvasCompositionStart(): void {
+		// A composition joins the typing run only where the caret carried on; inside it, the input
+		// method may move the caret as it likes (see legacyInput)
+		const live = this.locked ? null : this.canvas.currentSel();
+		const root = live && this.canvas.content(live.col);
+		if (live && root && !this.history.carriesOn(live.col, savedSel(root, live))) this.history.seal();
 		if (flags.marks && this.storedMarks && !this.locked) materialiseForComposition(this);
 	}
 

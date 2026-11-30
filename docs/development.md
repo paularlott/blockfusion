@@ -117,7 +117,11 @@ reworked (the plan's phase P0):
 - **Per-key cost**, `e2e/perf-baseline.spec.ts` against
   `e2e/perf-baseline.json` (10, 200 and 1,000 rows and a 1,500-paragraph
   column): `BF_PERF=compare npx playwright test e2e/perf-baseline.spec.ts --workers=1`
-  (`BF_PERF=record` to record).
+  (`BF_PERF=record` to record). Tracing is off in that file: a Playwright trace
+  snapshots the whole page on every key, a cost that grows with the page. The
+  recorded numbers are wall time a key including Playwright's round trip (about
+  1.6 ms), so they only compare on the same machine; a slower scenario than the
+  baseline by more than `BF_PERF_TOLERANCE` (1.25, plus 2 ms) fails.
 
 ## Known limitations
 
