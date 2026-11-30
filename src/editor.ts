@@ -41,7 +41,7 @@ import { icon } from './ui/icons';
 import { ImageBar } from './ui/imagebar';
 import { markNewTables, styleNewTables } from './commands/table';
 import { Announcer } from './ui/live';
-import { closeMenus, openMenu } from './ui/menu';
+import { closeMenus, openMenu, placeMenus } from './ui/menu';
 import { Toolbar, describeShortcut } from './ui/toolbar';
 import { builtinPlugins } from './plugins/index';
 import { checkPage, type CheckOptions } from './plugins/checker';
@@ -495,7 +495,12 @@ export class Editor {
 		this.options.skin = name;
 		this.root.setAttribute('data-bf-skin', name);
 		this.canvas.setSkin(name);
+		// Bars and the open menu sit by things that have changed size: place them again
+		this.imageBar.place();
 		this.emit('skinchange', { skin: name });
+		placeMenus();
+		// and again once the toolbar has refitted its buttons to the new size
+		requestAnimationFrame(() => requestAnimationFrame(() => placeMenus()));
 	}
 
 	setMediaProvider(media: MediaProvider | null): void {

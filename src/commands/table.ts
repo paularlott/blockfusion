@@ -534,11 +534,25 @@ export function markNewTables(html: string): string {
 		.replace(/<(table|td|th)\b([^>]*?)\sstyle="([^"]*)"/gi, `<$1$2 style="$3" ${NEW_STYLE}="$3"`);
 }
 
+type ClassMap = { toFramework(tokens: string[], el?: Element): string[]; toNeutral(tokens: string[], el?: Element): string[] };
+
+/**
+ * The framework's classes for a new table in its plain look: the neutral
+ * table, with the styles the framework gives a bare table (Foundation 6's
+ * stripes) so none is turned off.
+ */
+export function newTableClasses(converter: ClassMap, table: Element): string[] {
+	const probe = table.ownerDocument.createElement('table');
+	const neutral = converter.toNeutral([], probe);
+	if (!neutral.includes(NEUTRAL_TABLE)) neutral.unshift(NEUTRAL_TABLE);
+	return converter.toFramework(neutral, probe);
+}
+
 /** Give the tables markNewTables marked the framework's table classes and their styles back (and take the marks off). */
-export function styleNewTables(root: ParentNode, converter: { toFramework(tokens: string[], el?: Element): string[] }): void {
+export function styleNewTables(root: ParentNode, converter: ClassMap): void {
 	for (const t of Array.from(root.querySelectorAll<HTMLTableElement>(`table[${NEW_TABLE}]`))) {
 		t.removeAttribute(NEW_TABLE);
-		for (const c of converter.toFramework([NEUTRAL_TABLE], t)) t.classList.add(c);
+		for (const c of newTableClasses(converter, t)) t.classList.add(c);
 	}
 	for (const el of Array.from(root.querySelectorAll(`[${NEW_STYLE}]`))) {
 		el.setAttribute('style', el.getAttribute(NEW_STYLE)!);

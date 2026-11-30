@@ -36,6 +36,8 @@ export const foundation5 = createGridConverter({
 	utilities: {
 		// Bare tables are styled by the base CSS
 		table: [],
+		// No table classes (every table is striped, with no way to turn it off)
+		tableClasses: {},
 		imageAlign: {
 			left: ['left'],
 			right: ['right'],

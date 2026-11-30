@@ -5,7 +5,7 @@
  *
  * An image is selected by clicking it, or from the keyboard by selecting it
  * with Shift+Arrow keys. Alt+F10 then moves into the bar (pressed again, on to
- * the main toolbar); Escape goes back to the image. The bar is a
+ * the main toolbar); Escape, Tab and Shift+Tab go back to the image. The bar is a
  * role=toolbar with a roving tabindex, like the main toolbar. Both live in
  * the editor chrome, never in the canvas, so they can't reach the content.
  */
@@ -277,6 +277,9 @@ export class ImageBar {
 				k = n - 1;
 				break;
 			case 'Escape':
+			// Tab and Shift+Tab too: back to the image, not out of the editor
+			case 'Tab':
+				if (e.ctrlKey || e.metaKey || e.altKey) return;
 				e.preventDefault();
 				e.stopPropagation();
 				this.leave();

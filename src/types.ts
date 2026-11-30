@@ -348,7 +348,10 @@ export interface InsertItem {
 	id: string;
 	label: string;
 	icon?: string;
-	/** The command it runs, with `arg`. Shown only while the command exists and is enabled. */
+	/**
+	 * The command it runs, with `arg`. Left out while the command doesn't
+	 * exist; shown greyed out while it is disabled (`isEnabled` false).
+	 */
 	command: string;
 	arg?: unknown;
 	/** Sorts the added items, lowest first (default 100). */

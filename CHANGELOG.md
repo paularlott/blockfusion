@@ -64,8 +64,26 @@ All notable changes to BlockFusion are recorded here. The format follows
 - Empty table cells are saved as `<td></td>`, without the line break the browser keeps in them.
 
 - With `codeBlocks: false`, the HTML source view and a column's Edit HTML also refuse a new iframe from a site that isn't allowed for embeds.
+- Tab and Shift+Tab in the table, image and embed bars go back to the text (or the image or
+  embed), like Escape, the same in every browser, instead of leaving the editor.
+- While an image or embed in a table cell is selected, the table bar steps aside for its bar
+  (they showed at the same place); Alt+F10 goes to the image or embed bar, then the toolbar.
+- Table styles are translated between frameworks through neutral names (Bootstrap's
+  `table-striped` is fusionCSS's `striped`; Foundation 6's default stripes and `unstriped` are
+  understood), and a style the target framework lacks is dropped. Converters set them with the new
+  `tableClasses` and `unstriped` utilities.
 
 ### Fixed
+
+- Converting a table from fusionCSS, Foundation, Tailwind or CSS grid to Bootstrap now adds
+  Bootstrap's `table` class (Bootstrap 5 to fusionCSS and back lost it).
+- Restoring a draft whose prompt came up over another open dialog (Insert › Table…) moved focus
+  out of that dialog into the page; focus now goes back to the dialog.
+- An open menu or colour palette moves with its button when the skin changes (`setSkin`).
+- WebKit logged "ResizeObserver loop completed with undelivered notifications" while the canvas
+  grew to fit its content.
+- The `InsertItem.command` comment said items were hidden while their command is disabled; they
+  are shown greyed out.
 
 - A host page's own `fieldset` or `legend` styles (such as `display: flex`) no longer break the editor's dialogs; the Add row layouts lost their grid on the skins demo.
 - In the table and cell properties dialogs, a wrapped line of choices (Borders: Horizontal lines only) sat too close to the line above for the 24px target spacing (WCAG 2.5.8); lines of choices are now 8px apart.

@@ -239,3 +239,34 @@ for (const theme of ['light', 'dark'] as const) {
 		expect(await axe(page, 'dialog[open]')).toEqual([]);
 	});
 }
+
+test('a table pasted into a cell is nested, with the same header row and class as any pasted table', async ({ page }) => {
+	const canvas = await setup(page, {}, PAGE);
+	await clickCell(canvas, 'Pear');
+	await page.keyboard.press('End');
+	await canvas.locator('[data-bf-content]').first().evaluate((el) => {
+		const e = new ClipboardEvent('paste', { bubbles: true, cancelable: true });
+		const d: Record<string, string> = { 'text/html': '<table border=1><tr><th>X</th><th>Y</th></tr><tr><td>1</td><td>2</td></tr></table>' };
+		Object.defineProperty(e, 'clipboardData', { value: { getData: (t: string) => d[t] ?? '', types: Object.keys(d), files: [] } });
+		(el.ownerDocument.getSelection()?.focusNode?.parentElement ?? el).dispatchEvent(e);
+	});
+	await expect
+		.poll(() => savedTable(page))
+		.toContain('<td>Pear<table class="table"><thead><tr><th scope="col">X</th><th scope="col">Y</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody></table></td>');
+	expect(await output(page)).not.toContain('data-bf');
+});
+
+test('a table made in fusionCSS gets the table class and its styles when switched to Bootstrap', async ({ page }) => {
+	const canvas = await setup(page, { converter: 'fusioncss', stylesheets: ['../demo/vendor/fusioncss.min.css'] }, '<div class="row"><div class="span-m12"><p>Hi</p></div></div>');
+	await canvas.locator('[data-bf-content] p').click();
+	await openTableDialog(page);
+	await page.getByRole('dialog', { name: 'Insert table' }).getByRole('button', { name: 'Insert table' }).click();
+	await expect.poll(() => savedTable(page)).toMatch(/^<table>/);
+	// Striped, the fusionCSS way (as Table properties would, one undo step)
+	await page.evaluate(() => (window as any).ed.runText('Stripes', (_d: Document, content: HTMLElement) => content.querySelector('table')!.classList.add('striped')));
+	await expect.poll(() => savedTable(page)).toMatch(/^<table class="striped">/);
+	await page.evaluate(() => (window as any).ed.setConverter('bootstrap5', { stylesheets: ['../demo/vendor/bootstrap5.min.css'] }));
+	await expect.poll(() => savedTable(page)).toMatch(/^<table class="table table-striped">/);
+	await page.evaluate(() => (window as any).ed.setConverter('fusioncss', { stylesheets: ['../demo/vendor/fusioncss.min.css'] }));
+	await expect.poll(() => savedTable(page)).toMatch(/^<table class="striped">/);
+});

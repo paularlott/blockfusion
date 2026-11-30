@@ -107,6 +107,37 @@ test('setSkin switches without recreating the editor, and the canvas follows', a
 	await expect(page.frameLocator('iframe.bf-canvas').locator('.bf-root')).not.toHaveClass(/bf-skin-contrast/);
 });
 
+for (const [from, to] of [
+	['compact', 'contrast'],
+	['default', 'compact'],
+	['default', 'glass'],
+] as const) {
+	test(`setSkin ${from} to ${to} with a menu open: the menu stays by its button`, async ({ page }) => {
+		const canvas = await setup(page, { skin: from }, ROW('<p>a</p><p>b</p><p>c</p>') + TABLE);
+		await canvas.locator('td', { hasText: 'Soup' }).click();
+		const row = page.locator('.bf-tablebar').getByRole('button', { name: 'Row', exact: true });
+		await row.click();
+		const menu = page.getByRole('menu', { name: 'Row' });
+		await expect(menu).toBeVisible();
+		await page.evaluate((s) => (window as any).ed.setSkin(s), to);
+		// Below its button (or above, when there is no room), lined up with it
+		await expect
+			.poll(async () => {
+				const b = (await row.boundingBox())!;
+				const m = (await menu.boundingBox())!;
+				const below = Math.abs(m.y - (b.y + b.height + 4)) <= 1;
+				const above = Math.abs(m.y + m.height - (b.y - 4)) <= 1;
+				return (below || above) && Math.abs(m.x - b.x) <= 1;
+			})
+			.toBe(true);
+		// Still a working menu: Escape closes it, back on the button
+		await expect(menu.getByRole('menuitem').first()).toBeFocused();
+		await page.keyboard.press('Escape');
+		await expect(menu).toBeHidden();
+		await expect(row).toBeFocused();
+	});
+}
+
 test('compact: every target at least 24 by 24px and no text under 12px', async ({ page }) => {
 	await setup(page, { skin: 'compact' }, PAGE);
 	await openMenu(page);
