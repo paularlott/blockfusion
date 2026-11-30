@@ -12,9 +12,10 @@ test('bundle stays within its size budget', async ({}, info) => {
 	// 121: the editing fixes (typing lines, quotes, ArrowDown past blocks, clean copies, spaces);
 	// 123: inline styles turned off while typing, alignment and quotes done by the editor;
 	// 137-161: the new editing core (src/edit) built beside the legacy execCommand code (160.5KB at its largest);
-	// 154: the rewritten editing core alone, the legacy code and phase flags removed (152.5KB).
+	// 154: the rewritten editing core alone, the legacy code and phase flags removed (152.5KB);
+	// 156: fixes from the first bug hunt on the new core (joins, dividers, icons, table arrows, clipboard) (154KB).
 	// CSS 9: the glass skin's chips, rims and sheen (8.2KB with them)
-	expect(gz('dist/blockfusion.js')).toBeLessThan(154 * 1024);
+	expect(gz('dist/blockfusion.js')).toBeLessThan(156 * 1024);
 	expect(gz('dist/blockfusion.css')).toBeLessThan(9 * 1024);
 	expect(gz('dist/blockfusion-assistant.js')).toBeLessThan(24 * 1024);
 });
