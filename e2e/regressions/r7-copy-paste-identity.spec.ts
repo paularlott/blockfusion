@@ -5,7 +5,7 @@
  * gives the original too.
  */
 import type { Page } from '@playwright/test';
-import { colHtml, load, settle } from '../editing';
+import { colHtml, load, paste, settle } from '../editing';
 import { expect, test } from './fixture';
 
 const M = 'ControlOrMeta';
@@ -65,3 +65,9 @@ for (const [name, html] of FIXTURES) {
 		expect(await run(page, html, [`${M}+x`, `${M}+v`])).toBe(want);
 	});
 }
+
+test('R2-16 a list pasted into an item of paragraphs adds items to its list', async ({ page }) => {
+	await load(page, '<ul><li><p>ab|</p></li></ul>');
+	await paste(page, { 'text/html': '<ul><li>X</li><li>Y</li></ul>' });
+	expect(await colHtml(page)).toBe('<ul><li><p>abX</p></li><li>Y</li></ul>');
+});
