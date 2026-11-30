@@ -1147,15 +1147,20 @@ function flatten(doc: Document, blocks: Element[]): Node[] {
 }
 
 /** Insert inline nodes at a position; returns the position after them. */
-function insertInline(tr: Tr, p: Pos, nodes: Node[]): Pos {
+function insertInline(tr: Tr, p: Pos, nodes: Node[], opts: { ownMarks?: boolean } = {}): Pos {
 	const root = tr.root;
 	const holder = holderOf(root, p)!;
 	realise(holder);
 	if (!nodes.length) return p;
-	const pt = pastLinkEnd(holder, domFromPos(root, p)!);
+	let pt = pastLinkEnd(holder, domFromPos(root, p)!);
+	// Content that brings its own formatting goes outside the marks at the caret, so it is not bold because the caret was
+	if (opts.ownMarks) pt = outOfMarks(tr.doc, holder, pt);
 	const frag = tr.doc.createDocumentFragment();
 	frag.append(...nodes);
-	const last = frag.lastChild!;
+	// Into a link: links in what is pasted lose theirs (a link can't hold one)
+	if ((isText(pt.node) ? pt.node.parentElement : (pt.node as Element))?.closest('a')) for (const a of Array.from(frag.querySelectorAll('a'))) a.replaceWith(...Array.from(a.childNodes));
+	const last = frag.lastChild;
+	if (!last) return p;
 	// The placeholder of an empty leaf goes
 	const after = isEl(pt.node) ? pt.node.childNodes[pt.offset] : null;
 	const r = rangeAt(tr.doc, pt);
@@ -1163,7 +1168,47 @@ function insertInline(tr: Tr, p: Pos, nodes: Node[]): Pos {
 	if (isEl(after) && tag(after) === 'br' && isPlaceholder(holder, after) && (last.nodeType !== 1 || tag(last as Element) !== 'br')) after.remove();
 	tr.touch(holder);
 	const end = isText(last) ? { node: last, offset: last.length } : { node: last.parentNode!, offset: indexOf(last) + 1 };
-	return posFromDom(root, end.node, end.offset) ?? p;
+	const out = posFromDom(root, end.node, end.offset) ?? p;
+	mergeLinks(holder);
+	return out;
+}
+
+/**
+ * A point moved out of the marks (bold, italic, styled spans) around it
+ * within its holder, splitting them there. Links and other opaque elements
+ * are never split: the point stays in them.
+ */
+function outOfMarks(doc: Document, holder: Element, pt: DomPoint): DomPoint {
+	let { node, offset } = pt;
+	for (let el = isText(node) ? node.parentElement : (node as Element); el && el !== holder && roleOf(el) === 'mark'; el = node as Element) {
+		const parent = el.parentNode!;
+		const r = doc.createRange();
+		r.setStart(node, offset);
+		r.setEnd(el, el.childNodes.length);
+		const tail = el.cloneNode(false) as Element;
+		tail.append(r.extractContents());
+		let at = indexOf(el) + 1;
+		if (hasContent(tail, { anchors: true, breaks: true })) el.after(tail);
+		if (!hasContent(el, { anchors: true, breaks: true })) {
+			el.remove();
+			at--;
+		}
+		node = parent;
+		offset = at;
+	}
+	return { node, offset };
+}
+
+/** Adjacent links with the same address and attributes in a holder become one (an edited block's marks merge; links count). */
+function mergeLinks(holder: Element): void {
+	for (const a of Array.from(holder.querySelectorAll('a')).reverse()) {
+		let b = a.nextSibling;
+		while (isText(b) && !b.data) b = b.nextSibling;
+		if (!isEl(b) || tag(b) !== 'a' || !a.isConnected || b.attributes.length !== a.attributes.length) continue;
+		if (Array.from(a.attributes).some((x) => b.getAttribute(x.name) !== x.value)) continue;
+		a.append(...Array.from(b.childNodes));
+		b.remove();
+	}
 }
 
 /**
@@ -1177,13 +1222,16 @@ function insertInline(tr: Tr, p: Pos, nodes: Node[]): Pos {
  * at the caret is replaced. Only blocks at the caret change. Returns the
  * caret after the content.
  */
-export function insertFragment(tr: Tr, frag: DocumentFragment, opts: { plain?: boolean } = {}): Pos {
+export function insertFragment(tr: Tr, frag: DocumentFragment, opts: { plain?: boolean; cellsStart?: boolean; cellsEnd?: boolean } = {}): Pos {
 	const root = tr.root;
 	const doc = tr.doc;
 	let p = insertionPoint(tr);
 	let holder = holderOf(root, p);
 	if (!holder) return p;
 	const { inline, blocks, nodes } = blocksOf(doc, frag);
+	// Cells copied from a table, pasted into a cell or before the rest of their table: they fill the cells
+	const cells = !inline && (opts.cellsStart || opts.cellsEnd) ? intoCells(tr, holder, p, blocks, opts) : null;
+	if (cells) return cells;
 	const single = !inline && blocks.length === 1 && tag(blocks[0]) === 'p' && !blocks[0].attributes.length;
 	// A code block takes text: lines become new lines in it
 	const pre = roleOf(holder) === 'leaf' && keepsWhitespace(holder, root);
@@ -1194,7 +1242,7 @@ export function insertFragment(tr: Tr, frag: DocumentFragment, opts: { plain?: b
 		let list = inline ? nodes : single ? Array.from(blocks[0].childNodes) : flatten(doc, blocks);
 		if (pre) list = list.map((n) => breaksToNewlines(doc, n));
 		const from = p;
-		let end = insertInline(tr, p, list);
+		let end = insertInline(tr, p, list, { ownMarks: !opts.plain });
 		// At the end of what was pasted: typing goes on in its formatting (as every browser types there)
 		if (end.offset > 0) end = { ...end, side: -1 };
 		setCaret(tr, end);
@@ -1202,7 +1250,11 @@ export function insertFragment(tr: Tr, frag: DocumentFragment, opts: { plain?: b
 		return end;
 	}
 	// A list into a list item's text (its own sub-list after it goes with the text after the caret): its items join the list
-	if (tag(holder) === 'li' && blocks.every((b) => tag(b) === 'ul' || tag(b) === 'ol')) return intoList(tr, holder, p, blocks);
+	const inItem = tag(holder) === 'li' || (tag(holder) === 'p' && holder.parentElement !== root && tag(holder.parentElement!) === 'li');
+	if (inItem && LISTS.has(tag(blocks[0]))) {
+		const n = blocks.findIndex((b) => !LISTS.has(tag(b)));
+		return intoList(tr, holder, p, n < 0 ? blocks : blocks.slice(0, n), n < 0 ? [] : blocks.slice(n));
+	}
 	// A cell, list item or definition of text: the blocks go into it after its text
 	if (item) return intoItem(tr, holder, p, blocks);
 	// A quote or column of text: its text in a paragraph first (blocks go beside it)
@@ -1251,11 +1303,18 @@ export function insertFragment(tr: Tr, frag: DocumentFragment, opts: { plain?: b
 		anchor = b;
 	}
 	const last = rest.length ? rest[rest.length - 1] : holder;
-	const end = rangeAt(doc, { node: last, offset: last.childNodes.length });
+	// A list pasted last: the second half joins its last line
+	const line = rest.length && LISTS.has(tag(last)) ? lastLine(last) : null;
+	const end = rangeAt(doc, line ? { node: line, offset: line.childNodes.length } : { node: last, offset: last.childNodes.length });
 	// The second half joins the last pasted paragraph
 	if (isEmptyBlock(second)) {
 		second.remove();
-	} else if (rest.length && mergeable(last) && roleOf(last) === 'leaf') {
+	} else if (line) {
+		line.append(...Array.from(second.childNodes));
+		second.remove();
+		tr.touch(line);
+	} else if (rest.length && roleOf(last) === 'leaf') {
+		// (whatever its type: a heading pasted last takes the text after it, as the text before joined the first)
 		last.append(...Array.from(second.childNodes));
 		second.remove();
 	} else if (!rest.length) {
@@ -1267,6 +1326,8 @@ export function insertFragment(tr: Tr, frag: DocumentFragment, opts: { plain?: b
 	}
 	tr.touch(last);
 	let caret = (end.startContainer.isConnected && posFromDom(root, end.startContainer, end.startOffset)) || lastCaretIn(root, last) || p;
+	if (holder.isConnected) mergeLinks(holder);
+	if (roleOf(last) === 'leaf') mergeLinks(last);
 	// At the end of what was pasted: typing goes on in its formatting (as every browser types there)
 	if (caret.offset > 0 && !caret.gap) caret = { ...caret, side: -1 };
 	setCaret(tr, caret);
@@ -1295,48 +1356,184 @@ function takeRest(tr: Tr, holder: Element, p: Pos): DocumentFragment {
  * sub-lists kept), and what follows the caret in the item (text, and the
  * item's sub-list) goes after the last pasted line, as Enter would take it.
  */
-function intoList(tr: Tr, holder: Element, p: Pos, lists: Element[]): Pos {
+function intoList(tr: Tr, holder: Element, p: Pos, lists: Element[], others: Element[] = []): Pos {
 	const doc = tr.doc;
 	const root = tr.root;
 	const items = lists.flatMap((l) => Array.from(l.children).filter((c) => tag(c) === 'li'));
 	if (!items.length) return intoItem(tr, holder, p, lists);
+	// The item at the caret: the holder, or the item a paragraph holder is in
+	const item = tag(holder) === 'li' ? holder : holder.parentElement!;
+	const pt = domFromPos(root, p)!;
+	const r = doc.createRange();
+	r.setStart(pt.node, pt.offset);
+	r.setEnd(item, item.childNodes.length);
 	const box = doc.createElement('div');
-	box.append(takeRest(tr, holder, p));
-	const afterHas = hasContent(box, { anchors: true });
+	box.append(r.extractContents());
+	// What followed the caret: its text (lead) and the blocks after it in the item (tail)
+	if (holder !== item && isEl(box.firstChild) && tag(box.firstChild) === tag(holder)) box.firstChild.replaceWith(...Array.from(box.firstChild.childNodes));
+	const tail: Node[] = [];
+	for (let n = box.lastChild; n && !(isText(n) || !isBlockRole(n as Element)); n = box.lastChild) tail.unshift(n), n.remove();
+	const lead = Array.from(box.childNodes);
+	const leadHas = hasContent(box, { anchors: true });
 	if (!hasContent(holder, { anchors: true })) holder.replaceChildren();
-	// The first item's content (a paragraph in it unwrapped) joins the item at the caret
+	// The first item's content (a paragraph in it unwrapped) joins the line at the caret; its blocks follow in the item
 	const first = items[0];
-	const lead = first.firstElementChild;
-	if (lead && lead === first.firstChild && tag(lead) === 'p' && !lead.attributes.length) lead.replaceWith(...Array.from(lead.childNodes));
-	holder.append(...Array.from(first.childNodes));
-	let anchor = holder;
+	const head = first.firstElementChild;
+	if (head && head === first.firstChild && tag(head) === 'p' && !head.attributes.length) head.replaceWith(...Array.from(head.childNodes));
+	for (const n of Array.from(first.childNodes)) {
+		if (isEl(n) && isBlockRole(n)) item.append(n);
+		else if (n.parentNode === first) holder.append(n);
+	}
+	let anchor = item;
 	for (const li of items.slice(1)) {
 		anchor.after(li);
 		tr.created(li);
 		anchor = li;
 	}
-	tr.touch(holder);
-	// The last pasted line: the last item, or the last item of its sub-lists
-	let last: Element = anchor;
-	for (;;) {
-		const sub = last.lastElementChild;
-		const deeper = sub && (tag(sub) === 'ul' || tag(sub) === 'ol') ? sub.lastElementChild : null;
-		if (!deeper || tag(deeper) !== 'li') break;
-		last = deeper;
-	}
-	let line: Element | null = roleOf(last) === 'leaf' ? last : last.lastElementChild && roleOf(last.lastElementChild) === 'leaf' ? last.lastElementChild : null;
+	tr.touch(item);
+	let line: Element | null;
+	if (others.length) {
+		// Blocks after the list in what was pasted: they go after the list (the items after the caret's
+		// in a list of their own after them), the text after the caret joining the last of them
+		const list = item.parentElement!;
+		const next = list.cloneNode(false) as Element;
+		next.removeAttribute('id');
+		while (anchor.nextSibling) next.append(anchor.nextSibling);
+		let at: Element = list;
+		for (const b of others) {
+			at.after(b);
+			tr.created(b);
+			at = b;
+		}
+		anchor.append(...tail);
+		tail.length = 0;
+		line = roleOf(at) === 'leaf' ? at : LISTS.has(tag(at)) ? lastLine(at) : null;
+		if (!line) {
+			line = doc.createElement('p');
+			at.after(line);
+			tr.created(line);
+		}
+		if (next.children.length) {
+			(line !== at && line.parentElement === at.parentElement ? line : at).after(next);
+			tr.created(next);
+		}
+		tr.touch(list);
+	} else line = lastLine(anchor);
 	if (!line) {
 		line = doc.createElement('li');
 		anchor.after(line);
 		tr.created(line);
 	}
 	const caret = rangeAt(doc, { node: line, offset: line.childNodes.length });
-	if (afterHas) line.append(...Array.from(box.childNodes));
+	if (leadHas) line.append(...lead);
+	if (tail.length) (tag(line) === 'li' ? line : line.parentElement!).append(...tail);
 	tr.touch(line);
 	let out = posOfRange(root, caret);
 	if (out.offset > 0 && !out.gap) out = { ...out, side: -1 };
 	setCaret(tr, out);
 	return out;
+}
+
+const LISTS = new Set(['ul', 'ol']);
+
+/** The last line of a list or item: its last item (or the last item of that one's sub-lists), or the last paragraph in it. */
+function lastLine(el: Element): Element | null {
+	let last = el;
+	for (;;) {
+		const sub = LISTS.has(tag(last)) ? last : last.lastElementChild;
+		const deeper = sub && LISTS.has(tag(sub)) ? sub.lastElementChild : null;
+		if (!deeper || tag(deeper) !== 'li') break;
+		last = deeper;
+	}
+	if (tag(last) !== 'li') return null;
+	return roleOf(last) === 'leaf' ? last : last.lastElementChild && roleOf(last.lastElementChild) === 'leaf' ? last.lastElementChild : null;
+}
+
+/** A table's rows of cells, or null when it has merged cells. */
+function cellRows(table: Element): Element[][] | null {
+	const rows: Element[][] = [];
+	for (const tr of Array.from(table.querySelectorAll('tr'))) {
+		if (tr.closest('table') !== table) continue;
+		const cells = Array.from(tr.children).filter((c) => tag(c) === 'td' || tag(c) === 'th');
+		if (cells.some((c) => c.hasAttribute('colspan') || c.hasAttribute('rowspan'))) return null;
+		rows.push(cells);
+	}
+	return rows;
+}
+
+/**
+ * Cells copied from a table (the editor's own copy, starting or ending in
+ * a cell) pasted back: they fill the cells of the table at the caret, row
+ * by row from the caret's cell (a copy that starts in a cell), or from the
+ * first cell of the table right after the caret (a copy that ends in a
+ * cell, pasted at the end of the block before it). The first cell's
+ * content goes in at the caret, each other cell's at the start of its
+ * cell; the cells are never merged into one. Null (and nothing changed)
+ * when the cells don't fit the table, so the table is pasted as one.
+ */
+function intoCells(tr: Tr, holder: Element, p: Pos, blocks: Element[], opts: { cellsStart?: boolean; cellsEnd?: boolean }): Pos | null {
+	const root = tr.root;
+	const first = blocks[0];
+	const last = blocks[blocks.length - 1];
+	let pasted: Element;
+	let target: Element | null;
+	let r0 = 0;
+	let c0 = 0;
+	const cell = opts.cellsStart && tag(first) === 'table' ? holder.closest('td, th') : null;
+	if (cell && root.contains(cell)) {
+		pasted = first;
+		target = cell.closest('table');
+		const rows = target && cellRows(target);
+		r0 = rows ? rows.findIndex((r) => r.includes(cell)) : -1;
+		c0 = r0 >= 0 ? rows![r0].indexOf(cell) : -1;
+		if (r0 < 0) return null;
+	} else if (opts.cellsEnd && blocks.length > 1 && tag(last) === 'table' && roleOf(holder) === 'leaf' && atHolderEdge(root, p, true)) {
+		pasted = last;
+		let top: Element = holder;
+		while (top.parentElement && top.parentElement !== root && roleOf(top.parentElement) !== 'flow') top = top.parentElement;
+		target = top.nextElementSibling;
+		if (!target || tag(target) !== 'table') return null;
+	} else return null;
+	const to = cellRows(target!);
+	const from = cellRows(pasted);
+	if (!to || !from || r0 + from.length > to.length) return null;
+	if (from.some((row, i) => (i ? 0 : c0) + row.length > to[r0 + i].length)) return null;
+	const doc = tr.doc;
+	const content = (c: Element) => {
+		const f = doc.createDocumentFragment();
+		f.append(...Array.from(c.childNodes));
+		return f;
+	};
+	let end: Pos = p;
+	if (pasted === last) {
+		// The blocks before the table go in at the caret first
+		const before = doc.createDocumentFragment();
+		before.append(...blocks.slice(0, -1));
+		end = insertFragment(tr, before);
+	}
+	from.forEach((row, i) =>
+		row.forEach((c, j) => {
+			if (!hasContent(c, { anchors: true })) return;
+			const t = to[r0 + i][(i ? 0 : c0) + j];
+			const at = pasted === first && !i && !j ? p : firstCaretIn(root, t);
+			if (!at) return;
+			setCaret(tr, at);
+			end = insertFragment(tr, content(c));
+		}),
+	);
+	if (pasted === first && blocks.length > 1) {
+		// The blocks after the table: into the block after it (the rest of the copy's last paragraph), or after it
+		const rest = doc.createDocumentFragment();
+		rest.append(...blocks.slice(1));
+		const next = target!.nextElementSibling;
+		const at = next && roleOf(next) === 'leaf' ? firstCaretIn(root, next) : resolveCaret(root, { block: pathOf(root, target!.parentElement!), offset: indexOf(target!) + 1, gap: true });
+		if (at) {
+			setCaret(tr, at);
+			end = insertFragment(tr, rest);
+		}
+	}
+	setCaret(tr, end);
+	return end;
 }
 
 /**

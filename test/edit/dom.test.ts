@@ -205,6 +205,42 @@ rows('insertFragment: one item into a list item', (tr) => insertFragment(tr, fra
 	['<ul><li>ab|cd</li></ul>', '<ul><li>abX|cd</li></ul>'],
 ]);
 
+// R2-3: the text after the caret joins the last pasted block, whatever its type
+rows('insertFragment: blocks ending in a heading', (tr) => insertFragment(tr, frag('<p>one</p><h3>two</h3>')), [
+	['<p>ab|cd</p>', '<p>abone</p><h3>two|cd</h3>'],
+]);
+
+// R2-4: what is pasted brings its own formatting: it goes outside the marks at the caret; links never nest, and identical neighbours join
+rows('insertFragment: formatting from the fragment, not the caret', (tr) => insertFragment(tr, frag('<span style="color: red;">e</span>d')), [
+	['<p>x<span style="color: red;">r|</span></p>', '<p>x<span style="color: red;">re</span>d|</p>'],
+	['<p><strong>a|b</strong></p>', '<p><strong>a</strong><span style="color: red;">e</span>d|<strong>b</strong></p>'],
+]);
+rows('insertFragment: links', (tr) => insertFragment(tr, frag('<a href="#l">in</a>')), [
+	['<p><a href="#l">l|k</a></p>', '<p><a href="#l">lin|k</a></p>'],
+	['<p>x|<a href="#l">k</a></p>', '<p>x<a href="#l">in|k</a></p>'],
+]);
+
+// R2-16 and the copy's round trip: lists into items, lists then blocks, blocks then a list
+rows('insertFragment: a list into an item of paragraphs', (tr) => insertFragment(tr, frag('<ul><li>X</li><li>Y</li></ul>')), [
+	['<ul><li><p>ab|cd</p></li></ul>', '<ul><li><p>abX</p></li><li>Y|cd</li></ul>'],
+]);
+rows('insertFragment: a list then a paragraph into an item', (tr) => insertFragment(tr, frag('<ul><li>X</li></ul><p>Y</p>')), [
+	['<ul><li>ab|cd</li><li>e</li></ul>', '<ul><li>abX</li></ul><p>Y|cd</p><ul><li>e</li></ul>'],
+]);
+rows('insertFragment: a paragraph then a list into a paragraph', (tr) => insertFragment(tr, frag('<p>X</p><ul><li>Y</li></ul>')), [
+	['<p>ab|cd</p>', '<p>abX</p><ul><li>Y|cd</li></ul>'],
+]);
+
+// R2-1: cells copied from a table fill the cells (one each), when they fit
+rows('insertFragment: cells into cells', (tr) => insertFragment(tr, frag('<table><tbody><tr><td>X</td><td>Y</td></tr></tbody></table>'), { cellsStart: true, cellsEnd: true }), [
+	['<table><tbody><tr><td>a|</td><td>b</td></tr></tbody></table>', '<table><tbody><tr><td>aX</td><td>Y|b</td></tr></tbody></table>'],
+	// Too wide: pasted as a table
+	['<table><tbody><tr><td>a</td><td>b|</td></tr></tbody></table>', '<table><tbody><tr><td>a</td><td>b<table><tbody><tr><td>X</td><td>Y|</td></tr></tbody></table></td></tr></tbody></table>'],
+]);
+rows('insertFragment: a paragraph and the first cells before their table', (tr) => insertFragment(tr, frag('<p>X</p><table><tbody><tr><td>Y</td></tr></tbody></table>'), { cellsEnd: true }), [
+	['<p>ab|</p><table><tbody><tr><td>c</td></tr></tbody></table>', '<p>abX</p><table><tbody><tr><td>Y|c</td></tr></tbody></table>'],
+]);
+
 rows('insertFragment: a table', (tr) => insertFragment(tr, frag('<table><tbody><tr><td>t</td></tr></tbody></table>')), [
 	['<p>ab|cd</p>', '<p>ab</p><table><tbody><tr><td>t|</td></tr></tbody></table><p>cd</p>'],
 	['<table><tbody><tr><td>Pear|</td></tr></tbody></table>', '<table><tbody><tr><td>Pear<table><tbody><tr><td>t|</td></tr></tbody></table></td></tr></tbody></table>'],

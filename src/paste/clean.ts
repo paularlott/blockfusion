@@ -45,6 +45,29 @@ function isSafeUrl(url: string): boolean {
 	return !(u.startsWith('javascript:') || u.startsWith('vbscript:') || (u.startsWith('data:') && !u.startsWith('data:image/')));
 }
 
+/**
+ * The editor's own copy (OWN_COPY_MARK) as a fragment, made safe: it is
+ * pasted as it was copied, classes, styles and spans kept, but clipboard
+ * HTML can come from anywhere, so nothing that runs or loads code stays
+ * (scripts, frames, forms, event handlers, unsafe addresses and styles),
+ * and ids go (they would be repeated).
+ */
+export function ownCopyFragment(doc: Document, html: string): DocumentFragment {
+	const t = doc.createElement('template');
+	t.innerHTML = html;
+	for (const el of Array.from(t.content.querySelectorAll('*'))) {
+		if (DROP.has(el.localName) || /^(i?frame|frameset|base|applet|audio|video|source|track|canvas)$/.test(el.localName)) {
+			el.remove();
+			continue;
+		}
+		for (const a of Array.from(el.attributes)) {
+			const n = a.name.toLowerCase();
+			if (n === 'id' || n.startsWith('on') || n === 'srcdoc' || (/^(href|src|cite|action|formaction|xlink:href|poster)$/.test(n) && !isSafeUrl(a.value)) || (n === 'style' && /url\s*\(|expression|javascript:/i.test(a.value))) el.removeAttribute(a.name);
+		}
+	}
+	return t.content;
+}
+
 /** Turn styled spans (Google Docs) into the semantic tags they stand for. */
 function semanticWrappers(el: HTMLElement): string[] {
 	const s = el.style;
@@ -147,6 +170,12 @@ const TABLE_STYLED = new Set(['table', 'td', 'th']);
  * colours of its own theme.
  */
 export const TABLE_COPY_MARK = '<!--bf:table-copy-->';
+/** HTML the editor's own copy put on the clipboard (src/edit/structural.ts serialiseRange): pasted as it is, only made safe. */
+export const OWN_COPY_MARK = '<!--bf:copy-->';
+/** An own copy that starts inside a table cell: its first table is the rest of that table, from that cell. */
+export const CELLS_START_MARK = '<!--bf:cells-start-->';
+/** An own copy that ends inside a table cell: its last table is the start of that table, to that cell. */
+export const CELLS_END_MARK = '<!--bf:cells-end-->';
 let keepTableStyles = false;
 
 function stripAttrs(el: Element): void {

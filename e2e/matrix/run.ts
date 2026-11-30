@@ -76,7 +76,8 @@ export async function playStep(page: Page, step: Step): Promise<void> {
 			// When the editor doesn't write the clipboard, the browser copies the selection as it is
 			const box = d.createElement('div');
 			box.append(d.getSelection()!.getRangeAt(0).cloneContents());
-			(window as any).__bfCopied = e.defaultPrevented ? e.clipboardData!.getData('text/html') : box.innerHTML;
+			// (the markers of the editor's own copy, src/paste/clean.ts OWN_COPY_MARK and the cell marks, are not content)
+			(window as any).__bfCopied = e.defaultPrevented ? e.clipboardData!.getData('text/html').replace(/<!--bf:[a-z-]+-->/g, '') : box.innerHTML;
 		});
 	}
 	await settle(page, 20);

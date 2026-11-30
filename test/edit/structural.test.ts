@@ -122,7 +122,7 @@ describe('clipboard', () => {
 		select(root, 'link', 2, 4);
 		const { event, data } = clip(root, 'copy');
 		expect(event.defaultPrevented).toBe(true);
-		expect(data['text/html']).toBe('<strong><a href="#l">nk</a></strong>');
+		expect(data['text/html']).toBe('<strong><a href="#l">nk</a></strong><!--bf:copy-->');
 		expect(data['text/plain']).toBe('nk');
 	});
 
@@ -130,10 +130,35 @@ describe('clipboard', () => {
 		const { ed, root } = await editor('<p>x <strong><em>bold</em></strong> y</p>');
 		select(root, 'bold', 0, 4);
 		const { data } = clip(root, 'cut');
-		expect(data['text/html']).toBe('<strong><em>bold</em></strong>');
+		expect(data['text/html']).toBe('<strong><em>bold</em></strong><!--bf:copy-->');
 		expect(ed.doc.rows[0].cols[0].html).toBe('<p>x  y</p>');
 		clip(root, 'paste', data);
 		expect(ed.doc.rows[0].cols[0].html).toBe('<p>x <strong><em>bold</em></strong> y</p>');
+	});
+
+	it('R2-1 a copy of list items or cells stands on its own: items in their list, cells in their rows and table', async () => {
+		const { root } = await editor('<ol start="3" type="a"><li>a</li><li>b</li></ol><table class="table"><tbody><tr><td>c</td><td>d</td></tr><tr><td>e</td><td>f</td></tr></tbody></table>');
+		const d = root.ownerDocument;
+		const li = root.querySelectorAll('li');
+		d.getSelection()!.setBaseAndExtent(li[0].firstChild!, 0, li[1].firstChild!, 1);
+		expect(clip(root, 'copy').data['text/html']).toBe('<ol start="3" type="a"><li>a</li><li>b</li></ol><!--bf:copy-->');
+		const td = root.querySelectorAll('td');
+		d.getSelection()!.setBaseAndExtent(td[1].firstChild!, 0, td[2].firstChild!, 1);
+		expect(clip(root, 'copy').data['text/html']).toBe('<table class="table"><tbody><tr><td>d</td></tr><tr><td>e</td></tr></tbody></table><!--bf:copy--><!--bf:cells-start--><!--bf:cells-end-->');
+	});
+
+	it('R2-2 a copy from an item into its nested list carries the item', async () => {
+		const { root } = await editor('<ul><li>ab<ul><li>cd</li></ul></li></ul>');
+		const d = root.ownerDocument;
+		d.getSelection()!.setBaseAndExtent(root.querySelector('li')!.firstChild!, 1, root.querySelector('li li')!.firstChild!, 1);
+		expect(clip(root, 'copy').data['text/html']).toBe('<ul><li>b<ul><li>c</li></ul></li></ul><!--bf:copy-->');
+	});
+
+	it('R2-1 own copies paste as they were copied (styles and classes kept), made safe', async () => {
+		const { ed, root } = await editor('<p>z</p>');
+		caret(root, 'z', 1);
+		clip(root, 'paste', { 'text/html': '<span class="badge" style="color: red;" onclick="x()" id="i">b</span><img src="x" onerror="y()"><script>z()</script><!--bf:copy-->' });
+		expect(ed.doc.rows[0].cols[0].html).toBe('<p>z<span class="badge" style="color: red;">b</span><img src="x"></p>');
 	});
 
 	it('BUG-11 plain text pasted into a code block goes in as lines, the HTML of the copy ignored', async () => {
