@@ -45,6 +45,22 @@ test.describe('status bar', () => {
 		await expect(page.locator('.bf-statusbar')).toContainText(/^4 words/);
 	});
 
+	test('counts a table caption apart from the first header cell, in the page and in a selection', async ({ page }) => {
+		const table = '<table class="table"><caption>Cap</caption><thead><tr><th scope="col">Alpha</th><th scope="col">Beta</th></tr></thead><tbody><tr><td>one</td><td>two</td></tr></tbody></table>';
+		const canvas = await setup(page, {}, ROW(`<p>Intro</p>${table}`));
+		await expect(page.locator('.bf-statusbar')).toContainText('6 words');
+		await canvas.locator('[data-bf-content] p').click();
+		await (await canvasFrame(page)).evaluate(() => {
+			const r = document.createRange();
+			r.setStart(document.querySelector('caption')!.firstChild!, 0);
+			r.setEnd(document.querySelector('th')!.firstChild!, 5);
+			const sel = getSelection()!;
+			sel.removeAllRanges();
+			sel.addRange(r);
+		});
+		await expect(page.locator('.bf-statusbar')).toContainText('2 of 6 words selected');
+	});
+
 	test('is not a live region and the Word count command announces', async ({ page, isMobile }) => {
 		test.skip(isMobile, 'Keyboard chord');
 		const canvas = await setup(page, {}, ROW('<p>One two three</p>'));

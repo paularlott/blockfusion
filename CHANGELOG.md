@@ -70,3 +70,17 @@ All notable changes to BlockFusion are recorded here. The format follows
 - A host page's own `fieldset` or `legend` styles (such as `display: flex`) no longer break the editor's dialogs; the Add row layouts lost their grid on the skins demo.
 - In the table and cell properties dialogs, a wrapped line of choices (Borders: Horizontal lines only) sat too close to the line above for the 24px target spacing (WCAG 2.5.8); lines of choices are now 8px apart.
 - A host page's styles for `header` and `footer` elements (such as a dark, sticky site header) no longer restyle the dialog and side panel headers, which could hide the dialog title.
+- Undo and redo put the caret back where the change was (in the cell or paragraph typed in, or where
+  the change ended for redo), instead of at the end of the column. A caret can no longer be left
+  between blocks, where typing landed as bare text in the column: after a table, rule or embed that
+  ends a column (focusing the column, a click in the space below, an arrow key out of the last row)
+  it goes into a new empty paragraph, and a click beside a rule goes into the text next to it.
+- Enter and Shift+Enter in a table caption start a new line in it (a line break), and pasting
+  paragraphs into a caption puts their lines in as line breaks, instead of making a second caption.
+- Deleting or typing over a selection across blocks (a caption or cell and the paragraph after the
+  table, a heading and a paragraph, a list and a paragraph) no longer leaves the browser's copied
+  styles on the joined text, such as `<span style="color: rgb(33, 37, 41)">` or Safari's
+  `font-family: var(--bs-body-font-family)`. Colours and sizes the author set are kept.
+- The word count, and the count of words selected, no longer join a table caption to the first
+  header cell ("CapAlpha"): every element that isn't inline text, such as `caption`, `thead`,
+  `summary` or `figcaption`, separates words.

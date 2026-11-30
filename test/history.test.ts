@@ -79,3 +79,16 @@ describe('History', () => {
 		expect(h.undoLabel).toBe('S4');
 	});
 });
+
+describe('History caret marks', () => {
+	it('keeps the caret before the first change of a merged run and after the latest', () => {
+		let t = 0;
+		const h = new History(200, 1000, () => t);
+		h.record('Typing', doc(''), doc('h'), { mergeKey: 'type:c', caret: { col: 'c', before: 0, after: 1 } });
+		t = 300;
+		h.record('Typing', doc('h'), doc('he'), { mergeKey: 'type:c', caret: { col: 'c', before: 1, after: 2 } });
+		const e = h.undo()!;
+		expect(e.caret).toEqual({ col: 'c', before: 0, after: 2 });
+		expect(h.redo()!.caret?.after).toBe(2);
+	});
+});

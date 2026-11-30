@@ -387,6 +387,52 @@ export function setCaption(table: HTMLTableElement, on: boolean, text = 'Caption
 	return { ok: true, caret: cap };
 }
 
+/** The caption holding the whole of a range, if any. */
+export function captionAt(range: Range): HTMLTableCaptionElement | null {
+	const at = (n: Node) => (n.nodeType === 1 ? (n as Element) : n.parentElement);
+	const cap = at(range.startContainer)?.closest('caption');
+	return cap && cap.contains(range.endContainer) ? (cap as HTMLTableCaptionElement) : null;
+}
+
+/** Whether anything other than empty text follows a node inside a container. */
+function followed(node: Node, container: Node): boolean {
+	for (let n: Node | null = node; n && n !== container; n = n.parentNode) {
+		let s = n.nextSibling;
+		while (s && s.nodeType === 3 && !s.textContent) s = s.nextSibling;
+		if (s) return true;
+	}
+	return false;
+}
+
+/**
+ * Put text into a caption in place of a range, its lines split by line
+ * breaks: a caption is a single block, and Enter or a pasted paragraph would
+ * otherwise make a second caption (Chrome, Safari). Returns a collapsed
+ * range after the text, for the caret.
+ */
+export function insertCaptionText(range: Range, text: string): Range {
+	const cap = captionAt(range);
+	const doc = range.startContainer.ownerDocument!;
+	range.deleteContents();
+	const frag = doc.createDocumentFragment();
+	text.replace(/\r\n?/g, '\n').split('\n').forEach((line, i) => {
+		if (i) frag.append(doc.createElement('br'));
+		if (line) frag.append(line);
+	});
+	const last = frag.lastChild;
+	const r = doc.createRange();
+	if (!last) {
+		r.setStart(range.startContainer, range.startOffset);
+		return r;
+	}
+	range.insertNode(frag);
+	// A break with nothing after it shows no new line: it needs another (dropped on save once text follows)
+	if (last.nodeName === 'BR' && cap && !followed(last, cap)) last.after(doc.createElement('br'));
+	if (last.nodeType === 3) r.setStart(last, (last as Text).length);
+	else r.setStartAfter(last);
+	return r;
+}
+
 /* -------------------------------------------------------- insert, remove */
 
 const SPLITTABLE = /^(P|H[1-6])$/;

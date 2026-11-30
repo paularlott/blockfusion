@@ -3,7 +3,7 @@
  * table, and Tab / Shift+Tab between cells (Tab in the last cell adds a row).
  * The table's classes come from the converter (neutral `table`).
  */
-import { buildTable, cellOf, cellsInOrder, insertBlockAt, tableOf, type TableSpec } from '../commands/table';
+import { buildTable, captionAt, cellOf, cellsInOrder, insertBlockAt, insertCaptionText, tableOf, type TableSpec } from '../commands/table';
 import { NEUTRAL_TABLE } from '../converters/classmap';
 import type { Editor } from '../editor';
 import { TABLE_COPY_MARK } from '../paste/clean';
@@ -62,6 +62,31 @@ export function tableTab(editor: Editor, e: KeyboardEvent): boolean {
 	}
 	if (i < cells.length - 1) caretIn(editor, cells[i + 1], true);
 	else addRowAtEnd(editor);
+	return true;
+}
+
+/**
+ * Enter or Shift+Enter in a caption starts a new line in it (a line break):
+ * the browser would make a second caption. Returns true when it handled it.
+ */
+export function captionBreak(editor: Editor, e: Event): boolean {
+	if (e.defaultPrevented) return false;
+	if (e.type === 'keydown') {
+		const k = e as KeyboardEvent;
+		if (k.key !== 'Enter' || k.ctrlKey || k.metaKey || k.altKey || k.isComposing) return false;
+	} else if (!/^insert(Paragraph|LineBreak)$/.test((e as InputEvent).inputType)) return false;
+	const sel = editor.canvas.doc.getSelection();
+	const cap = sel?.rangeCount ? captionAt(sel.getRangeAt(0)) : null;
+	if (!cap || !(e.target as Element).closest?.('[data-bf-content]')?.contains(cap)) return false;
+	e.preventDefault();
+	editor.canvas.saveSelection();
+	editor.runText('Line break', (d) => {
+		const s = d.getSelection();
+		if (!s?.rangeCount) return;
+		const r = insertCaptionText(s.getRangeAt(0), '\n');
+		s.removeAllRanges();
+		s.addRange(r);
+	});
 	return true;
 }
 
@@ -134,7 +159,9 @@ export const tablePlugin: Plugin = {
 		void editor.canvas.ready.then(() => {
 			const doc = editor.canvas.doc;
 			if (gone || !doc) return;
-			const key = (e: KeyboardEvent) => void tableTab(editor, e);
+			const key = (e: KeyboardEvent) => void (tableTab(editor, e) || captionBreak(editor, e));
+			// A virtual keyboard's Enter comes as beforeinput only
+			const input = (e: Event) => void captionBreak(editor, e);
 			// Copying styled cells: the editor writes the clipboard, so a paste here keeps the styling
 			const copy = (e: ClipboardEvent) => {
 				const sel = doc.getSelection();
@@ -150,10 +177,12 @@ export const tablePlugin: Plugin = {
 				}
 			};
 			doc.addEventListener('keydown', key);
+			doc.addEventListener('beforeinput', input);
 			doc.addEventListener('copy', copy);
 			doc.addEventListener('cut', copy);
 			off = () => {
 				doc.removeEventListener('keydown', key);
+				doc.removeEventListener('beforeinput', input);
 				doc.removeEventListener('copy', copy);
 				doc.removeEventListener('cut', copy);
 			};

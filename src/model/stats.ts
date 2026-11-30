@@ -46,13 +46,27 @@ export function readingMinutes(words: number): number {
 	return words > 0 ? Math.ceil(words / WORDS_PER_MINUTE) : 0;
 }
 
-const BLOCKS = 'address,article,aside,blockquote,br,dd,div,dl,dt,figcaption,figure,h1,h2,h3,h4,h5,h6,hr,li,ol,p,section,table,td,th,tr,ul';
+/**
+ * Inline (phrasing) elements: text either side of them can belong to the same word. Every
+ * other element (paragraphs, list items, table cells and captions, `br`, `details`, ...) is a
+ * boundary between words. An explicit inline list keeps that robust: an element the list
+ * doesn't know separates words rather than gluing them together.
+ */
+const INLINE = new Set([
+	'a', 'abbr', 'acronym', 'b', 'bdi', 'bdo', 'big', 'cite', 'code', 'data', 'del', 'dfn', 'em', 'font', 'i', 'ins', 'kbd', 'label',
+	'mark', 'nobr', 'q', 'rb', 'rp', 'rt', 'rtc', 'ruby', 's', 'samp', 'small', 'span', 'strike', 'strong', 'sub', 'sup', 'time', 'tt',
+	'u', 'var', 'wbr',
+]);
 
 /** The text of a column's HTML, with a space between blocks and none inside a word, and no code blocks. */
 export function textOf(html: string | Element): string {
 	const root = typeof html === 'string' ? fragment(html) : (html.cloneNode(true) as Element);
 	for (const el of Array.from(root.querySelectorAll('pre, script, style, template'))) el.remove();
-	for (const el of Array.from(root.querySelectorAll(BLOCKS))) el.after(' ');
+	for (const el of Array.from(root.querySelectorAll('*'))) {
+		if (INLINE.has(el.localName)) continue;
+		el.before(' ');
+		el.after(' ');
+	}
 	return root.textContent ?? '';
 }
 
