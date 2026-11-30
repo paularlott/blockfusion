@@ -12,6 +12,7 @@
  * rather than guess.
  */
 import { NEUTRAL_TABLE } from '../converters/classmap';
+import { typingLine } from '../ui/canvas';
 
 export interface TableSpec {
 	/** Columns, 1 or more. */
@@ -485,11 +486,7 @@ export function insertBlockAt(content: HTMLElement, range: Range | null, block: 
 	// Somewhere to type after it
 	let next = block.nextSibling;
 	while (next && next.nodeType === 3 && !next.textContent?.trim()) next = next.nextSibling;
-	if (!next) {
-		const p = doc.createElement('p');
-		p.append(doc.createElement('br'));
-		block.after(p);
-	}
+	if (!next) block.after(typingLine(doc));
 }
 
 /**

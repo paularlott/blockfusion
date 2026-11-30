@@ -44,18 +44,54 @@ export function commandState(editor: Editor, cmd: string): boolean {
 /** Commands that change blocks, not text: any style they put on a span is the browser's. */
 const BLOCK_COMMANDS = /^(insertUnorderedList|insertOrderedList|indent|outdent|formatBlock)$/;
 
-/** The inline styles in a column before the browser edits it (see tidySpans). */
+/** The inline styles near the selection before the browser edits a column (see tidySpans). */
 export interface SpanSnapshot {
 	/** The properties each styled span had. */
 	had: Map<Element, Set<string>>;
-	/** Every "property: value" an element in the column declared, as the author's own styles. */
+	/** Every "property: value" an element near the selection declared, as the author's own styles. */
 	authored: Set<string>;
 }
 
+/**
+ * The blocks of a column an edit at the selection can touch: the top-level
+ * blocks the selection is in and one either side (a join takes in the block
+ * after, a split makes one). Null when the selection isn't in a block (then
+ * the whole column).
+ */
+function blocksNear(content: HTMLElement): Element[] | null {
+	const sel = content.ownerDocument.getSelection();
+	if (!sel?.rangeCount) return null;
+	const r = sel.getRangeAt(0);
+	const kids = Array.from(content.children);
+	const index = (node: Node, offset: number): number => {
+		if (node === content) return Math.min(offset, kids.length - 1);
+		let n: Node | null = node;
+		while (n && n.parentNode !== content) n = n.parentNode;
+		return n ? kids.indexOf(n as Element) : -1;
+	};
+	const a = index(r.startContainer, r.startOffset);
+	const b = index(r.endContainer, r.endOffset);
+	if (a < 0 || b < 0) return null;
+	return kids.slice(Math.max(0, a - 1), b + 2);
+}
+
+/** The elements matching `selector` in some blocks (and the blocks themselves). */
+function within(blocks: Element[], selector: string): HTMLElement[] {
+	const out: HTMLElement[] = [];
+	for (const b of blocks) {
+		if (b.matches(selector)) out.push(b as HTMLElement);
+		out.push(...Array.from(b.querySelectorAll<HTMLElement>(selector)));
+	}
+	return out;
+}
+
+/** Take note of the inline styles near the selection, before a browser edit. */
 export function snapshotSpans(content: HTMLElement): SpanSnapshot {
 	const had = new Map<Element, Set<string>>();
 	const authored = new Set<string>();
-	for (const el of Array.from(content.querySelectorAll<HTMLElement>('[style]'))) {
+	const near = blocksNear(content);
+	const styled = near ? within(near, '[style]') : Array.from(content.querySelectorAll<HTMLElement>('[style]'));
+	for (const el of styled) {
 		const props = Array.from(el.style);
 		if (el.localName === 'span') had.set(el, new Set(props));
 		for (const p of props) authored.add(`${p}:${el.style.getPropertyValue(p)}`);
@@ -71,28 +107,27 @@ export function snapshotSpans(content: HTMLElement): SpanSnapshot {
  * block changes ("font-family: var(--bs-body-font-family); ..."). They would
  * be saved as inline styles nobody asked for, and the joined text should look
  * like the block it joined. A property is removed when it is new (a new span,
- * or one added to a span already there) and either changes nothing (it
- * computes to what the parent has) or isn't a style the author set anywhere
- * in the column (a colour they picked is kept, wherever the browser moves
- * it). A span left with no style is unwrapped, keeping the selection.
+ * or one added to a span already there) and isn't a style the author set
+ * near the selection: a colour or size they picked is kept, wherever the
+ * browser moves or splits it, even when it matches what the text inherits.
+ * Only the blocks around the selection are looked at, so a long column costs
+ * no more than a short one. A span left with no style is unwrapped, keeping
+ * the selection.
  */
 export function tidySpans(content: HTMLElement, snap: SpanSnapshot): void {
-	const view = content.ownerDocument.defaultView;
-	if (!view) return;
+	const near = blocksNear(content);
+	const spans = near ? within(near, 'span[style]:not([class])') : Array.from(content.querySelectorAll<HTMLElement>('span[style]:not([class])'));
+	if (!spans.length) return;
 	const sel = content.ownerDocument.getSelection();
 	const range = sel?.rangeCount ? sel.getRangeAt(0) : null;
 	const inText = range && range.startContainer.nodeType === 3 && range.endContainer.nodeType === 3 && content.contains(range.commonAncestorContainer);
 	const saved = range && inText ? ([range.startContainer, range.startOffset, range.endContainer, range.endOffset] as const) : null;
 	let unwrapped = false;
-	for (const span of Array.from(content.querySelectorAll<HTMLElement>('span[style]:not([class])'))) {
+	for (const span of spans) {
 		if (!span.parentElement) continue;
 		const kept = snap.had.get(span);
-		const added = Array.from(span.style).filter((p) => !kept?.has(p));
-		if (!added.length) continue;
-		const own = view.getComputedStyle(span);
-		const parent = view.getComputedStyle(span.parentElement);
-		for (const p of added) {
-			if (!snap.authored.has(`${p}:${span.style.getPropertyValue(p)}`) || own.getPropertyValue(p) === parent.getPropertyValue(p)) span.style.removeProperty(p);
+		for (const p of Array.from(span.style)) {
+			if (!kept?.has(p) && !snap.authored.has(`${p}:${span.style.getPropertyValue(p)}`)) span.style.removeProperty(p);
 		}
 		if (!span.style.length) {
 			span.replaceWith(...Array.from(span.childNodes));
@@ -110,6 +145,40 @@ export function tidySpans(content: HTMLElement, snap: SpanSnapshot): void {
 		} catch {
 			/* the boundary was in a span that went: leave the browser's */
 		}
+	}
+}
+
+/** Elements that make a div a layout box rather than a line of text. */
+const BLOCK_CHILD = /^(P|DIV|H[1-6]|UL|OL|DL|TABLE|BLOCKQUOTE|PRE|FIGURE|HR|SECTION|ARTICLE|ASIDE|HEADER|FOOTER|NAV|FORM|FIELDSET|DETAILS|ADDRESS)$/;
+
+/**
+ * Firefox can make a line a bare `<div>` (Enter after a list or a heading)
+ * even with paragraphs as the separator: such divs, with no attributes and
+ * only text in them, straight in the column or a quote, become paragraphs. A
+ * div with a class, style or any attribute is the author's (framework
+ * markup) and is left alone. The selection is kept.
+ */
+export function bareDivsToParagraphs(root: HTMLElement): void {
+	const found = Array.from(root.querySelectorAll<HTMLElement>(':scope > div, blockquote > div')).filter(
+		(d) => !d.attributes.length && !Array.from(d.children).some((c) => BLOCK_CHILD.test(c.tagName)),
+	);
+	if (!found.length) return;
+	const sel = root.ownerDocument.getSelection();
+	const range = sel?.rangeCount && root.contains(sel.getRangeAt(0).commonAncestorContainer) ? sel.getRangeAt(0) : null;
+	const saved = range && ([range.startContainer, range.startOffset, range.endContainer, range.endOffset] as const);
+	const swapped = new Map<Node, Node>();
+	for (const div of found) {
+		const p = root.ownerDocument.createElement('p');
+		while (div.firstChild) p.appendChild(div.firstChild);
+		div.replaceWith(p);
+		swapped.set(div, p);
+	}
+	if (saved && sel) {
+		const r = root.ownerDocument.createRange();
+		r.setStart(swapped.get(saved[0]) ?? saved[0], saved[1]);
+		r.setEnd(swapped.get(saved[2]) ?? saved[2], saved[3]);
+		sel.removeAllRanges();
+		sel.addRange(r);
 	}
 }
 

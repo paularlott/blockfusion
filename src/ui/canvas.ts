@@ -104,7 +104,17 @@ export class Canvas {
 		d.addEventListener('beforeinput', (e) => ed.onCanvasBeforeInput(e as InputEvent));
 		d.addEventListener('keydown', (e) => ed.onCanvasKeyDown(e));
 		d.addEventListener('selectionchange', () => this.onSelectionChange());
-		d.addEventListener('focusin', (e) => ed.onCanvasFocus(e.target as HTMLElement));
+		d.addEventListener('focusin', (e) => {
+			// Firefox applies the paragraph separator only once an editing host has focus
+			if ((e.target as Element).hasAttribute?.('data-bf-content')) {
+				try {
+					d.execCommand('defaultParagraphSeparator', false, 'p');
+				} catch {
+					/* not supported */
+				}
+			}
+			ed.onCanvasFocus(e.target as HTMLElement);
+		});
 		d.addEventListener('click', (e) => ed.onCanvasClick(e));
 		d.addEventListener('paste', (e) => ed.onCanvasPaste(e));
 		d.addEventListener('dragover', (e) => ed.onCanvasDragOver(e));
@@ -147,10 +157,10 @@ export class Canvas {
 			// the page it observes, which in the same frame is a loop (WebKit
 			// reports it as an error)
 			this.resizeObs = new ResizeObserver(() => {
+				this.fitHeight();
 				if (this.resizeFrame) return;
 				this.resizeFrame = requestAnimationFrame(() => {
 					this.resizeFrame = 0;
-					this.fitHeight();
 					this.layoutControls();
 				});
 			});
@@ -573,10 +583,14 @@ export class Canvas {
 	/**
 	 * A caret between blocks (beside a table or a rule, after a click in the
 	 * space around one or an arrow key out of one) would make typing land as
-	 * bare text in the column: move it into the block before or after, or a new
-	 * empty paragraph when neither holds text.
+	 * bare text in the column: move it into the block before or after. After a
+	 * table, rule or embed that ends the column, it goes into a typing line (an
+	 * empty paragraph that isn't saved until it's typed in). Between two such
+	 * blocks, or before one that starts the column, nothing changes until the
+	 * author types (`typing`): only then is a typing line made there, so a click
+	 * or an arrow key never moves the content.
 	 */
-	caretIntoBlock(): boolean {
+	caretIntoBlock(typing = false): false | 'moved' | 'line' {
 		const sel = this.doc?.getSelection();
 		if (!sel?.rangeCount || !sel.isCollapsed) return false;
 		const r = sel.getRangeAt(0);
@@ -602,18 +616,43 @@ export class Canvas {
 		const next = after as Element | undefined;
 		let to = prev && !prev.matches(NO_TEXT) ? edgeSpot(prev, false) : null;
 		if (!to && next && !next.matches(NO_TEXT)) to = edgeSpot(next, true);
+		let made = false;
 		if (!to) {
-			const p = this.doc.createElement('p');
-			p.append(this.doc.createElement('br'));
+			if (next && !typing) return false;
+			const p = typingLine(this.doc);
 			if (prev) prev.after(p);
 			else next!.before(p);
 			to = this.doc.createRange();
 			to.setStart(p, 0);
+			made = true;
 		}
 		sel.removeAllRanges();
 		sel.addRange(to);
 		this.savedRange = to.cloneRange();
-		return true;
+		return made ? 'line' : 'moved';
+	}
+
+	/**
+	 * The author is about to type (a key, Enter, a paste): make sure it goes
+	 * into a block. A selected rule is replaced by a typing line (typing over it
+	 * like over selected text), and a caret between blocks gets one (see
+	 * caretIntoBlock). Says whether the caret moved into a block or a new line.
+	 */
+	typingSpot(): false | 'moved' | 'line' {
+		const sel = this.doc?.getSelection();
+		if (!sel?.rangeCount) return false;
+		const r = sel.getRangeAt(0);
+		if (r.collapsed) return this.caretIntoBlock(true);
+		const hr = r.startContainer === r.endContainer && r.endOffset - r.startOffset === 1 ? r.startContainer.childNodes[r.startOffset] : null;
+		if (hr?.nodeName !== 'HR' || !this.colOf(hr)) return false;
+		const p = typingLine(this.doc);
+		(hr as Element).replaceWith(p);
+		const to = this.doc.createRange();
+		to.setStart(p, 0);
+		sel.removeAllRanges();
+		sel.addRange(to);
+		this.savedRange = to.cloneRange();
+		return 'line';
 	}
 
 	/** Remember the selection now (selectionchange comes later) when it's in a column. */
@@ -986,22 +1025,32 @@ export interface CaretPos {
 	block: number;
 	/** Characters before the caret in that block (or in the column when block is -1). */
 	offset: number;
-	/** Characters before the caret in the whole column, used when the blocks have changed. */
+	/** Characters before the caret in the whole column, used when the caret is in no block (-1 otherwise). */
 	text: number;
 }
 
 export function caretPosOf(root: Element, node: Node, offset: number): CaretPos {
-	const text = textOffsetOf(root, node, offset);
 	const el = node.nodeType === 1 ? (node as Element) : node.parentElement;
 	const holder = el?.closest(TEXT_HOLDER);
-	if (!holder || holder === root || !root.contains(holder)) return { block: -1, offset: text, text };
+	if (!holder || holder === root || !root.contains(holder)) {
+		const text = textOffsetOf(root, node, offset);
+		return { block: -1, offset: text, text };
+	}
 	const block = Array.from(root.querySelectorAll(TEXT_HOLDER)).indexOf(holder);
-	return { block, offset: textOffsetOf(holder, node, offset), text };
+	// The column's text up to the caret is only needed when the blocks change, and costs a
+	// long column's whole text each keystroke: left out (-1, the end) inside a block
+	return { block, offset: textOffsetOf(holder, node, offset), text: -1 };
 }
 
 export function rangeAtCaretPos(root: Element, pos: CaretPos): Range {
 	const holder = pos.block >= 0 ? root.querySelectorAll(TEXT_HOLDER)[pos.block] : null;
-	if (!holder) return rangeAtTextOffset(root, pos.text);
+	if (!holder) {
+		if (pos.text >= 0) return rangeAtTextOffset(root, pos.text);
+		const r = root.ownerDocument!.createRange();
+		r.selectNodeContents(root);
+		r.collapse(false);
+		return r;
+	}
 	// An empty block (a new line): the caret goes inside it, before its <br>
 	if (!(holder.textContent ?? '').length) {
 		const r = root.ownerDocument!.createRange();
@@ -1026,37 +1075,72 @@ function significant(n: Node): boolean {
 
 /**
  * A collapsed range at the start or end of a column's text, always inside a
- * block: at the edge of the first or last text, inside the first or last
- * table cell, or in a new empty paragraph when the column starts or ends with
- * something that holds no text (a rule, an embed). A caret left between
- * blocks would make typing land as bare text in the column.
+ * block: at the edge of the first or last text (past a rule or an embed that
+ * starts the column), inside the first or last table cell, or, when the column
+ * ends with something that holds no text (a table, a rule, an embed), in a
+ * typing line after it. A caret left between blocks would make typing land as
+ * bare text in the column.
  */
 export function edgeCaret(content: Element, atStart: boolean): Range {
 	const doc = content.ownerDocument!;
 	const r = doc.createRange();
 	const kids = Array.from(content.childNodes).filter(significant);
-	const edge = atStart ? kids[0] : kids[kids.length - 1];
-	if (!edge) {
+	if (!kids.length) {
 		r.selectNodeContents(content);
 		r.collapse(atStart);
 		return r;
 	}
+	if (atStart) {
+		// The first text, past rules and embeds (a table's first cell counts)
+		for (const k of kids) {
+			if (k.nodeType === 3) {
+				r.setStart(k, 0);
+				return r;
+			}
+			const el = k as Element;
+			if (el.matches(NO_TEXT) && !el.matches('table')) continue;
+			const spot = edgeSpot(el, true);
+			if (spot) return spot;
+		}
+	}
+	const edge = kids[kids.length - 1];
 	if (edge.nodeType === 3) {
-		r.setStart(edge, atStart ? 0 : (edge as Text).length);
+		r.setStart(edge, (edge as Text).length);
 		return r;
 	}
 	const el = edge as Element;
-	// A table at the start: its first cell (or caption). At the end, a line after it to type on.
-	const spot = el.matches(NO_TEXT) && !(atStart && el.matches('table')) ? null : edgeSpot(el, atStart);
-	if (!spot) {
-		const p = doc.createElement('p');
-		p.append(doc.createElement('br'));
-		if (atStart) el.before(p);
-		else el.after(p);
-		r.setStart(p, 0);
-		return r;
+	const spot = el.matches(NO_TEXT) ? null : edgeSpot(el, false);
+	if (spot) return spot;
+	const p = typingLine(doc);
+	el.after(p);
+	r.setStart(p, 0);
+	return r;
+}
+
+/** Marks a typing line: an empty paragraph the editor made for the caret, not saved while it stays empty. */
+export const TYPING_LINE = 'data-bf-typing';
+
+/** A typing line: an empty paragraph marked as the editor's (see TYPING_LINE), its mark listed in data-bf-ui so saving takes it off. */
+export function typingLine(doc: Document): HTMLElement {
+	const p = doc.createElement('p');
+	p.setAttribute(TYPING_LINE, '');
+	p.setAttribute('data-bf-ui', TYPING_LINE);
+	p.append(doc.createElement('br'));
+	return p;
+}
+
+/** Typing lines that have been typed in become ordinary paragraphs. */
+export function settleTypingLines(root: Element): void {
+	for (const el of Array.from(root.querySelectorAll(`[${TYPING_LINE}]`))) {
+		if (isEmptyContent(el)) continue;
+		el.removeAttribute(TYPING_LINE);
+		el.removeAttribute('data-bf-ui');
 	}
-	return spot;
+}
+
+/** Take out the typing lines still empty (for saving), wherever they are. */
+export function dropTypingLines(root: Element): void {
+	for (const el of Array.from(root.querySelectorAll(`[${TYPING_LINE}]`))) if (isEmptyContent(el)) el.remove();
 }
 
 /** A caret at the first or last place inside a block that can hold one (text, a line break, an image). */

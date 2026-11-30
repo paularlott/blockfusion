@@ -78,3 +78,35 @@ test('the joined text is one undo step and undo puts the blocks back', async ({ 
 	await page.evaluate(() => (window as any).ed.undo());
 	await expect.poll(() => saved(page)).toBe('<h2>Heading</h2><p>para</p>');
 });
+
+/** Put the caret `offset` characters into the first text holding `text`. */
+async function caretAt(page: Page, text: string, offset: number) {
+	await page.frameLocator('iframe.bf-canvas').locator('[data-bf-content]').first().evaluate(
+		(el, [text, offset]) => {
+			const d = el.ownerDocument;
+			const w = d.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+			for (let n = w.nextNode(); n; n = w.nextNode()) {
+				if (!n.textContent!.includes(text as string)) continue;
+				const r = d.createRange();
+				r.setStart(n, n.textContent!.indexOf(text as string) + (offset as number));
+				(el as HTMLElement).focus();
+				d.getSelection()!.removeAllRanges();
+				d.getSelection()!.addRange(r);
+				return;
+			}
+		},
+		[text, offset] as const,
+	);
+}
+
+test('Enter inside a span whose style matches what it inherits keeps the style on both halves', async ({ page, isMobile }) => {
+	test.skip(isMobile, 'Enter needs a keyboard');
+	for (const style of ['font-size: 16px;', 'color: rgb(33, 37, 41);', 'color: rgb(200, 0, 0);']) {
+		await setup(page, {}, ROW(`<p>abc <span style="${style}">sz text here</span> end</p>`));
+		await caretAt(page, 'text', 0);
+		await page.keyboard.press('Enter');
+		await expect.poll(() => saved(page), style).toMatch(/^<p>abc <span[^>]*>sz(&nbsp;| )<\/span><\/p><p><span[^>]*>text here<\/span> end<\/p>$/);
+		const out = await saved(page);
+		expect(out.match(new RegExp(`<span style="${style.replace(/[()]/g, '\\$&')}">`, 'g'))?.length, `${style}: ${out}`).toBe(2);
+	}
+});

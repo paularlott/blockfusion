@@ -83,3 +83,21 @@ test.describe('empty page', () => {
 		expect((await output(page)).trim()).toBe('');
 	});
 });
+
+test('Enter after a list or a heading makes paragraphs, not divs (Firefox)', async ({ page, isMobile }) => {
+	test.skip(isMobile, 'Enter needs a keyboard');
+	const canvas = await setup(page, {}, ROW('<ul><li>one</li></ul><h2>Head</h2>'));
+	await canvas.locator('li').click();
+	await page.keyboard.press('End');
+	await page.keyboard.press('Enter');
+	await page.keyboard.press('Enter');
+	await page.keyboard.type('para');
+	await canvas.locator('h2').click();
+	await page.keyboard.press('End');
+	await page.keyboard.press('Enter');
+	await page.keyboard.type('after head');
+	await expect.poll(() => compact(page)).toContain('<h2>Head</h2><p>after head</p>');
+	const out = await compact(page);
+	expect(out).toContain('</ul><p>para</p>');
+	expect(out.replace(/^<div class="row"><div class="col-md-12">|<\/div><\/div>$/g, '')).not.toContain('<div');
+});

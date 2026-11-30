@@ -217,11 +217,11 @@ describe('inserting and removing a table', () => {
 		expect(c.innerHTML.replace(/<br>/g, '')).toBe('<p>Hello</p><table><tbody><tr><td></td></tr></tbody></table><p> world</p>');
 	});
 
-	it('replaces an empty paragraph, with one after to type in', () => {
+	it('replaces an empty paragraph, with a typing line after to type in', () => {
 		const c = document.createElement('div');
 		c.innerHTML = '<p><br></p>';
 		insertBlockAt(c, at(c, c.querySelector('p')!, 0), T());
-		expect(c.innerHTML).toBe('<table><tbody><tr><td><br></td></tr></tbody></table><p><br></p>');
+		expect(c.innerHTML).toBe('<table><tbody><tr><td><br></td></tr></tbody></table><p data-bf-typing="" data-bf-ui="data-bf-typing"><br></p>');
 	});
 
 	it('at the start of a paragraph, goes before it; in a list, after the list', () => {
