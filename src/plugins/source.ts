@@ -5,9 +5,29 @@
 import type { Editor } from '../editor';
 import { formatBlocks, normaliseBlocks } from '../converters/format';
 import { SCRIPTY } from '../converters/html';
-import { findCol } from '../model/doc';
+import { loadHTML } from '../converters/convert';
+import { codeIn, findCol } from '../model/doc';
 import type { Plugin } from '../types';
 import { codeDialog } from '../ui/dialogs/code';
+
+/** What the editor says when the page may not have new code (the codeBlocks option is off). */
+export const NO_CODE = 'This editor doesn’t allow HTML or JavaScript code. Remove the script, style or embedded object to apply the HTML.';
+
+/**
+ * Without code blocks: whether `html` adds code the page doesn't have yet.
+ * Code already in the page may stay (and move), so each piece is matched
+ * against what's there.
+ */
+export function addsCode(ed: Editor, html: string): boolean {
+	if (ed.options.codeBlocks) return false;
+	const have = codeIn(ed.doc.rows).map((c) => c.trim());
+	for (const c of codeIn(loadHTML(html, ed.converter).rows)) {
+		const i = have.indexOf(c.trim());
+		if (i < 0) return true;
+		have.splice(i, 1);
+	}
+	return false;
+}
 
 /** Edit one text column's content as HTML; applied as one undo step, focus back on its handle. */
 export async function editColumnHtml(ed: Editor, colId: string): Promise<void> {
@@ -18,9 +38,10 @@ export async function editColumnHtml(ed: Editor, colId: string): Promise<void> {
 		title: 'Edit HTML',
 		label: `Column HTML (${ed.converter.name})`,
 		value: current,
-		description: 'Edit this column as HTML. Scripts and styles make it an HTML code column.',
+		description: ed.options.codeBlocks ? 'Edit this column as HTML. Scripts and styles make it an HTML code column.' : 'Edit this column as HTML.',
 		submitLabel: 'Apply',
 		full: true,
+		check: (code) => (!ed.options.codeBlocks && SCRIPTY.test(code) ? NO_CODE : null),
 	});
 	if (code === null || code === current) {
 		ed.canvas.focusHandle('col', colId);
@@ -59,6 +80,7 @@ export const sourcePlugin: Plugin = {
 					description: 'Edit the page as HTML. Markup for any supported framework is converted when you apply it.',
 					submitLabel: 'Apply',
 					full: true,
+					check: (code) => (code !== current && addsCode(ed, code) ? NO_CODE : null),
 				});
 				if (code !== null && code !== current) {
 					ed.setHTML(code, { label: 'Edit HTML source' });

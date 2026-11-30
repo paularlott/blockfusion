@@ -1,0 +1,99 @@
+import { expect, test, type Page } from '@playwright/test';
+import { ROW, TWO_COLS, doc, setup } from './helpers';
+
+const THREE = ROW('<p>Row one</p>') + ROW('<p>Row two</p>') + ROW('<p>Row three</p>');
+const texts = async (page: Page) => (await doc(page)).rows.map((r: any) => r.cols[0].html.replace(/<[^>]+>/g, '').trim());
+
+/** Drag from one point to another in small steps, as a hand does. */
+async function drag(page: Page, from: { x: number; y: number }, to: { x: number; y: number }) {
+	await page.mouse.move(from.x, from.y);
+	await page.mouse.down();
+	for (let i = 1; i <= 12; i++) await page.mouse.move(from.x + ((to.x - from.x) * i) / 12, from.y + ((to.y - from.y) * i) / 12);
+	await page.mouse.up();
+}
+
+test.describe('rows and columns', () => {
+	test.skip(({ isMobile }) => isMobile, 'Pointer drags are checked on desktop');
+
+	test('drag a row by its handle to below another', async ({ page }) => {
+		const canvas = await setup(page, {}, THREE);
+		await canvas.locator('[data-bf-content]').first().click();
+		const handle = canvas.locator('.bf-row-handle').first();
+		await expect(handle).toBeVisible();
+		const hb = (await handle.boundingBox())!;
+		const target = (await canvas.locator('[data-bf-row]').nth(2).boundingBox())!;
+		await drag(page, { x: hb.x + hb.width / 2, y: hb.y + hb.height / 2 }, { x: hb.x + hb.width / 2, y: target.y + target.height - 4 });
+		await expect.poll(() => texts(page)).toEqual(['Row two', 'Row three', 'Row one']);
+		// One undo step puts it back
+		await page.keyboard.press('ControlOrMeta+z');
+		await expect.poll(() => texts(page)).toEqual(['Row one', 'Row two', 'Row three']);
+	});
+
+	test('a plain click on a handle opens its menu; Escape closes it and returns focus', async ({ page }) => {
+		const canvas = await setup(page, {}, THREE);
+		await canvas.locator('[data-bf-content]').first().click();
+		const handle = canvas.locator('.bf-row-handle').first();
+		await handle.click();
+		const menu = page.locator('.bf-menu[role="menu"]');
+		await expect(menu).toBeVisible();
+		await expect(menu.locator('[role="menuitem"]').first()).toBeFocused();
+		await page.keyboard.press('Escape');
+		await expect(menu).toBeHidden();
+		await expect(handle).toBeFocused();
+	});
+
+	test('resize two columns with the grip between them', async ({ page }) => {
+		const canvas = await setup(page, {}, TWO_COLS('<p>Left</p>', '<p>Right</p>'));
+		await canvas.locator('[data-bf-content]').first().click();
+		const grip = canvas.locator('.bf-col-grip').first();
+		const gb = (await grip.boundingBox())!;
+		const row = (await canvas.locator('[data-bf-row]').first().boundingBox())!;
+		// Three twelfths of the row to the right
+		await drag(page, { x: gb.x + gb.width / 2, y: gb.y + 20 }, { x: gb.x + gb.width / 2 + row.width / 4, y: gb.y + 20 });
+		await expect.poll(async () => (await doc(page)).rows[0].cols.map((c: any) => c.span.md)).toEqual([9, 3]);
+	});
+
+	test('keyboard: Escape in text goes to the column handle, Alt+Right moves the column', async ({ page }) => {
+		const canvas = await setup(page, {}, TWO_COLS('<p>Left</p>', '<p>Right</p>'));
+		await canvas.locator('[data-bf-content] p').first().click();
+		await page.keyboard.press('Escape');
+		const colHandle = canvas.locator('.bf-col-handle').first();
+		await expect(colHandle).toBeFocused();
+		await page.keyboard.press('Alt+ArrowRight');
+		await expect.poll(async () => (await doc(page)).rows[0].cols.map((c: any) => c.html.replace(/<[^>]+>/g, ''))).toEqual(['Right', 'Left']);
+		// Escape on the handle goes back to its text
+		await page.keyboard.press('Escape');
+		await expect(canvas.locator('[data-bf-content]').nth(1)).toBeFocused();
+	});
+});
+
+test('the "+" below a row adds a row there', async ({ page }) => {
+	const canvas = await setup(page, {}, ROW('<p>Only</p>'));
+	await canvas.locator('[data-bf-content]').first().click();
+	await canvas.locator('.bf-gap-bottom').first().click();
+	await page.locator('.bf-menu [role="menuitem"]', { hasText: 'Add row here' }).click();
+	const dialog = page.locator('dialog[open]');
+	await expect(dialog).toBeVisible();
+	await dialog.locator('.bf-layout').nth(1).dblclick();
+	await expect.poll(async () => (await doc(page)).rows.map((r: any) => r.cols.length)).toEqual([1, 2]);
+});
+
+test('a long column menu keeps its dividers between groups', async ({ page }) => {
+	// Short window: the menu is capped and scrolls
+	await page.setViewportSize({ width: 1280, height: 600 });
+	const canvas = await setup(page, {}, TWO_COLS('<p>Left</p>', '<p>Right</p>'));
+	await canvas.locator('[data-bf-content]').first().click();
+	await canvas.locator('.bf-col-handle').nth(1).click();
+	const menu = page.locator('.bf-menu[role="menu"]');
+	await expect(menu).toBeVisible();
+	const parts = await menu.evaluate((m) =>
+		Array.from(m.children).map((c) => (c.getAttribute('role') === 'separator' ? `--${Math.round(c.getBoundingClientRect().height)}` : c.querySelector('.bf-menu-label')?.textContent)),
+	);
+	expect(parts).toEqual([
+		'Move column left', 'Move column right', 'Move to row above', 'Move to row below', '--1',
+		'Make wider', 'Make narrower', '--1',
+		'Add column before', 'Add column after', 'Duplicate column', '--1',
+		'Edit HTML…', 'Convert to HTML code', 'Column settings…', '--1',
+		'Delete column',
+	]);
+});

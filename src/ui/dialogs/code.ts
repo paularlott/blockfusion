@@ -13,6 +13,8 @@ export interface CodeDialogOptions {
 	after?: HTMLElement;
 	/** Nearly the whole window, the code editor filling it (the source view). */
 	full?: boolean;
+	/** Checks the code on submit: a message keeps the dialog open and shows it. */
+	check?: (code: string) => string | null;
 }
 
 /** Edit code with the configured code editor. Resolves with the new code, or null. */
@@ -21,6 +23,9 @@ export function codeDialog(editor: Editor, opts: CodeDialogOptions): Promise<str
 	const host = h('div', { className: 'bf-code-host' });
 	const wrap = h('div', { className: 'bf-field bf-code-field' }, h('label', { id: labelId, className: 'bf-label' }, opts.label), host);
 	const instance = editor.codeEditor(host, { value: opts.value, mode: 'html', label: opts.label, labelId });
+	// A failed check's message, read out when it appears
+	const error = h('p', { className: 'bf-error', role: 'alert', hidden: true });
+	wrap.append(error);
 	// Clicking the label focuses the editor, whatever it is.
 	wrap.querySelector('label')!.addEventListener('click', () => instance.focus());
 	let value: string | null = null;
@@ -32,7 +37,15 @@ export function codeDialog(editor: Editor, opts: CodeDialogOptions): Promise<str
 		full: opts.full,
 		submitLabel: opts.submitLabel ?? 'Save',
 		onSubmit: () => {
-			value = instance.getValue();
+			const code = instance.getValue();
+			const problem = opts.check?.(code) ?? null;
+			error.textContent = problem ?? '';
+			error.hidden = !problem;
+			if (problem) {
+				instance.focus();
+				return false;
+			}
+			value = code;
 		},
 	}).then((ok) => {
 		instance.destroy?.();

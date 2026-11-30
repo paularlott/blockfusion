@@ -136,6 +136,16 @@ export function createRawRow(code = ''): Row {
 }
 
 /** Give a row (and its columns) fresh ids, e.g. after duplicating. */
+/** The code in rows: every code row's and code column's markup. */
+export function codeIn(rows: Row[]): string[] {
+	const out: string[] = [];
+	for (const r of rows) {
+		if (r.kind === 'raw') out.push(r.raw ?? '');
+		else for (const c of r.cols) if (c.kind === 'raw') out.push(c.html);
+	}
+	return out;
+}
+
 export function reId<T extends Row | Col>(item: T): T {
 	item.id = uid((item as Row).cols ? 'r' : 'c');
 	if ((item as Row).cols) for (const c of (item as Row).cols) c.id = uid('c');

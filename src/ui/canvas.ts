@@ -453,7 +453,8 @@ export class Canvas {
 		box.append(
 			hIn(d, 'span', { className: 'bf-raw-title' }, 'HTML / JavaScript'),
 			hIn(d, 'code', { className: 'bf-raw-code' }, summary),
-			hIn(d, 'div', { className: 'bf-raw-actions' }, edit, toggle),
+			// Without code blocks, code already in the page can be previewed, not edited
+			hIn(d, 'div', { className: 'bf-raw-actions' }, ...(this.editor.commands.has('editRaw') ? [edit] : []), toggle),
 		);
 		return box;
 	}
@@ -480,7 +481,7 @@ export class Canvas {
 			mk('Add row', () => this.editor.exec('addRow', { at: 'end' })),
 			// Only when the page has blocks set up (the Blocks command says so)
 			this.editor.commands.get('blocks')?.isEnabled?.(this.editor) ? mkAt('Add block', (b) => this.editor.exec('blocks', { anchor: b, where: { at: 'end' } })) : null,
-			mk('Add HTML', () => this.editor.exec('addRaw', { at: 'end' })),
+			this.editor.commands.has('addRaw') ? mk('Add HTML', () => this.editor.exec('addRaw', { at: 'end' })) : null,
 		);
 	}
 
@@ -565,7 +566,9 @@ export class Canvas {
 		const el = this.content(colId)!;
 		const sel = this.doc.getSelection()!;
 		const r = this.savedRange!;
-		if (this.doc.activeElement !== el) el.focus({ preventScroll: true });
+		// The iframe keeps its active element while focus is outside it (the
+		// toolbar, a dialog): focus again unless the canvas really has focus
+		if (this.doc.activeElement !== el || !this.doc.hasFocus()) el.focus({ preventScroll: true });
 		sel.removeAllRanges();
 		sel.addRange(r);
 		return colId;

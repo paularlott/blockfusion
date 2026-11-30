@@ -7,6 +7,7 @@ npm install
 npm run build        # dist/blockfusion.js, .mjs, .css, -grid.css, -assistant.js and .mjs (esbuild)
 npm run watch        # rebuild on change
 npm test             # vitest + jsdom
+npm run test:e2e     # Playwright: the built editor in real browsers (build first)
 npm run typecheck    # tsc --noEmit
 npm run demo         # serves the repo on http://localhost:8080; open /demo/
 ```
@@ -45,6 +46,37 @@ src/
 extensions/ai/  blockfusion-ai: localAssistant, models in the browser
 examples/       relay.mjs, a backend for completionsAssistant
 ```
+
+## Browser tests
+
+The unit tests run in jsdom, which has no layout, real selection, clipboard or
+pointer events. `e2e/` checks those with [Playwright](https://playwright.dev)
+against the built `dist/`, on a bare page (`e2e/harness.html`) served for the
+run:
+
+- typing, formatting shortcuts, undo and redo, lists, the empty page;
+- pasting (Word, plain text, unsafe HTML);
+- dragging rows, resizing columns, the "+" buttons and handle menus;
+- the image bar and image resizing, full screen, the `codeBlocks` and
+  `htmlSource` options;
+- axe (WCAG 2.2 A and AA) on the editor, the canvas, menus, a dialog and the
+  colour palette, in light and dark, and keyboard routes;
+- a size budget for `dist/` (gzip) and the speed of a 200-row page.
+
+They run in five projects: `chrome` and `edge` (the browsers installed on the
+machine), `firefox` and `webkit` (Playwright's own builds, as it can't drive
+an installed Firefox or Safari; its WebKit is Safari's engine), and `phone`
+(Chrome with a phone's screen and touch).
+
+```sh
+npx playwright install firefox webkit     # once
+npm run build && npm run test:e2e
+npm run test:e2e -- --project=webkit      # one browser
+npx playwright show-report e2e-report     # the last run, with traces of failures
+```
+
+Paste tests send a paste event with the data attached; a scripted event can't
+read the real clipboard. Check a real paste from Word by hand.
 
 ## Known limitations
 

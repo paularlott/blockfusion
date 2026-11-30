@@ -8,8 +8,9 @@ import { loadHTML } from './converters/convert';
 import { getConverter } from './converters/registry';
 import type { Converter } from './converters/types';
 import { History } from './history/history';
-import { clone, columnsOf, createRow, emptyDoc, findCol, findRow, insertRows, reId, scaleDoc, scaleRows } from './model/doc';
+import { clone, codeIn, columnsOf, createRow, emptyDoc, findCol, findRow, insertRows, reId, scaleDoc, scaleRows } from './model/doc';
 import { DEFAULT_COLUMNS, type Block, type Breakpoint, type Doc, type Row } from './model/types';
+import { SCRIPTY } from './converters/html';
 import { blockLineBreaks, cleanPasteResult, textToHtml, textToTable, type PasteFilter } from './paste/clean';
 import type {
 	AssistantProvider,
@@ -111,6 +112,13 @@ interface ResolvedOptions extends EditorOptions {
 	label: string;
 	rawMarkers: boolean;
 	fluidImages: boolean;
+	codeBlocks: boolean;
+	htmlSource: boolean;
+}
+
+/** Whether a block would add HTML or JavaScript code. */
+function blockHasCode(b: Block): boolean {
+	return typeof b.rows === 'string' ? SCRIPTY.test(b.rows) : codeIn(b.rows).length > 0;
 }
 
 /** Parse "Mod+Shift+7" and test a keyboard event against it. */
@@ -193,6 +201,8 @@ export class Editor {
 			label: opts.label ?? 'Page editor',
 			rawMarkers: opts.rawMarkers !== false,
 			fluidImages: opts.fluidImages !== false,
+			codeBlocks: opts.codeBlocks !== false,
+			htmlSource: opts.htmlSource !== false,
 		};
 		this.converter = this.resolveConverter(this.options.converter);
 		this.media = opts.media ?? null;
@@ -645,7 +655,8 @@ export class Editor {
 
 	addBlocks(input: Block[] | unknown[]): void {
 		// Blocks may be written in the short JSON form; fill in the defaults
-		const blocks = (input as unknown[]).map(normalizeBlock).filter((b): b is Block => b !== null);
+		// Without code blocks, a block that would add code isn't offered
+		const blocks = (input as unknown[]).map(normalizeBlock).filter((b): b is Block => b !== null && (this.options.codeBlocks || !blockHasCode(b)));
 		const ids = new Set(blocks.map((b) => b.id));
 		this.blocks = [...this.blocks.filter((b) => !ids.has(b.id)), ...blocks];
 		this.emit('blockschange');
@@ -1222,6 +1233,8 @@ export class Editor {
 			void this.insertImageFiles(files);
 			return;
 		}
+		// Nothing usable (an empty clipboard): leave the text as it is
+		if (!cleaned?.html && !text) return;
 		this.runText(label, (doc, content) => {
 			if (cleaned && (cleaned.html || !text)) doc.execCommand('insertHTML', false, cleaned.html);
 			else if (!/\n/.test(text)) doc.execCommand('insertText', false, text);
@@ -1384,7 +1397,7 @@ export class Editor {
 		const items = [
 			{ label: 'Add row here…', run: () => this.exec('addRow', where) },
 			...(blocks && (!blocks.isEnabled || blocks.isEnabled(this)) ? [{ label: 'Add block here…', run: () => this.exec('blocks', { anchor: btn, where }) }] : []),
-			{ label: 'Add HTML or JavaScript here…', run: () => this.exec('addRaw', where) },
+			...(this.commands.has('addRaw') ? [{ label: 'Add HTML or JavaScript here…', run: () => this.exec('addRaw', where) }] : []),
 		];
 		btn.setAttribute('aria-expanded', 'true');
 		const i = this.doc.rows.findIndex((r) => r.id === rowId);
@@ -1403,7 +1416,8 @@ export class Editor {
 			if (a.kind === kind && a.shortcut && matchKey(a.shortcut, e)) {
 				e.preventDefault();
 				e.stopPropagation();
-				if (!a.disabled?.(this, ref)) a.run(this, ref);
+				// A hidden action's shortcut does nothing either
+				if ((!a.visible || a.visible(this, ref)) && !a.disabled?.(this, ref)) a.run(this, ref);
 				return;
 			}
 		}
@@ -1422,7 +1436,7 @@ export class Editor {
 
 	/** Open the code dialog for a raw row or column. */
 	editRaw(rowId: string, colId?: string): void {
-		this.exec('editRaw', { rowId, colId });
+		if (this.commands.has('editRaw')) this.exec('editRaw', { rowId, colId });
 	}
 }
 

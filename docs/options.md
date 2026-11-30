@@ -34,6 +34,8 @@
 | `dictation` | `false` | `true`, or a speech provider, for the microphone button (see [Dictation](speech.md#dictation)). |
 | `readAloud` | `false` | `true`, or `{ voice, rate }`, for the Read aloud button (see [Read aloud](speech.md#read-aloud)). |
 | `fullscreen` | `false` | `true` adds a Full screen button (also Mod+; then F): the editor fills the browser window with its toolbar at the top, and the page behind is inert until it is pressed again. |
+| `codeBlocks` | `true` | HTML and JavaScript code rows and columns. `false` takes away every way to add or edit code: the Insert and "+" menus, the handle menus' code actions, blocks containing code, and new code typed into the HTML source. Code already in the page stays, and can be previewed, moved and deleted. It shapes the editor only; check what the server accepts too. |
+| `htmlSource` | `true` | The HTML source view (toolbar) and Edit HTML… on a column. `false` removes both. |
 | `assistant` | none | An AI [assistant provider](ai-assistant.md). Needs the assistant bundle. |
 | `assistantActions` | four defaults | The assistant's one-shot actions, `[{ id, label, prompt }]`; `[]` for none. |
 | `assistantChat` | `false` | Offer the assistant's chat, when the provider can chat. |

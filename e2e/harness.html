@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>BlockFusion browser tests</title>
+	<link rel="stylesheet" href="../dist/blockfusion.css">
+	<style>
+		body { margin: 0; font: 15px/1.5 system-ui, sans-serif; background: #ffffff; color: #0f172a; }
+		header { position: sticky; top: 0; z-index: 5; padding: 8px 16px; background: #0f172a; color: #ffffff; }
+		main { max-width: 1200px; margin: 0 auto; padding: 16px; }
+		:root[data-theme="dark"] body { background: #0b1118; color: #e6edf3; }
+	</style>
+</head>
+<body>
+	<header><a href="#main" style="color:#ffffff">Site header</a></header>
+	<main id="main">
+		<h1>Test page</h1>
+		<form id="form"><label for="content">Content</label><textarea id="content" name="content"></textarea></form>
+	</main>
+	<script src="../dist/blockfusion.js"></script>
+	<script>
+		// The tests call make(options, html) and get window.ed
+		window.make = async (options = {}, html = '') => {
+			window.ed?.destroy();
+			const ta = document.getElementById('content');
+			ta.value = html;
+			window.ed = BlockFusion.create(ta, {
+				converter: 'bootstrap5',
+				stylesheets: ['../demo/vendor/bootstrap5.min.css'],
+				bodyClass: 'container',
+				defaultBlocks: false,
+				...options,
+			});
+			await window.ed.ready;
+			return true;
+		};
+	</script>
+</body>
+</html>

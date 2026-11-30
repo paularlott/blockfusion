@@ -24,7 +24,7 @@ import {
 } from '../commands/structure';
 import { commandKeys } from '../ui/toolbar';
 import type { Editor } from '../editor';
-import { findCol, findRow, spanAt } from '../model/doc';
+import { codeIn, findCol, findRow, spanAt } from '../model/doc';
 import type { HandleAction, Plugin } from '../types';
 import { checkbox } from '../ui/dialog';
 import { codeDialog } from '../ui/dialogs/code';
@@ -73,49 +73,52 @@ export const structurePlugin: Plugin = {
 			chord: 'r',
 			run: (ed, arg) => addRowFlow(ed, (arg as InsertAt) ?? defaultWhere(ed)),
 		});
-		editor.registerCommand({
-			id: 'addRaw',
-			label: 'Add HTML or JavaScript',
-			icon: 'code',
-			run: (ed, arg) => addRawFlow(ed, (arg as InsertAt) ?? defaultWhere(ed)),
-		});
-		editor.registerCommand({
-			id: 'editRaw',
-			label: 'Edit code',
-			run: async (ed, arg) => {
-				const { rowId, colId } = arg as { rowId: string; colId?: string };
-				const current = colId ? findCol(ed.doc, colId)?.col.html : findRow(ed.doc, rowId)?.raw;
-				if (current === undefined) return;
-				const code = await codeDialog(ed, {
-					title: 'Edit HTML or JavaScript',
-					label: 'Code',
-					value: current,
-					description: 'Written to the page exactly as entered. Scripts do not run in the editor.',
-				});
-				if (code === null || code === current) return;
-				// Emptied code leaves nothing to keep: remove the code row or column
-				if (!code.trim()) {
-					if (colId) deleteColCmd(ed, colId);
-					else deleteRowCmd(ed, rowId);
-					return;
-				}
-				ed.apply(
-					'Edit code',
-					(d) => {
-						if (colId) {
-							const ref = findCol(d, colId);
-							if (!ref) return false;
-							ref.col.html = code;
-						} else {
-							const row = findRow(d, rowId);
-							if (!row) return false;
-							row.raw = code;
-						}
-					},
-					{ focus: colId ? { kind: 'col-handle', id: colId } : { kind: 'row-handle', id: rowId }, announce: 'Code saved' },
-				);
-			},
-		});
+		// Code rows and columns, unless the codeBlocks option is off
+		if (editor.options.codeBlocks) {
+			editor.registerCommand({
+				id: 'addRaw',
+				label: 'Add HTML or JavaScript',
+				icon: 'code',
+				run: (ed, arg) => addRawFlow(ed, (arg as InsertAt) ?? defaultWhere(ed)),
+			});
+			editor.registerCommand({
+				id: 'editRaw',
+				label: 'Edit code',
+				run: async (ed, arg) => {
+					const { rowId, colId } = arg as { rowId: string; colId?: string };
+					const current = colId ? findCol(ed.doc, colId)?.col.html : findRow(ed.doc, rowId)?.raw;
+					if (current === undefined) return;
+					const code = await codeDialog(ed, {
+						title: 'Edit HTML or JavaScript',
+						label: 'Code',
+						value: current,
+						description: 'Written to the page exactly as entered. Scripts do not run in the editor.',
+					});
+					if (code === null || code === current) return;
+					// Emptied code leaves nothing to keep: remove the code row or column
+					if (!code.trim()) {
+						if (colId) deleteColCmd(ed, colId);
+						else deleteRowCmd(ed, rowId);
+						return;
+					}
+					ed.apply(
+						'Edit code',
+						(d) => {
+							if (colId) {
+								const ref = findCol(d, colId);
+								if (!ref) return false;
+								ref.col.html = code;
+							} else {
+								const row = findRow(d, rowId);
+								if (!row) return false;
+								row.raw = code;
+							}
+						},
+						{ focus: colId ? { kind: 'col-handle', id: colId } : { kind: 'row-handle', id: rowId }, announce: 'Code saved' },
+					);
+				},
+			});
+		}
 		// Insert: a block, a row or HTML/JavaScript, after the current row
 		const keys = (ed: Editor, id: string) => {
 			const c = ed.commands.get(id);
@@ -133,7 +136,7 @@ export const structurePlugin: Plugin = {
 				return [
 					...(blocks && (!blocks.isEnabled || blocks.isEnabled(ed)) ? [{ label: 'Block…', icon: 'blocks', shortcut: keys(ed, 'blocks'), run: () => ed.exec('blocks', { anchor }) }] : []),
 					{ label: 'Row…', icon: 'addRow', shortcut: keys(ed, 'addRow'), run: () => ed.exec('addRow') },
-					{ label: 'HTML or JavaScript…', icon: 'code', shortcut: keys(ed, 'addRaw'), run: () => ed.exec('addRaw') },
+					...(ed.commands.has('addRaw') ? [{ label: 'HTML or JavaScript…', icon: 'code', shortcut: keys(ed, 'addRaw'), run: () => ed.exec('addRaw') }] : []),
 				];
 			},
 		});
@@ -169,6 +172,9 @@ export const structurePlugin: Plugin = {
 		const rowPos = (ed: Editor, id: string) => ed.doc.rows.findIndex((r) => r.id === id);
 		const isGrid = (ed: Editor, ref: { rowId: string }) => findRow(ed.doc, ref.rowId)?.kind === 'grid';
 		const isRaw = (ed: Editor, ref: { rowId: string }) => findRow(ed.doc, ref.rowId)?.kind === 'raw';
+		// Code actions only when code blocks are on
+		const code = editor.options.codeBlocks;
+		const isCodeRow = (ed: Editor, ref: { rowId: string }) => code && isRaw(ed, ref);
 
 		rowAct({ id: 'row-up', label: 'Move row up', shortcut: 'Alt+ArrowUp', disabled: (ed, r) => rowPos(ed, r.rowId) <= 0, run: (ed, r) => moveRowBy(ed, r.rowId, -1) });
 		rowAct({
@@ -178,20 +184,26 @@ export const structurePlugin: Plugin = {
 			disabled: (ed, r) => rowPos(ed, r.rowId) >= ed.doc.rows.length - 1,
 			run: (ed, r) => moveRowBy(ed, r.rowId, 1),
 		});
-		rowAct({ id: '---1', label: '', run: () => {} });
-		rowAct({ id: 'row-edit-code', label: 'Edit code…', visible: isRaw, run: (ed, r) => ed.editRaw(r.rowId) });
-		rowAct({ id: 'row-wrap', label: 'Wrap in row and column', visible: isRaw, run: (ed, r) => wrapRawRow(ed, r.rowId) });
-		const isOneCodeCol = (ed: Editor, r: { rowId: string }) => {
-			const row = findRow(ed.doc, r.rowId);
-			return row?.kind === 'grid' && row.cols.length === 1 && row.cols[0].kind === 'raw';
-		};
-		rowAct({ id: 'row-unwrap', label: 'Make custom HTML row', visible: isOneCodeCol, run: (ed, r) => unwrapRawRow(ed, r.rowId) });
+		rowAct({ id: '---row1', label: '', run: () => {} });
 		rowAct({ id: 'row-add-col', label: 'Add column', visible: isGrid, disabled: (ed, r) => (findRow(ed.doc, r.rowId)?.cols.length ?? ed.columns) >= ed.columns, run: (ed, r) => addColCmd(ed, r.rowId) });
 		rowAct({ id: 'row-above', label: 'Insert row above…', run: (ed, r) => addRowFlow(ed, { at: 'before', rowId: r.rowId }, 'Insert row above') });
 		rowAct({ id: 'row-below', label: 'Insert row below…', run: (ed, r) => addRowFlow(ed, { at: 'after', rowId: r.rowId }, 'Insert row below') });
-		rowAct({ id: 'row-dup', label: 'Duplicate row', shortcut: 'Mod+D', run: (ed, r) => duplicateRowCmd(ed, r.rowId) });
+		// Copying a row with code in it adds code
+		const rowHasCode = (ed: Editor, r: { rowId: string }) => {
+			const row = findRow(ed.doc, r.rowId);
+			return !!row && codeIn([row]).length > 0;
+		};
+		rowAct({ id: 'row-dup', label: 'Duplicate row', shortcut: 'Mod+D', visible: (ed, r) => code || !rowHasCode(ed, r), run: (ed, r) => duplicateRowCmd(ed, r.rowId) });
+		rowAct({ id: '---row2', label: '', run: () => {} });
+		rowAct({ id: 'row-edit-code', label: 'Edit code…', visible: isCodeRow, run: (ed, r) => ed.editRaw(r.rowId) });
+		rowAct({ id: 'row-wrap', label: 'Wrap in row and column', visible: isCodeRow, run: (ed, r) => wrapRawRow(ed, r.rowId) });
+		const isOneCodeCol = (ed: Editor, r: { rowId: string }) => {
+			const row = findRow(ed.doc, r.rowId);
+			return code && row?.kind === 'grid' && row.cols.length === 1 && row.cols[0].kind === 'raw';
+		};
+		rowAct({ id: 'row-unwrap', label: 'Make custom HTML row', visible: isOneCodeCol, run: (ed, r) => unwrapRawRow(ed, r.rowId) });
 		rowAct({ id: 'row-settings', label: 'Row settings…', visible: isGrid, run: (ed, r) => settingsDialog(ed, 'row', r.rowId) });
-		rowAct({ id: '---2', label: '', run: () => {} });
+		rowAct({ id: '---row3', label: '', run: () => {} });
 		rowAct({ id: 'row-delete', label: 'Delete row', shortcut: 'Delete', danger: true, run: (ed, r) => confirmDeleteRow(ed, r.rowId) });
 
 		const colPos = (ed: Editor, id?: string) => (id ? findCol(ed.doc, id) : undefined);
@@ -217,6 +229,7 @@ export const structurePlugin: Plugin = {
 		};
 		colAct({ id: 'col-row-up', label: 'Move to row above', shortcut: 'Alt+ArrowUp', disabled: (ed, r) => !canMoveTo(ed, r, -1), run: (ed, r) => moveColToRowCmd(ed, r.colId!, -1) });
 		colAct({ id: 'col-row-down', label: 'Move to row below', shortcut: 'Alt+ArrowDown', disabled: (ed, r) => !canMoveTo(ed, r, 1), run: (ed, r) => moveColToRowCmd(ed, r.colId!, 1) });
+		colAct({ id: '---col1', label: '', run: () => {} });
 		colAct({
 			id: 'col-wider',
 			label: 'Make wider',
@@ -233,7 +246,12 @@ export const structurePlugin: Plugin = {
 			disabled: (ed, r) => spanAt(colPos(ed, r.colId)?.col.span ?? { base: 1 }, ed.options.breakpoint, ed.columns) <= 1,
 			run: (ed, r) => resizeColBy(ed, r.colId!, -1),
 		});
-		colAct({ id: '---3', label: '', run: () => {} });
+		colAct({ id: '---col2', label: '', run: () => {} });
+		const full = (ed: Editor, r: { rowId: string }) => (findRow(ed.doc, r.rowId)?.cols.length ?? ed.columns) >= ed.columns;
+		colAct({ id: 'col-add-before', label: 'Add column before', disabled: full, run: (ed, r) => addColCmd(ed, r.rowId, r.colId, 'before') });
+		colAct({ id: 'col-add', label: 'Add column after', disabled: full, run: (ed, r) => addColCmd(ed, r.rowId, r.colId, 'after') });
+		colAct({ id: 'col-dup', label: 'Duplicate column', shortcut: 'Mod+D', visible: (ed, r) => code || !isRawCol(ed, r), run: (ed, r) => duplicateColCmd(ed, r.colId!) });
+		colAct({ id: '---col3', label: '', run: () => {} });
 		colAct({
 			id: 'col-edit-html',
 			label: 'Edit HTML…',
@@ -241,19 +259,15 @@ export const structurePlugin: Plugin = {
 			visible: (ed, r) => !isRawCol(ed, r) && ed.commands.has('columnHtml'),
 			run: (ed, r) => void ed.exec('columnHtml', { colId: r.colId }),
 		});
-		colAct({ id: 'col-edit-code', label: 'Edit code…', visible: isRawCol, run: (ed, r) => ed.editRaw(r.rowId, r.colId) });
-		const full = (ed: Editor, r: { rowId: string }) => (findRow(ed.doc, r.rowId)?.cols.length ?? ed.columns) >= ed.columns;
-		colAct({ id: 'col-add-before', label: 'Add column before', disabled: full, run: (ed, r) => addColCmd(ed, r.rowId, r.colId, 'before') });
-		colAct({ id: 'col-add', label: 'Add column after', disabled: full, run: (ed, r) => addColCmd(ed, r.rowId, r.colId, 'after') });
-		colAct({ id: 'col-dup', label: 'Duplicate column', shortcut: 'Mod+D', run: (ed, r) => duplicateColCmd(ed, r.colId!) });
+		colAct({ id: 'col-edit-code', label: 'Edit code…', visible: (ed, r) => code && isRawCol(ed, r), run: (ed, r) => ed.editRaw(r.rowId, r.colId) });
 		colAct({
 			id: 'col-to-raw',
 			label: 'Convert to HTML code',
-			visible: (ed, r) => !isRawCol(ed, r),
+			visible: (ed, r) => code && !isRawCol(ed, r),
 			run: (ed, r) => convertColToCode(ed, r.colId!),
 		});
 		colAct({ id: 'col-settings', label: 'Column settings…', run: (ed, r) => settingsDialog(ed, 'col', r.colId!) });
-		colAct({ id: '---4', label: '', run: () => {} });
+		colAct({ id: '---col4', label: '', run: () => {} });
 		colAct({ id: 'col-delete', label: 'Delete column', shortcut: 'Delete', danger: true, run: (ed, r) => confirmDeleteCol(ed, r.colId!) });
 	},
 };

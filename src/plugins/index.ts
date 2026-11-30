@@ -22,7 +22,7 @@ export function registerPlugin(plugin: Plugin): void {
 }
 
 export function builtinPlugins(opts: EditorOptions): Plugin[] {
-	return [historyPlugin, formattingPlugin, insertPlugin, dictationPlugin(opts), readAloudPlugin(opts), ...registered, blocksPlugin(opts), structurePlugin, siteThemePlugin, sourcePlugin, checkerPlugin, helpPlugin, ...(opts.fullscreen ? [fullscreenPlugin] : [])];
+	return [historyPlugin, formattingPlugin, insertPlugin, dictationPlugin(opts), readAloudPlugin(opts), ...registered, blocksPlugin(opts), structurePlugin, siteThemePlugin, ...(opts.htmlSource !== false ? [sourcePlugin] : []), checkerPlugin, helpPlugin, ...(opts.fullscreen ? [fullscreenPlugin] : [])];
 }
 
 export { blocksPlugin, checkerPlugin, fullscreenPlugin, dictationPlugin, readAloudPlugin, formattingPlugin, helpPlugin, historyPlugin, insertPlugin, siteThemePlugin, sourcePlugin, structurePlugin };

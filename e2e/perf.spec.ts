@@ -1,0 +1,35 @@
+import { readFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
+import { expect, test } from '@playwright/test';
+import { TWO_COLS, setup } from './helpers';
+
+test('bundle stays within its size budget', async ({}, info) => {
+	test.skip(info.project.name !== 'chrome', 'Once is enough');
+	const gz = (f: string) => gzipSync(readFileSync(f)).length;
+	// Compressed size, as a server sends it. Raise these deliberately.
+	expect(gz('dist/blockfusion.js')).toBeLessThan(80 * 1024);
+	expect(gz('dist/blockfusion.css')).toBeLessThan(8 * 1024);
+	expect(gz('dist/blockfusion-assistant.js')).toBeLessThan(24 * 1024);
+});
+
+test('a long page loads and types quickly', async ({ page }, info) => {
+	test.skip(info.project.name === 'phone', 'Desktop numbers');
+	const html = Array.from({ length: 200 }, (_, i) => TWO_COLS(`<h2>Section ${i}</h2><p>Paragraph ${i} with <strong>some</strong> text.</p>`, `<p>Second column ${i}</p>`)).join('');
+	await page.goto('e2e/harness.html');
+	const ms = await page.evaluate(async (h) => {
+		const t = performance.now();
+		await (window as any).make({}, h);
+		return performance.now() - t;
+	}, html);
+	console.log(`${info.project.name}: 200 rows loaded in ${Math.round(ms)} ms`);
+	expect(ms).toBeLessThan(3000);
+	const canvas = page.frameLocator('iframe.bf-canvas');
+	const last = canvas.locator('[data-bf-content] p').last();
+	await last.scrollIntoViewIfNeeded();
+	await last.click();
+	const t = Date.now();
+	await page.keyboard.type('quick brown fox ');
+	const each = (Date.now() - t) / 16;
+	console.log(`${info.project.name}: ${each.toFixed(1)} ms a key`);
+	expect(each).toBeLessThan(50);
+});

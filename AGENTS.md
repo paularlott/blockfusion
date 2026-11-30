@@ -11,9 +11,10 @@ design. This file covers the conventions and pitfalls that matter when changing 
 npm run build       # dist/ (esbuild): run after any src change, dist is committed
 npm run typecheck   # tsc --noEmit
 npm test            # vitest + jsdom
+npm run test:e2e    # Playwright, real browsers (after a build); see docs/development.md
 ```
 
-All three must pass before a commit. The demos use the built `dist/`, so rebuild before
+All of these must pass before a commit. The demos use the built `dist/`, so rebuild before
 checking anything in a browser, and serve them with `npm run demo` (they fetch files, which
 doesn't work from `file://`). After changing `extensions/ai`, build it too
 (`npm --prefix extensions/ai run build`).

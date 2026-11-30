@@ -91,8 +91,9 @@ html.bf-resizing, html.bf-resizing * { cursor: col-resize !important; user-selec
    Mouse and touch only (aria-hidden); the column menu and Alt+Shift+arrows resize from the keyboard. */
 .bf-col-grip {
 	all: unset; box-sizing: border-box; display: block !important; position: absolute !important; z-index: 15;
-	/* Clear of the row's top and bottom edges, where the column handles and "+" buttons are */
-	top: 16px !important; bottom: 16px !important; right: -12px !important; left: auto !important; width: 24px !important; height: auto !important;
+	/* Clear of the row's top and bottom edges, where the column handles and "+" buttons are,
+	   but never shorter than 24px: a one-line column has its grip centred */
+	top: clamp(0px, calc(50% - 12px), 16px) !important; bottom: clamp(0px, calc(50% - 12px), 16px) !important; right: -12px !important; left: auto !important; width: 24px !important; height: auto !important;
 	margin: 0 !important; padding: 0 !important; cursor: col-resize !important; touch-action: none; user-select: none; -webkit-user-select: none;
 	opacity: 0; pointer-events: none;
 }

@@ -372,6 +372,15 @@ export interface EditorOptions {
 	/** A Full screen button: the editor fills the window, the page behind inert (default false). */
 	fullscreen?: boolean;
 	/**
+	 * HTML and JavaScript code rows and columns (default true). false takes
+	 * away every way of adding or editing code in the editor; code already in
+	 * the page stays, and can be moved or deleted. It shapes the editor, not
+	 * what the server accepts: check saved content there.
+	 */
+	codeBlocks?: boolean;
+	/** The HTML source view and a column's Edit HTML… (default true). */
+	htmlSource?: boolean;
+	/**
 	 * An AI assistant: "Suggest a description" for images and an Assistant
 	 * menu for text. Off by default. See completionsAssistant (in the
 	 * assistant bundle) for a model on your server, or the blockfusion-ai

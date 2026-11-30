@@ -53,6 +53,7 @@ describe('Edit HTML for one column', () => {
 			doc: { rows: [{ id: 'r1', kind: 'grid', cols: [{ id: 'c1', kind: 'rich', span: { base: 12 }, html }] }] } as Doc,
 			converter: getConverter('bootstrap5')!,
 			codeEditor: textareaCodeEditor,
+			options: { codeBlocks: true },
 			canvas: { focusHandle },
 			apply(label: string, fn: (d: Doc) => boolean | void, opts: unknown) {
 				const draft = structuredClone(ed.doc);

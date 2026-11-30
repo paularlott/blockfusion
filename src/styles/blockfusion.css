@@ -712,6 +712,10 @@
 	color: var(--bf-fg-muted);
 	font-size: 12px;
 }
+/* A long menu scrolls: nothing in it shrinks (a divider would squash to nothing) */
+.bf-menu > * {
+	flex-shrink: 0;
+}
 .bf-menu-sep {
 	height: 1px;
 	margin: 4px 2px;

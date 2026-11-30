@@ -1,6 +1,6 @@
 # Accessibility
 
-BlockFusion is designed to meet **WCAG 2.2 AA**. It is checked with unit tests (including every colour pairing), axe in light and dark, and keyboard testing, but it has not had a formal audit or full testing with screen readers. Please report anything that gets in your way.
+BlockFusion is designed to meet **WCAG 2.2 AA**. It is checked with unit tests (including every colour pairing), axe in light and dark in Chrome, Edge, Firefox and WebKit (the browser tests), and keyboard testing, but it has not had a formal audit or full testing with screen readers. Please report anything that gets in your way.
 
 ## Toolbar
 

@@ -39,8 +39,37 @@ export function commandState(editor: Editor, cmd: string): boolean {
 	}
 }
 
+/** Commands that change blocks, not text: any style they put on a span is the browser's. */
+const BLOCK_COMMANDS = /^(insertUnorderedList|insertOrderedList|indent|outdent|formatBlock)$/;
+
+/**
+ * Run a block command, then take off the span styles it added. Safari
+ * (WebKit) wraps text it moves into a new block in a span copying the old
+ * block's computed style ("font-family: var(--bs-body-font-family); ..."),
+ * or adds those to a span already there, and they would be saved as inline
+ * styles nobody asked for. Only properties the command added, and that
+ * change nothing (they compute to what the parent has), are removed; a span
+ * left with no style is unwrapped.
+ */
+export function blockCommand(d: Document, content: HTMLElement, cmd: string, value?: string): void {
+	const had = new Map<Element, Set<string>>();
+	for (const el of Array.from(content.querySelectorAll<HTMLElement>('span[style]'))) had.set(el, new Set(Array.from(el.style)));
+	d.execCommand(cmd, false, value);
+	const view = d.defaultView;
+	if (!view) return;
+	for (const span of Array.from(content.querySelectorAll<HTMLElement>('span[style]:not([class])'))) {
+		if (!span.parentElement) continue;
+		const own = view.getComputedStyle(span);
+		const parent = view.getComputedStyle(span.parentElement);
+		const kept = had.get(span) ?? new Set<string>();
+		const added = Array.from(span.style).filter((p) => !kept.has(p) && own.getPropertyValue(p) === parent.getPropertyValue(p));
+		for (const p of added) span.style.removeProperty(p);
+		if (!span.style.length) span.replaceWith(...Array.from(span.childNodes));
+	}
+}
+
 export function exec(editor: Editor, label: string, cmd: string, value?: string): boolean {
-	return editor.runText(label, (d) => d.execCommand(cmd, false, value));
+	return editor.runText(label, (d, content) => (BLOCK_COMMANDS.test(cmd) ? blockCommand(d, content, cmd, value) : void d.execCommand(cmd, false, value)));
 }
 
 /**
@@ -178,7 +207,7 @@ export function inBlockquote(editor: Editor): boolean {
 }
 
 export function setBlock(editor: Editor, tag: string, label: string): boolean {
-	return editor.runText(label, (d) => d.execCommand('formatBlock', false, `<${tag}>`));
+	return editor.runText(label, (d, content) => blockCommand(d, content, 'formatBlock', `<${tag}>`));
 }
 
 export function toggleBlockquote(editor: Editor): boolean {
@@ -197,7 +226,7 @@ export function toggleBlockquote(editor: Editor): boolean {
 				while (bq.firstChild) bq.parentNode!.insertBefore(bq.firstChild, bq);
 				bq.remove();
 			}
-		} else d.execCommand('formatBlock', false, '<blockquote>');
+		} else blockCommand(d, content, 'formatBlock', '<blockquote>');
 	});
 }
 
