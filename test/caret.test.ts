@@ -1,6 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { captionAt, insertCaptionText } from '../src/commands/table';
-import { snapshotSpans, tidySpans, trailingBreaks } from '../src/commands/normalise-legacy';
 import { dropTypingLines, edgeCaret, endsWithoutText, typingLine } from '../src/ui/canvas';
 import { domFromPos, posFromDom, resolveCaret, type Pos } from '../src/edit/position';
 import { ensureCaretBlock } from '../src/edit/nav';
@@ -111,104 +109,6 @@ describe('edgeCaret', () => {
 	});
 });
 
-describe('caption text', () => {
-	it('finds the caption holding a range', () => {
-		const el = box('<table><caption>Cap</caption><tbody><tr><td>a</td></tr></tbody></table>');
-		const r = document.createRange();
-		r.setStart(text(el, 'caption'), 1);
-		expect(captionAt(r)).toBe(el.querySelector('caption'));
-		r.setEnd(text(el, 'td'), 1);
-		expect(captionAt(r)).toBeNull();
-	});
-	it('puts lines in as line breaks, with a second break when the last line is empty', () => {
-		const el = box('<table><caption>Cap</caption></table>');
-		const r = document.createRange();
-		r.setStart(text(el, 'caption'), 3);
-		const after = insertCaptionText(r, '\n');
-		expect(el.querySelector('caption')!.innerHTML).toBe('Cap<br><br>');
-		expect(after.startContainer).toBe(el.querySelector('caption'));
-		expect(after.startOffset).toBe(2);
-		const mid = box('<table><caption>Cap</caption></table>');
-		const m = document.createRange();
-		m.setStart(text(mid, 'caption'), 1);
-		insertCaptionText(m, 'One\r\nTwo');
-		expect(mid.querySelector('caption')!.innerHTML).toBe('COne<br>Twoap');
-	});
-	it('replaces the selected text', () => {
-		const el = box('<table><caption>Caption</caption></table>');
-		const r = document.createRange();
-		r.setStart(text(el, 'caption'), 1);
-		r.setEnd(text(el, 'caption'), 4);
-		insertCaptionText(r, '\n');
-		expect(el.querySelector('caption')!.innerHTML).toBe('C<br>ion');
-	});
-	it('saves a caption without the break that only holds an empty last line open', () => {
-		const el = box('<table><caption>Cap<br>Next<br></caption></table><table><caption>Cap<br><br></caption></table>');
-		trailingBreaks(el);
-		expect(el.innerHTML).toBe('<table><caption>Cap<br>Next</caption></table><table><caption>Cap<br><br></caption></table>');
-	});
-});
-
-describe('tidySpans', () => {
-	it('takes off styles a browser edit added, and keeps the author\'s', () => {
-		const el = box('<p>a <span style="color: red;">red</span></p><h2>H</h2>');
-		const snap = snapshotSpans(el);
-		// What a browser leaves after joining the paragraph to the heading
-		el.querySelector('h2')!.innerHTML = 'H<span style="font-size: 16px;">a </span><span style="font-size: 16px; color: red;">red</span>';
-		el.querySelector('p')!.remove();
-		tidySpans(el, snap);
-		expect(el.innerHTML).toBe('<h2>Ha <span style="color: red;">red</span></h2>');
-	});
-	it('leaves spans that were there alone, unless the edit added to them', () => {
-		const el = box('<p><span style="font-size: 12px;">small</span> <span style="color: blue;">blue</span></p>');
-		const snap = snapshotSpans(el);
-		el.querySelector<HTMLElement>('span:last-child')!.style.fontFamily = 'serif';
-		tidySpans(el, snap);
-		expect(el.innerHTML).toBe('<p><span style="font-size: 12px;">small</span> <span style="color: blue;">blue</span></p>');
-	});
-	it('keeps a style the author set even where it matches what the text inherits (a split span)', () => {
-		const el = box('<p>abc <span style="font-size: 16px;">sz text</span></p>');
-		getSelection()!.removeAllRanges();
-		const snap = snapshotSpans(el);
-		// Enter in the span: the browser splits it in two
-		el.innerHTML = '<p>abc <span style="font-size: 16px;">sz </span></p><p><span style="font-size: 16px; color: rgb(33, 37, 41);">text</span></p>';
-		tidySpans(el, snap);
-		expect(el.innerHTML).toBe('<p>abc <span style="font-size: 16px;">sz </span></p><p><span style="font-size: 16px;">text</span></p>');
-	});
-	it('looks only at the blocks around the selection', () => {
-		const el = box(Array.from({ length: 300 }, (_, i) => `<p>p${i} <span style="color: rgb(${i}, 0, 0);">c</span></p>`).join(''));
-		const r = document.createRange();
-		r.setStart(text(el, 'p:nth-child(150)'), 1);
-		getSelection()!.removeAllRanges();
-		getSelection()!.addRange(r);
-		const snap = snapshotSpans(el);
-		expect(snap.had.size).toBe(3);
-		expect(snap.authored.has('color:rgb(149, 0, 0)')).toBe(true);
-		expect(snap.authored.has('color:rgb(10, 0, 0)')).toBe(false);
-		// A span far from the selection is not touched
-		el.querySelector<HTMLElement>('p:nth-child(10) span')!.style.fontFamily = 'serif';
-		el.querySelector<HTMLElement>('p:nth-child(150) span')!.style.fontFamily = 'serif';
-		tidySpans(el, snap);
-		expect(el.querySelector<HTMLElement>('p:nth-child(10) span')!.style.fontFamily).toBe('serif');
-		expect(el.querySelector<HTMLElement>('p:nth-child(150) span')!.style.fontFamily).toBe('');
-		getSelection()!.removeAllRanges();
-	});
-	it('keeps the caret in text that leaves an unwrapped span', () => {
-		const el = box('<p>x</p>');
-		const snap = snapshotSpans(el);
-		el.querySelector('p')!.innerHTML = 'x<span style="color: rgb(33, 37, 41);">ter</span>';
-		const t = el.querySelector('span')!.firstChild!;
-		const r = document.createRange();
-		r.setStart(t, 1);
-		getSelection()!.removeAllRanges();
-		getSelection()!.addRange(r);
-		tidySpans(el, snap);
-		expect(el.innerHTML).toBe('<p>xter</p>');
-		expect(getSelection()!.anchorNode).toBe(t);
-		expect(getSelection()!.anchorOffset).toBe(1);
-	});
-});
-
 describe('typing lines', () => {
 	it('are dropped while empty, wherever they are, and kept once typed in', () => {
 		const el = box('<hr><table><tbody><tr><td>a</td></tr></tbody></table><hr>');
@@ -256,47 +156,5 @@ describe('typing lines', () => {
 		content.insertAdjacentHTML('beforeend', '<p><br></p>');
 		expect(ed.readCol(colId)).toMatch(/<p>After<\/p>\s*<p>(<br>)?<\/p>$/);
 		ed.destroy();
-	});
-});
-
-describe('spaces around inline elements', () => {
-	it('makes a typed non-breaking space between a word and a link an ordinary space, keeping the caret', async () => {
-		const { tidyEdgeSpaces } = await import('../src/commands/normalise-legacy');
-		const el = box('<p>a <a href="#">link</a> and</p>');
-		const t = el.querySelector('p')!.firstChild as Text;
-		const r = document.createRange();
-		r.setStart(t, 2);
-		getSelection()!.removeAllRanges();
-		getSelection()!.addRange(r);
-		tidyEdgeSpaces([el.querySelector('p')!]);
-		expect(el.innerHTML).toBe('<p>a <a href="#">link</a> and</p>');
-		expect(getSelection()!.anchorNode).toBe(t);
-		expect(getSelection()!.anchorOffset).toBe(2);
-		getSelection()!.removeAllRanges();
-	});
-	it('keeps double spaces, spaces in pre, and a non-breaking space the author inserted', async () => {
-		const { authorSpaces, tidyEdgeSpaces } = await import('../src/commands/normalise-legacy');
-		const el = box('<p>a  <a href="#">x</a></p><pre>b <b>y</b></pre><p>Fig.<a href="#">3</a></p>');
-		const mine = document.createTextNode(' ');
-		authorSpaces.add(mine);
-		el.querySelectorAll('p')[1].firstChild!.after(mine);
-		tidyEdgeSpaces(Array.from(el.children));
-		expect(el.innerHTML).toBe('<p>a  <a href="#">x</a></p><pre>b <b>y</b></pre><p>Fig. <a href="#">3</a></p>'.replace(/ /g, '&nbsp;'));
-	});
-	it('saves a space typed at the end of a block as an ordinary one', async () => {
-		const { trailingSpaces } = await import('../src/commands/normalise-legacy');
-		const el = box('<h3>Right column </h3><p>two  </p><p> </p>');
-		trailingSpaces(el);
-		expect(el.innerHTML).toBe('<h3>Right column </h3><p>two&nbsp;&nbsp;</p><p>&nbsp;</p>');
-	});
-});
-
-describe('tidySpans on pasted formatting', () => {
-	it('takes copied styles off a pasted <strong> without unwrapping it', () => {
-		const el = box('<p>Start</p>');
-		const snap = snapshotSpans(el, true);
-		el.querySelector('p')!.innerHTML = 'Start <strong style="font-family: var(--x);">bold</strong>';
-		tidySpans(el, snap, { whole: true });
-		expect(el.innerHTML).toBe('<p>Start <strong>bold</strong></p>');
 	});
 });

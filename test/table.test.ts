@@ -9,7 +9,6 @@ import {
 	hasHeaderColumn,
 	hasHeaderRow,
 	hasMergedCells,
-	insertBlockAt,
 	insertColumn,
 	insertRow,
 	markNewTables,
@@ -22,7 +21,6 @@ import {
 	tableGrid,
 	MERGED_MESSAGE,
 } from '../src/commands/table';
-import { trailingBreaks } from '../src/commands/normalise-legacy';
 import { loadHTML } from '../src/converters/convert';
 import { builtinConverters, registerBuiltinConverters } from '../src/converters/index';
 import { cleanPaste } from '../src/paste/clean';
@@ -202,38 +200,7 @@ describe('headers and caption', () => {
 	});
 });
 
-describe('inserting and removing a table', () => {
-	const at = (content: HTMLElement, node: Node, offset: number) => {
-		const r = document.createRange();
-		r.setStart(node, offset);
-		return r;
-	};
-	const T = () => buildTable(document, { cols: 1, rows: 1 });
-
-	it('splits the paragraph at the caret', () => {
-		const c = document.createElement('div');
-		c.innerHTML = '<p>Hello world</p>';
-		insertBlockAt(c, at(c, c.querySelector('p')!.firstChild!, 5), T());
-		expect(c.innerHTML.replace(/<br>/g, '')).toBe('<p>Hello</p><table><tbody><tr><td></td></tr></tbody></table><p> world</p>');
-	});
-
-	it('replaces an empty paragraph, with a typing line after to type in', () => {
-		const c = document.createElement('div');
-		c.innerHTML = '<p><br></p>';
-		insertBlockAt(c, at(c, c.querySelector('p')!, 0), T());
-		expect(c.innerHTML).toBe('<table><tbody><tr><td><br></td></tr></tbody></table><p data-bf-typing="" data-bf-ui="data-bf-typing"><br></p>');
-	});
-
-	it('at the start of a paragraph, goes before it; in a list, after the list', () => {
-		const c = document.createElement('div');
-		c.innerHTML = '<h2>Title</h2><ul><li>One</li></ul>';
-		insertBlockAt(c, at(c, c.querySelector('h2')!.firstChild!, 0), T());
-		expect(c.children[0].tagName).toBe('TABLE');
-		expect(c.children[1].outerHTML).toBe('<h2>Title</h2>');
-		insertBlockAt(c, at(c, c.querySelector('li')!.firstChild!, 2), T());
-		expect(Array.from(c.children).map((e) => e.tagName)).toEqual(['TABLE', 'H2', 'UL', 'TABLE', 'P']);
-	});
-
+describe('removing a table', () => {
 	it('removes a table, giving the caret the next block, the previous or a new paragraph', () => {
 		const c = document.createElement('div');
 		c.innerHTML = '<p>a</p><table><tbody><tr><td>x</td></tr></tbody></table><p>b</p>';
@@ -282,13 +249,6 @@ describe('normalising pasted tables', () => {
 });
 
 describe('saving tables', () => {
-	it('an empty cell is saved without its line break', () => {
-		const c = document.createElement('div');
-		c.innerHTML = '<table><tbody><tr><td><br></td><td>a<br></td><td><br><br></td></tr></tbody></table><p><br></p>';
-		trailingBreaks(c);
-		expect(c.innerHTML).toBe('<table><tbody><tr><td></td><td>a</td><td><br><br></td></tr></tbody></table><p><br></p>');
-	});
-
 	it('maps the neutral table class to each framework, on tables only', () => {
 		const expected: Record<string, string> = {
 			bootstrap3: 'table',

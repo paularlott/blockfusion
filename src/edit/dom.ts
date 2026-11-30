@@ -17,19 +17,17 @@
 import { domFromPos, elementAt, firstCaretIn, isNodeSel, lastCaretIn, pathOf, posFromDom, resolveCaret, selRange, isCollapsed, type DomPoint, type Pos } from './position';
 import { hasContent, isAtom, isBareInline, isBlockRole, keepsWhitespace, roleOf, TYPING_ATTR, UI_ATTR, UNSPLITTABLE_TAGS } from './schema';
 import { ensureCaretBlock, typingLine } from './nav';
-import { marksAt, toRuns } from './runs';
 import { effectiveMarks, storedAt } from './marks';
 import { outdentList } from './blocks';
 import { keepingSel } from './sel-points';
-import { flags } from './flags';
 import type { Tr } from './transaction';
 
 /* ------------------------------------------------------------------ */
-/* Hooks for other phases                                              */
+/* Hooks                                                               */
 /* ------------------------------------------------------------------ */
 
 /**
- * Hooks the marks phase (P3) fills in. `plainText` runs after plain text was
+ * Hooks src/commands/marks.ts fills in. `plainText` runs after plain text was
  * inserted at a caret (typing over a range or a node, a one-line plain-text
  * paste) with the inserted range, so it can give the text the effective
  * stored marks (`tr.marks`). Without it, plain text takes the marks of the
@@ -40,42 +38,12 @@ export const markHooks: {
 } = {};
 
 /**
- * Space hooks. `authored`: text nodes holding an author's no-break space
- * (legacy `authorSpaces`, with the `typing` flag off): insertText never turns
- * those into a space. `typed` (P6, src/edit/typing.ts): insertText wrote a
- * space as a no-break one so it shows (at a line's start or end, beside
- * another space): the provisional space of CORE-PLAN N7, which becomes an
- * ordinary space again once it is between words.
+ * Space hook (src/edit/typing.ts): insertText wrote a space as a no-break one
+ * so it shows (at a line's start or end, beside another space): the
+ * provisional space of CORE-PLAN N7, which becomes an ordinary space again
+ * once it is between words.
  */
-export const spaceHooks: { authored?: { has(node: Node): boolean }; typed?: (tr: Tr, at: Pos) => void } = {};
-
-/**
- * A no-break space the browser typed just before `pt`, after a word, becomes
- * an ordinary space when a word is now inserted after it ("off&nbsp;" then
- * bold "a": "off <strong>a</strong>").
- */
-function ordinarySpaceBefore(holder: Element, pt: DomPoint): void {
-	let node: Text | null = null;
-	let i = -1;
-	if (isText(pt.node) && pt.offset > 0) {
-		node = pt.node;
-		i = pt.offset - 1;
-	} else {
-		const r = holder.ownerDocument.createRange();
-		r.setStart(pt.node, pt.offset);
-		const w = holder.ownerDocument.createTreeWalker(holder, 4);
-		for (let n = w.nextNode() as Text | null; n; n = w.nextNode() as Text | null) {
-			if (r.comparePoint(n, n.data.length) > 0) break;
-			if (n.data) {
-				node = n;
-				i = n.data.length - 1;
-			}
-		}
-	}
-	if (!node || node.data[i] !== '\u00a0' || spaceHooks.authored?.has(node)) return;
-	const before = i > 0 ? node.data[i - 1] : '';
-	if (before && !/[\s\u00a0]/.test(before)) node.replaceData(i, 1, ' ');
-}
+export const spaceHooks: { typed?: (tr: Tr, at: Pos) => void } = {};
 
 /* ------------------------------------------------------------------ */
 /* Small helpers                                                       */
@@ -319,8 +287,6 @@ export function insertText(tr: Tr, text: string): Pos {
 	const pre = keepsWhitespace(pt.node, root);
 	const raw = text.replace(/\r\n?/g, '\n').replace(/\n/g, pre ? '\n' : ' ');
 	const s = visibleText(raw, charBefore(holder, pt), charAfter(holder, pt), pre);
-	// (With the typing flag on, N7's provisional-space rule does this, for the editor's own spaces only)
-	if (!flags.typing && !pre && charBefore(holder, pt) === '\u00a0' && s[0] !== ' ' && s[0] !== '\u00a0') ordinarySpaceBefore(holder, pt);
 	if (isText(pt.node)) pt.node.insertData(pt.offset, s);
 	else {
 		const node = pt.node.childNodes[pt.offset] ?? null;

@@ -1,7 +1,6 @@
 /** Text formatting: block styles, fonts, inline styles, lists, alignment, colour. */
-import { applyInlineStyle, clearFormatting, commandState, currentStyle, inlineState, toggleInline } from '../commands/inline';
+import { applyInlineStyle, clearFormatting, currentStyle, inlineState, toggleInline } from '../commands/inline';
 import { align, currentAlign, currentBlock, inBlockquote, indent, listActive, listTab, registerBlockInput, setBlock, toggleBlockquote, toggleList } from '../commands/block';
-import { exec } from '../commands/text';
 import type { Editor } from '../editor';
 import { textColorDialog } from '../ui/dialogs/color';
 import { openColorGrid } from '../ui/colorgrid';
@@ -209,10 +208,10 @@ export const formattingPlugin: Plugin = {
 		// Alignment: one menu, its icon the current alignment (rarely changed, so
 		// not four buttons); the commands and shortcuts stay
 		const ALIGNS = [
-			{ id: 'alignLeft', label: 'Align left', name: 'Left', native: 'justifyLeft', value: 'left', shortcut: 'Mod+Shift+L' },
-			{ id: 'alignCenter', label: 'Align centre', name: 'Centre', native: 'justifyCenter', value: 'center', shortcut: 'Mod+Shift+E' },
-			{ id: 'alignRight', label: 'Align right', name: 'Right', native: 'justifyRight', value: 'right', shortcut: 'Mod+Shift+R' },
-			{ id: 'alignJustify', label: 'Justify', name: 'Justify', native: 'justifyFull', value: 'justify', shortcut: 'Mod+Shift+J' },
+			{ id: 'alignLeft', label: 'Align left', name: 'Left', value: 'left', shortcut: 'Mod+Shift+L' },
+			{ id: 'alignCenter', label: 'Align centre', name: 'Centre', value: 'center', shortcut: 'Mod+Shift+E' },
+			{ id: 'alignRight', label: 'Align right', name: 'Right', value: 'right', shortcut: 'Mod+Shift+R' },
+			{ id: 'alignJustify', label: 'Justify', name: 'Justify', value: 'justify', shortcut: 'Mod+Shift+J' },
 		] as const;
 		for (const a of ALIGNS) {
 			editor.registerCommand({ id: a.id, label: a.label, icon: a.id, shortcut: a.shortcut, text: true, isEnabled: hasText, run: (ed) => void align(ed, a.label, a.value), isActive: (ed) => currentAlign(ed) === a.value });
@@ -234,7 +233,7 @@ export const formattingPlugin: Plugin = {
 		});
 		editor.addToolbarItem({ type: 'separator', id: 'sep-align' });
 
-		// Block commands sent as input events, and Tab in list items (flag `blocks`)
+		// Block commands sent as input events, and Tab in list items
 		const offInput = registerBlockInput(editor);
 		let off = () => {};
 		let gone = false;

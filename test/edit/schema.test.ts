@@ -328,11 +328,12 @@ describe('schema helpers', () => {
 });
 
 /**
- * The block lists the legacy code keeps (at 72a5a8f, before the P0 split), copied
- * here as data: each must agree with the schema. Differences are listed per list.
- * They go when the lists are replaced by the schema (P3-P8).
+ * The block lists outside the schema that remain (the caret's NO_TEXT, the HTML
+ * formatter's and the paste cleaner's), copied here as data: each must agree with
+ * the schema. Differences are listed per list. The editing code's own lists went
+ * with the legacy code (P8).
  */
-describe('legacy block lists agree with the schema', () => {
+describe('the block lists outside the schema agree with it', () => {
 	const leafCapable = (t: string): boolean => LEAF_TAGS.has(t) || DUAL_TAGS.has(t);
 	const roleIn = (t: string, parentHtml = ''): Role => {
 		const root = column(parentHtml);
@@ -344,22 +345,13 @@ describe('legacy block lists agree with the schema', () => {
 	const blockish = (t: string): boolean => leafCapable(t) || LIST_TAGS.has(t) || TABLE_PART_TAGS.has(t) || t === 'hr';
 
 	const lists: Array<{ name: string; where: string; tags: string[]; check: (t: string) => boolean; differences?: Record<string, string> }> = [
-		{ name: 'ALIGNABLE', where: 'commands/text.ts:470', tags: 'p h1 h2 h3 h4 h5 h6 li td th caption dt dd pre figcaption address summary blockquote div'.split(' '), check: leafCapable },
-		{ name: 'SPACE_BLOCK', where: 'commands/text.ts:326', tags: 'p h1 h2 h3 h4 h5 h6 li td th caption dt dd figcaption blockquote div summary address'.split(' '), check: leafCapable },
-		{ name: 'INDENTABLE', where: 'commands/text.ts:625', tags: 'p h1 h2 h3 h4 h5 h6 pre blockquote div'.split(' '), check: leafCapable },
-		{ name: 'BLOCK_TAGS', where: 'commands/text.ts:661', tags: 'p h1 h2 h3 h4 h5 h6 pre blockquote li div'.split(' '), check: leafCapable },
-		{ name: 'QUOTABLE', where: 'commands/text.ts:708', tags: 'p h1 h2 h3 h4 h5 h6 pre ul ol dl'.split(' '), check: (t) => leafCapable(t) || LIST_TAGS.has(t) },
-		{ name: 'trailingBreaks', where: 'commands/text.ts:562', tags: 'p h1 h2 h3 h4 h5 h6 li div blockquote pre td th caption'.split(' '), check: leafCapable },
-		{ name: 'TEXT_HOLDER', where: 'ui/canvas.ts:1115', tags: 'p h1 h2 h3 h4 h5 h6 li td th caption dt dd figcaption pre blockquote summary address div'.split(' '), check: leafCapable },
 		{
 			name: 'NO_TEXT',
-			where: 'ui/canvas.ts:1118',
+			where: 'edit/nav.ts',
 			tags: 'table hr iframe video audio object embed picture img'.split(' '),
 			check: (t) => t === 'table' || roleIn(t) === 'atom-block',
 			differences: { img: 'an inline atom in the schema (a leaf holds it); NO_TEXT treats a block-level img as a block' },
 		},
-		{ name: 'SPLITTABLE (divider)', where: 'commands/divider.ts:12', tags: 'p h1 h2 h3 h4 h5 h6 div'.split(' '), check: leafCapable },
-		{ name: 'SPLITTABLE (table)', where: 'commands/table.ts:439', tags: 'p h1 h2 h3 h4 h5 h6'.split(' '), check: (t) => LEAF_TAGS.has(t) },
 		{
 			name: 'BLOCK (format)',
 			where: 'converters/format.ts:20',

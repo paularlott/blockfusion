@@ -140,7 +140,6 @@ const N4: NRow[] = [
 	{ name: 'classed spans never merge (negative)', html: '<p data-t><span class="x">a</span><span class="x">b</span></p>', expect: '<p><span class="x">a</span><span class="x">b</span></p>' },
 	{ name: 'merging goes on inside', html: '<p data-t><strong><em>a</em></strong><strong><em>b</em></strong></p>', expect: '<p><strong><em>ab</em></strong></p>' },
 	{ name: '<b> beside <strong> merges after N5', html: '<p data-t><b>a</b><strong>b</strong></p>', expect: '<p><strong>ab</strong></p>' },
-	{ name: 'a materialised wrapper is kept empty', html: '<p data-t>a<strong data-m></strong></p>', expect: '<p>a<strong></strong></p>' },
 	{ name: 'a mark holding only a space is kept', html: '<p data-t>a<strong> </strong>b</p>', expect: '<p>a<strong> </strong>b</p>' },
 	{ name: 'caret survives a merge', html: '<p data-t><strong>a</strong><strong>|b</strong></p>', expect: '<p><strong>a|b</strong></p>' },
 	{ name: 'untouched neighbour keeps its adjacent marks', html: '<p><strong>a</strong><strong>b</strong></p><p data-t>x</p>', expect: '<p><strong>a</strong><strong>b</strong></p><p>x</p>' },
@@ -159,6 +158,8 @@ const N5: NRow[] = [
 	{ name: 'font relative size', html: '<p data-t><font size="+1">x</font></p>', expect: '<p><span style="font-size: large;">x</span></p>' },
 	{ name: 'font with nothing to map goes (N6)', html: '<p data-t>a<font>x</font></p>', expect: '<p>ax</p>' },
 	{ name: 'b with a class is kept (negative)', html: '<p data-t><b class="k">x</b></p>', expect: '<p><b class="k">x</b></p>' },
+	{ name: 'u with a class is kept, an annotation such as a misspelling (negative)', html: '<p data-t><u class="spelling">teh</u></p>', expect: '<p><u class="spelling">teh</u></p>' },
+	{ name: 'nested b and i both become semantic', html: '<p data-t><b><i>both</i></b></p>', expect: '<p><strong><em>both</em></strong></p>' },
 	{ name: 'icon i is kept (negative)', html: '<p data-t><i class="fa fa-star"></i></p>', expect: '<p><i class="fa fa-star"></i></p>' },
 	{ name: 'b with an id is kept (negative)', html: '<p data-t><b id="k">x</b></p>', expect: '<p><b id="k">x</b></p>' },
 	{ name: 'other attributes carried over (RTL)', html: '<p data-t><b title="t" dir="rtl">x</b></p>', expect: '<p><strong title="t" dir="rtl">x</strong></p>' },
@@ -242,7 +243,6 @@ const N3: NRow[] = [
 	{ name: 'empty cell holding the caret gets a placeholder', html: '<table><tbody><tr><td data-t>|</td></tr></tbody></table>', expect: `<table>${TABLE('|<br>')}</table>` },
 	{ name: 'empty li gets a placeholder', html: '<ul><li data-t></li></ul>', expect: '<ul><li><br></li></ul>' },
 	{ name: 'two placeholders become one', html: '<p data-t><br><br></p>', expect: '<p><br></p>' },
-	{ name: 'materialised marks hold the placeholder', html: '<p data-t><strong data-m></strong></p>', expect: '<p><strong><br></strong></p>' },
 	{ name: 'untouched author <p></p> is kept', html: '<p></p><p data-t>x</p>', expect: '<p></p><p>x</p>' },
 	{ name: 'a nbsp-only p is not empty (negative)', html: '<p data-t>&nbsp;</p>', expect: '<p>&nbsp;</p>' },
 	{ name: 'trailing br after an image goes', html: '<p data-t><img src="a.png"><br></p>', expect: '<p><img src="a.png"></p>' },
@@ -253,6 +253,8 @@ const N3: NRow[] = [
 	{ name: 'RTL empty p keeps dir', html: '<p data-t dir="rtl"></p>', expect: '<p dir="rtl"><br></p>' },
 	{ name: 'br after br in a mark is kept (negative)', html: '<p data-t>a<br><strong><br></strong></p>', expect: '<p>a<br><strong><br></strong></p>' },
 	{ name: 'empty caption gets a placeholder', html: `<table><caption data-t></caption>${TABLE('x')}</table>`, expect: `<table><caption><br></caption>${TABLE('x')}</table>` },
+	{ name: 'a caption keeps its lines, without the break that only held an empty last line open', html: `<table><caption data-t>Cap<br>Next<br></caption>${TABLE('x')}</table><table><caption data-t>Cap<br><br></caption>${TABLE('y')}</table>`, expect: `<table><caption>Cap<br>Next</caption>${TABLE('x')}</table><table><caption>Cap<br><br></caption>${TABLE('y')}</table>` },
+	{ name: 'an untouched author trailing br is kept (negative)', html: '<p>and the second<br></p><p data-t>x</p>', expect: '<p>and the second<br></p><p>x</p>' },
 ];
 
 const RULES: Array<[string, NRow[]]> = [

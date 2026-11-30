@@ -10,7 +10,6 @@ import type { Editor } from '../../src/editor';
 import { domFromPos, posFromDom, readSel, type Pos, type Sel } from '../../src/edit/position';
 import { savedSel, touchedByMutations, topBlocksOf } from '../../src/edit/transaction';
 import { InputRouter, plannedRoute } from '../../src/edit/input';
-import { flags } from '../../src/edit/flags';
 
 let ed: Editor | null = null;
 
@@ -284,36 +283,31 @@ describe('transaction helpers', () => {
 describe('InputRouter', () => {
 	const ev = (inputType: string) => ({ inputType, preventDefault() {} }) as unknown as InputEvent;
 
-	it('hands everything to the legacy handlers until a phase registers for it', () => {
-		const legacy = { beforeInput: vi.fn(), input: vi.fn() };
-		const r = new InputRouter(legacy);
+	it('hands what no handler takes to the native route', () => {
+		const native = { beforeInput: vi.fn(), input: vi.fn() };
+		const r = new InputRouter(native);
 		r.beforeInput(ev('insertParagraph'));
 		r.input(ev('insertText'));
-		expect(legacy.beforeInput).toHaveBeenCalledTimes(1);
-		expect(legacy.input).toHaveBeenCalledTimes(1);
+		expect(native.beforeInput).toHaveBeenCalledTimes(1);
+		expect(native.input).toHaveBeenCalledTimes(1);
 	});
 
-	it('runs a handler only while its phase flag is on', () => {
-		const legacy = { beforeInput: vi.fn(), input: vi.fn() };
-		const r = new InputRouter(legacy);
+	it('counts a handler as registered until it is removed, each registration on its own', () => {
+		const native = { beforeInput: vi.fn(), input: vi.fn() };
+		const r = new InputRouter(native);
 		const h = vi.fn(() => true);
-		const was = flags.input;
-		flags.input = false;
-		const off = r.onBeforeInput(['insertParagraph'], h, 'input');
+		const off = r.onBeforeInput(['insertParagraph'], h);
+		const off2 = r.onBeforeInput(['insertParagraph'], h);
+		expect(r.handles('insertParagraph')).toBe(true);
 		r.beforeInput(ev('insertParagraph'));
-		expect(h).not.toHaveBeenCalled();
-		expect(legacy.beforeInput).toHaveBeenCalledTimes(1);
-		flags.input = true;
-		try {
-			expect(r.handles('insertParagraph')).toBe(true);
-			r.beforeInput(ev('insertParagraph'));
-			expect(h).toHaveBeenCalledTimes(1);
-			expect(legacy.beforeInput).toHaveBeenCalledTimes(1);
-		} finally {
-			flags.input = was;
-		}
+		expect(h).toHaveBeenCalledTimes(1);
+		expect(native.beforeInput).not.toHaveBeenCalled();
 		off();
+		expect(r.handles('insertParagraph')).toBe(true);
+		off2();
 		expect(r.handles('insertParagraph')).toBe(false);
+		r.beforeInput(ev('insertParagraph'));
+		expect(native.beforeInput).toHaveBeenCalledTimes(1);
 	});
 
 	it('knows the planned route of each input type', () => {

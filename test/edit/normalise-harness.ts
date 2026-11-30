@@ -5,7 +5,7 @@
  * Markers in `html`:
  * - `data-t` on an element: touched (given to normalise); `data-c`: created by
  *   the transaction (ctx.created, also touched); `data-a`: the transaction set
- *   its text-align (ctx.aligned); `data-m`: a materialised mark wrapper.
+ *   its text-align (ctx.aligned).
  * - `|` in text: the caret (a tracked point); `expect` shows where it ends.
  * - `~` right before a U+00A0: that no-break space is provisional (ctx.provisionalSpace).
  * - `<x-tag>`: renamed to `<tag>` after parsing, to build what the HTML parser
@@ -83,7 +83,6 @@ export function setup(row: NRow, withSentinels: boolean): Setup {
 	const touchedEls = take('data-t');
 	const created = take('data-c');
 	const aligned = take('data-a');
-	const materialised = take('data-m');
 	let touched: Node[] = [...touchedEls, ...created];
 	if (row.touch === 'root') touched = [root];
 	if (row.seed) touched.push(...textNodes(root).filter((t) => t.data.includes(row.seed!)));
@@ -91,7 +90,6 @@ export function setup(row: NRow, withSentinels: boolean): Setup {
 		root,
 		created,
 		aligned,
-		materialised,
 		points: caret ? [caret] : [],
 		provisionalSpace: provisional,
 		seal: row.seal,

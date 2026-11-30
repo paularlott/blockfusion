@@ -10,7 +10,6 @@
  * off; the bar lives in the editor chrome.
  */
 import { insertBlockAtom } from '../edit/dom';
-import { flags } from '../edit/flags';
 import { buildEmbed, kindOf, providerOf, type EmbedSpec } from '../commands/embed';
 import { EMBED_RATIOS, neutralRatioClass, neutralRatioOf, wrappedIframe, type EmbedRatio } from '../converters/embed';
 import { fragment } from '../converters/html';
@@ -378,10 +377,8 @@ export class EmbedTools {
 			} else if (plain && e.key === 'Enter') {
 				stop();
 				this.leave(unit, true);
-			} else if (plain && e.key.length === 1 && !flags.input) {
-				// Typing goes on after it, never over it (with structural input on, typing replaces it: src/edit/dom.ts)
-				this.leave(unit, true);
 			}
+			// (Typing replaces it, as it does selected text: src/edit/structural.ts)
 			return;
 		}
 		const s = doc.getSelection();

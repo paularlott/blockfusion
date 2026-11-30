@@ -1,23 +1,20 @@
 /**
- * Links on the canvas selection: insert, edit and remove. With the `marks`
- * flag on, through the inline model (src/edit/runs.ts `addLink`,
- * `removeLinks`) in a transaction: a link is never split or left empty, and
- * marks split around it rather than it around them. The execCommand code
- * runs only with the flag off (removed in P8).
+ * Links on the canvas selection: insert, edit and remove, through the inline
+ * model (src/edit/runs.ts `addLink`, `removeLinks`) in a transaction: a link
+ * is never split or left empty, and marks split around it rather than it
+ * around them.
  */
-import { escapeHtml } from '../converters/html';
 import type { Editor } from '../editor';
-import { flags } from '../edit/flags';
 import { holderAt, spansOf, trackSel } from '../edit/marks';
 import { isCollapsed, posFromDom, selRange } from '../edit/position';
 import { addLink, insertText, removeLinks, renderInto, toRuns } from '../edit/runs';
 import type { Tr } from '../edit/transaction';
 import type { NamedValue } from '../types';
 import { setLinkStyle } from './linkstyle';
-import { elementOf } from './text';
 
-const LINK_MARKER = 'https://bf-link-marker.invalid/';
+const elementOf = (node: Node): Element | null => (node.nodeType === 1 ? (node as Element) : node.parentElement);
 
+/** The link the selection is in (or starts in), if any. */
 export function linkAtSelection(editor: Editor): HTMLAnchorElement | null {
 	const r = editor.canvas.range;
 	if (!r || !editor.canvas.selectionCol) return null;
@@ -95,48 +92,26 @@ function editLink(tr: Tr, spec: LinkSpec, existing: HTMLAnchorElement | null): v
 }
 
 export function applyLink(editor: Editor, spec: LinkSpec, existing: HTMLAnchorElement | null): boolean {
-	if (flags.marks) return editor.edit(existing ? 'Edit link' : 'Insert link', (tr) => editLink(tr, spec, existing), { inserting: true });
-	return editor.runText(existing ? 'Edit link' : 'Insert link', (d, content) => {
-		if (existing && content.contains(existing)) {
-			setLinkAttrs(existing, spec);
-			if (spec.text && spec.text !== existing.textContent) existing.textContent = spec.text;
-			return;
-		}
-		const sel = d.getSelection()!;
-		if (sel.isCollapsed) {
-			d.execCommand('insertHTML', false, `<a href="${LINK_MARKER}">${escapeHtml(spec.text || spec.href)}</a>`);
-		} else d.execCommand('createLink', false, LINK_MARKER);
-		for (const a of Array.from(content.querySelectorAll<HTMLAnchorElement>(`a[href="${LINK_MARKER}"]`))) {
-			// Some browsers copy the text's computed style onto a link they insert
-			a.removeAttribute('style');
-			setLinkAttrs(a, spec);
-		}
-	});
+	return editor.edit(existing ? 'Edit link' : 'Insert link', (tr) => editLink(tr, spec, existing), { inserting: true });
 }
 
 export function removeLink(editor: Editor, existing: HTMLAnchorElement | null): boolean {
-	if (flags.marks) {
-		return editor.edit('Remove link', (tr) => {
-			if (existing && tr.root.contains(existing)) {
-				const parent = existing.parentElement!;
-				const sel = trackSel(tr.root, tr.sel);
-				existing.replaceWith(...Array.from(existing.childNodes));
-				tr.touch(parent);
-				tr.setSel(sel());
-				return;
-			}
-			const spans = isCollapsed(tr.sel) ? [] : spansOf(tr.root, tr.sel);
-			if (!spans.length) return false;
+	return editor.edit('Remove link', (tr) => {
+		if (existing && tr.root.contains(existing)) {
+			const parent = existing.parentElement!;
 			const sel = trackSel(tr.root, tr.sel);
-			for (const s of spans) {
-				renderInto(s.el, removeLinks(s.runs, s.from, s.to));
-				tr.touch(s.el);
-			}
+			existing.replaceWith(...Array.from(existing.childNodes));
+			tr.touch(parent);
 			tr.setSel(sel());
-		});
-	}
-	return editor.runText('Remove link', (d, content) => {
-		if (existing && content.contains(existing)) existing.replaceWith(...Array.from(existing.childNodes));
-		else d.execCommand('unlink');
+			return;
+		}
+		const spans = isCollapsed(tr.sel) ? [] : spansOf(tr.root, tr.sel);
+		if (!spans.length) return false;
+		const sel = trackSel(tr.root, tr.sel);
+		for (const s of spans) {
+			renderInto(s.el, removeLinks(s.runs, s.from, s.to));
+			tr.touch(s.el);
+		}
+		tr.setSel(sel());
 	});
 }

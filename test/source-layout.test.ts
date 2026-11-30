@@ -101,47 +101,35 @@ describe('Edit HTML for one column', () => {
 	});
 });
 
-describe('execCommand (CORE-PLAN P6/P8)', () => {
+describe('execCommand (CORE-PLAN P8)', () => {
 	const root = resolve(__dirname, '../src');
 	const files = (dir: string): string[] =>
 		readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : e.name.endsWith('.ts') ? [join(dir, e.name)] : []));
-	/** Calls per file, comments left out. */
-	const calls = new Map<string, string[]>();
-	for (const f of files(root)) {
-		const src = readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
-		const found = Array.from(src.matchAll(/execCommand\(\s*([^,)]+)/g), (m) => m[1].trim());
-		if (found.length) calls.set(relative(root, f).replace(/\\/g, '/'), found);
-	}
-	/**
-	 * The legacy paths still in the source, each reached only with its phase
-	 * flag off (src/edit/flags.ts): P8 deletes them and this list goes, leaving
-	 * the canvas set-up alone.
-	 */
-	const LEGACY: Record<string, number> = {
-		'editor.ts': 4, // cut and paste without the input flag
-		'plugins/table.ts': 1, // cut of cells without the input flag
-		'commands/image.ts': 1, // insertHTML without the input flag
-		'commands/divider.ts': 1, // delete without the input flag
-		'commands/block.ts': 1, // list indent without the blocks flag
-		'commands/inline.ts': 3, // fontName and removeFormat without the marks flag
-		'commands/link.ts': 3, // createLink, insertHTML and unlink without the marks flag
-		'commands/text.ts': 1, // exec() without the marks and blocks flags
-		'commands/normalise-legacy.ts': 1, // blockCommand without the blocks flag
-	};
+	/** Each source file's code, comments left out. */
+	const code = new Map<string, string>();
+	for (const f of files(root)) code.set(relative(root, f).replace(/\\/g, '/'), readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, ''));
 
-	it('only the canvas set-up changes no content; every other call is a flagged legacy path', () => {
-		for (const [file, list] of calls) {
+	it('is used only for the canvas set-up, which changes no content', () => {
+		for (const [file, src] of code) {
+			const calls = Array.from(src.matchAll(/execCommand\b\s*\(?\s*([^,)]*)/g), (m) => m[1].trim());
 			if (file === 'ui/canvas.ts') {
-				expect(list.every((c) => /^'(defaultParagraphSeparator|styleWithCSS)'$/.test(c))).toBe(true);
+				expect(calls.length, 'execCommand calls in src/ui/canvas.ts').toBeGreaterThan(0);
+				for (const c of calls) expect(c, 'src/ui/canvas.ts').toBe("'defaultParagraphSeparator'");
 				continue;
 			}
-			expect(LEGACY[file], `execCommand in src/${file}: use the editor's primitives (src/edit/dom.ts) instead`).toBeDefined();
-			expect(list.length, `execCommand calls in src/${file}`).toBeLessThanOrEqual(LEGACY[file]);
+			expect(calls, `execCommand in src/${file}: use the editor's primitives (src/edit/dom.ts) instead`).toEqual([]);
 		}
 	});
 
-	it('none in what P6 moved to the primitives: dictation, special characters, the slash menu, the assistant, tables and embeds', () => {
-		for (const f of ['plugins/dictation.ts', 'ui/dialogs/specialchar.ts', 'plugins/blocks.ts', 'assistant/tools.ts', 'plugins/assistant.ts', 'ui/embedbar.ts', 'edit/typing.ts']) expect(calls.has(f), f).toBe(false);
-		expect(calls.get('plugins/table.ts')?.length ?? 0).toBeLessThanOrEqual(1);
+	it('nothing asks the browser for formatting state (queryCommandState, queryCommandValue, ...)', () => {
+		for (const [file, src] of code) expect(/queryCommand\w*/.test(src), `src/${file}`).toBe(false);
+	});
+
+	it('the legacy editing code and the phase flags are gone', () => {
+		for (const f of ['edit/flags.ts', 'commands/normalise-legacy.ts', 'commands/text.ts']) expect(code.has(f), f).toBe(false);
+		const all = Array.from(code.values()).join('\n');
+		for (const name of ['pendingOff', 'typeOutsideStyles', 'commandState', 'blockCommand', 'BLOCK_COMMANDS', 'snapshotSpans', 'tidySpans', 'tidyEdgeSpaces', 'trailingSpaces', 'trailingBreaks', 'looseBreaks', 'normaliseContent', 'authorSpaces', 'semanticInline', 'typingSpot', 'captionBreak', 'quoteEnter', 'materialiseMarks', 'spanSnap', 'flags.']) {
+			expect(all.includes(name), name).toBe(false);
+		}
 	});
 });

@@ -1,5 +1,5 @@
 /**
- * Structural input (CORE-PLAN 2.10, phase P5, flag `input`): Enter, line
+ * Structural input (CORE-PLAN 2.10): Enter, line
  * breaks, deletes at block edges and over ranges, cut, paste and drop are
  * made by the editor (src/edit/dom.ts) instead of the browser. Typing inside
  * a text node, composition and caret movement stay native.
@@ -13,7 +13,6 @@ import { cleanPasteResult, textToHtml, textToTable } from '../paste/clean';
 import { markNewTables, styleNewTables } from '../commands/table';
 import { PENDING_COL, dropTypingLines, stripUiAttrs } from '../ui/canvas';
 import { deleteRange, insertFragment, insertLineBreak, insertText, joinBackward, joinForward, splitBlock, atHolderEdge } from './dom';
-import { flags } from './flags';
 import { isCollapsed, isNodeSel, posFromDom, resolveSel, readSel, type Pos, type Sel } from './position';
 import type { EditOptions, Tr } from './transaction';
 import { isComposing, keepSpaceVisible, nativeDeleteOk } from './typing';
@@ -50,7 +49,7 @@ function after(editor: Editor): void {
 	markDivider(editor);
 }
 
-/** Register the structural input handlers (behind the `input` flag). */
+/** Register the structural input handlers. */
 export function installStructuralInput(editor: Editor): void {
 	const input = editor.input;
 
@@ -63,7 +62,6 @@ export function installStructuralInput(editor: Editor): void {
 			if (isCollapsed(t.sel) && t.sel.focus.gap) return run(editor, e, 'New line', () => {}, { inserting: true });
 			return run(editor, e, 'New line', (tr) => void splitBlock(tr));
 		},
-		'input',
 	);
 
 	input.onBeforeInput(
@@ -73,7 +71,6 @@ export function installStructuralInput(editor: Editor): void {
 			if (!t) return false;
 			return run(editor, e, 'Line break', (tr) => void insertLineBreak(tr));
 		},
-		'input',
 	);
 
 	input.onBeforeInput(
@@ -90,7 +87,6 @@ export function installStructuralInput(editor: Editor): void {
 			'deleteContent',
 		],
 		(e) => onDelete(editor, e),
-		'input',
 	);
 
 	// Cut and drop are handled on their own events (cut, drop); what the browser would still do is cancelled
@@ -101,7 +97,6 @@ export function installStructuralInput(editor: Editor): void {
 			if (e.cancelable) e.preventDefault();
 			return true;
 		},
-		'input',
 	);
 
 	// Paste comes as a paste event (onCanvasPaste); a paste that still gets here is plain text
@@ -115,7 +110,6 @@ export function installStructuralInput(editor: Editor): void {
 			if (text) pasteText(editor, text, 'Paste');
 			return true;
 		},
-		'input',
 	);
 
 	// Typing over a selected divider or embed, a range across inline elements or blocks, or at a caret between blocks
@@ -131,7 +125,6 @@ export function installStructuralInput(editor: Editor): void {
 			const text = e.data ?? e.dataTransfer?.getData('text/plain') ?? '';
 			return run(editor, e, 'Typing', (tr) => void insertText(tr, text), { merge: 'typing' });
 		},
-		'input',
 	);
 }
 
@@ -297,7 +290,6 @@ export function pointAt(doc: Document, x: number, y: number): { node: Node; offs
  * columns. Returns true when it handled the drop.
  */
 export function dropFromCanvas(editor: Editor, e: DragEvent): boolean {
-	if (!flags.input) return false;
 	const doc = editor.canvas.doc;
 	const sel = doc.getSelection();
 	const at = pointAt(doc, e.clientX, e.clientY);

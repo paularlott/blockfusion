@@ -69,15 +69,6 @@ export interface NormaliseCtx {
 	seal?: boolean;
 	/** Elements whose text-align this transaction set: their obsolete align attribute goes (N6). */
 	aligned?: Iterable<Element>;
-	/** Innermost empty mark wrappers made for stored marks: kept empty (N4), the placeholder goes inside (N3). */
-	materialised?: Iterable<Element>;
-	/**
-	 * Text nodes N7 leaves as separate nodes (not merged with a neighbour).
-	 * Legacy, until P6: a non-breaking space the author inserted is kept in a
-	 * text node of its own, so the browser's native typing next to it does not
-	 * turn it into an ordinary space.
-	 */
-	separate?: { has(node: Node): boolean };
 }
 
 /**
@@ -130,8 +121,6 @@ export function normaliseRules(root: Element, touched: readonly Node[], ctx: Omi
 		provisionalSpace: mapPoint(ctx.provisionalSpace),
 		seal: ctx.seal,
 		aligned: mapAll(ctx.aligned),
-		materialised: mapAll(ctx.materialised),
-		separate: ctx.separate && { has: (n: Node) => ctx.separate!.has(toOrig.get(n) ?? n) },
 	};
 	const out: Violation[] = [];
 	const seen = new Set<string>();
@@ -297,7 +286,6 @@ class Engine {
 	private doc: Document;
 	private created: Set<Node>;
 	private aligned: Set<Element>;
-	private materialised: Set<Element>;
 	private tracker = new Tracker();
 	private provisional: DomPoint | null;
 	private seal: boolean;
@@ -317,15 +305,11 @@ class Engine {
 		this.inputs = new Set(inputs);
 		this.created = new Set(ctx.created ?? []);
 		this.aligned = new Set(ctx.aligned ?? []);
-		this.materialised = new Set(ctx.materialised ?? []);
 		for (const p of ctx.points ?? []) this.tracker.add(p, true);
 		this.provisional = ctx.provisionalSpace ?? null;
 		if (this.provisional) this.tracker.add(this.provisional, false);
 		this.seal = !!ctx.seal;
-		this.separate = ctx.separate ?? null;
 	}
-
-	private separate: { has(node: Node): boolean } | null;
 
 	finish(ctx: NormaliseCtx): void {
 		this.tracker.finish();
@@ -362,7 +346,6 @@ class Engine {
 		while (el.firstChild) neu.appendChild(el.firstChild);
 		el.parentNode!.replaceChild(neu, el);
 		if (this.created.has(el)) this.created.add(neu);
-		if (this.materialised.has(el)) this.materialised.add(neu);
 		if (this.aligned.has(el)) this.aligned.add(neu);
 		return neu;
 	}
@@ -892,13 +875,13 @@ class Engine {
 		}
 	}
 
-	/** Text, an atom, a kept-empty element or a materialised wrapper somewhere inside. */
+	/** Text, an atom or a kept-empty element somewhere inside. */
 	private hasAny(el: Element): boolean {
 		for (let n = el.firstChild; n; n = n.nextSibling) {
 			if (isText(n)) {
 				if (n.data) return true;
 			} else if (isEl(n)) {
-				if (isAtom(n) || isKeptEmpty(n) || this.materialised.has(n) || this.hasAny(n)) return true;
+				if (isAtom(n) || isKeptEmpty(n) || this.hasAny(n)) return true;
 			}
 		}
 		return false;
@@ -906,7 +889,6 @@ class Engine {
 
 	/** An element N4 removes when empty: a mark, or a link without class or id. */
 	private removableWhenEmpty(el: Element): boolean {
-		if (this.materialised.has(el)) return false;
 		const r = roleOf(el);
 		if (r === 'mark') return true;
 		return tagOf(el) === 'a' && r === 'opaque' && !hasClassOrId(el);
@@ -947,7 +929,6 @@ class Engine {
 						this.hit('N4', m, `Adjacent <${tagOf(m)}> elements`);
 						for (const e of empties) this.remove(e);
 						while (m.firstChild) c.appendChild(m.firstChild);
-						if (this.materialised.has(m)) this.materialised.add(c);
 						this.remove(m);
 						continue;
 					}
@@ -976,7 +957,7 @@ class Engine {
 						c = next;
 						continue;
 					}
-					if (isText(next) && !this.separate?.has(c) && !this.separate?.has(next)) {
+					if (isText(next)) {
 						this.hit('N7', next, 'Adjacent text nodes');
 						this.mergeText(c, next);
 						continue;
@@ -1059,42 +1040,20 @@ class Engine {
 				}
 				return;
 			}
-			// The innermost materialised wrapper, if any, holds the placeholder
-			let target: Element = host;
-			for (const m of this.materialised) {
-				if (host.contains(m) && m !== host && !Array.from(this.materialised).some((o) => o !== m && m.contains(o))) target = m;
-			}
-			const chain: Element[] = [];
-			for (let e: Element | null = target; e && e !== host; e = e.parentElement) chain.unshift(e);
-			// Already the right shape: kept anchors, the chain, one <br> in the target
-			const ok = (): boolean => {
-				let level: Element = host;
-				for (const next of [...chain, null]) {
-					const kids = Array.from(level.childNodes).filter((n) => !(isEl(n) && isKeptEmpty(n)));
-					if (next) {
-						if (kids.length !== 1 || kids[0] !== next) return false;
-						level = next;
-					} else return kids.length === 1 && isEl(kids[0]) && tagOf(kids[0]) === 'br';
-				}
-				return false;
-			};
-			if (ok()) return;
+			// Already the right shape: kept anchors and one <br>
+			const kids = Array.from(host.childNodes).filter((n) => !(isEl(n) && isKeptEmpty(n)));
+			if (kids.length === 1 && isEl(kids[0]) && tagOf(kids[0]) === 'br') return;
 			this.hit('N3', host, 'Empty leaf without exactly one placeholder <br>');
-			let level: Element = host;
-			for (const next of chain) {
-				for (const n of Array.from(level.childNodes)) if (n !== next && !(isEl(n) && isKeptEmpty(n))) this.remove(n);
-				level = next;
-			}
 			let br: Element | null = null;
-			for (const n of Array.from(target.childNodes)) {
+			for (const n of Array.from(host.childNodes)) {
 				if (!br && isEl(n) && tagOf(n) === 'br') br = n;
-				else if (!(isEl(n) && isKeptEmpty(n) && target === host)) this.remove(n);
+				else if (!(isEl(n) && isKeptEmpty(n))) this.remove(n);
 			}
 			if (!br) {
 				br = this.doc.createElement('br');
-				target.appendChild(br);
+				host.appendChild(br);
 			}
-			this.tracker.collapse(host, target, br);
+			this.tracker.collapse(host, host, br);
 			return;
 		}
 		// A trailing placeholder <br> (unless it ends a blank line: <br><br>)

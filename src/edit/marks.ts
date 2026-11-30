@@ -12,19 +12,19 @@
  * and at the end of any transaction that does not set them.
  *
  * How the phases meet here:
- * - Text is inserted by P5's `insertText` (src/edit/dom.ts) on every path
+ * - Text is inserted by `insertText` (src/edit/dom.ts) on every path
  *   (typing with stored marks, typing over a range, a one-line plain paste);
  *   its `markHooks.plainText` is `plainTextMarks` below, which gives the
  *   inserted text the stored marks that apply at the insertion point.
- * - P5's `splitBlock` keeps the effective marks for the new line with
+ * - `splitBlock` keeps the effective marks for the new line with
  *   `effectiveMarks` before the split and `storedAt` after it.
- * - `materialiseMarks(tr)`: empty mark wrappers at the caret for an input
- *   method to compose into (compositionstart; P6 may take this over).
+ * - An input method composes as the browser types; the stored marks are applied
+ *   to the composed text when the composition ends (src/edit/typing.ts).
  */
 import type { Pos, Sel } from './position';
 import type { Tr } from './transaction';
 import { comparePos, elementAt, isCollapsed, pathOf, selRange } from './position';
-import { insertText, marksAt, marksIn, renderInto, runsLength, setMarks, toRuns, type Run } from './runs';
+import { marksAt, marksIn, renderInto, runsLength, setMarks, toRuns, type Run } from './runs';
 import { leavesOf } from './blocks';
 
 /** The formatting marks the toolbar toggles. */
@@ -197,40 +197,4 @@ export function plainTextMarks(tr: Tr, from: Pos, to: Pos): void {
 	const el = holderAt(tr.root, from);
 	if (!stored || !el) return;
 	applyStoredMarks(tr, from, to, withStored(marksIn(toRuns(el), from.offset, to.offset), stored));
-}
-
-/**
- * For an input method (compositionstart with stored marks): empty mark elements at the
- * caret, so the composed text lands inside them. Returns the innermost element made
- * (empty), for the caller to put the DOM caret in after the transaction; null when the
- * DOM at the caret already gives the effective marks. The wrappers are registered with
- * the transaction as materialised (normalise keeps them empty; N4 removes them later if
- * nothing was typed).
- */
-export function materialiseMarks(tr: Tr): Element | null {
-	const pos = tr.sel.focus;
-	const el = holderAt(tr.root, pos);
-	if (!el || !tr.marks) return null;
-	const marks = effectiveMarks(tr.root, tr.sel, tr.marks);
-	// A one-character stand-in to give the run a place, emptied once rendered
-	const mark = '\ue000';
-	let runs = insertText(toRuns(el), pos.offset, mark, pos.side ?? -1);
-	runs = setMarks(runs, pos.offset, pos.offset + 1, marks);
-	renderInto(el, runs);
-	const w = el.ownerDocument.createTreeWalker(el, 4);
-	let text: Text | null = null;
-	for (let n = w.nextNode() as Text | null; n && !text; n = w.nextNode() as Text | null) if (n.data.includes(mark)) text = n;
-	if (!text) return null;
-	if (text.data === mark) {
-		text.data = '';
-		for (let p = text.parentElement; p && p !== el; p = p.parentElement) tr.materialise(p);
-	} else {
-		// The marks were the neighbour's after all: no wrappers, the caret goes where the stand-in was
-		const i = text.data.indexOf(mark);
-		text.deleteData(i, 1);
-		tr.touch(el);
-		return null;
-	}
-	tr.touch(el);
-	return text.parentElement === el ? null : text.parentElement;
 }

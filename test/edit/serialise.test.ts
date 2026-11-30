@@ -9,7 +9,6 @@ import { registerBuiltinConverters } from '../../src/converters/index';
 import { getConverter } from '../../src/converters/registry';
 import type { Converter } from '../../src/converters/types';
 import { cachedBlock, invalidate, serialiseCol, serialiseColWhole } from '../../src/edit/serialise';
-import { flags } from '../../src/edit/flags';
 import { CORPUS } from './corpus';
 
 registerBuiltinConverters();
@@ -115,15 +114,17 @@ describe('serialiseCol with the block cache', () => {
 		expect(serialiseCol(column('<p data-bf-typing=""><br></p>'), c)).toBe('');
 	});
 
-	it('runs the whole column without the cache while the legacy semanticInline pass is on', () => {
+	it('saves the author\'s markup as it is: <b>, trailing breaks, style="" and spaces (the strict round trip)', () => {
 		const c = conv('bootstrap5');
-		flags.marks = false;
-		try {
-			const el = column('<p><b>x</b></p>');
-			expect(serialiseCol(el, c)).toBe(serialiseColWhole(el, c));
-			expect(cachedBlock(el.firstElementChild!)).toBeUndefined();
-		} finally {
-			flags.marks = true;
-		}
+		const html = '<p><b>x</b> <i>y</i> <u>z</u> <strike>s</strike></p><p>line<br></p><p style="">a&nbsp;</p><p style="color: red; ">b </p><p></p><p>gap<br><br></p>';
+		const el = column(html);
+		expect(serialiseCol(el, c)).toBe(html);
+		expect(serialiseColWhole(el, c)).toBe(html);
+	});
+
+	it('saves an empty table cell without the placeholder <br> that holds the caret, and a cell with text as it is', () => {
+		const c = conv('bootstrap5');
+		const el = column('<table><tbody><tr><td><br></td><td>a<br></td><td><br><br></td><th> <br></th><td><img src="x.png"><br></td></tr></tbody></table><p><br>x</p>');
+		expect(serialiseCol(el, c)).toBe('<table><tbody><tr><td></td><td>a<br></td><td><br><br></td><th> </th><td><img src="x.png"><br></td></tr></tbody></table><p><br>x</p>');
 	});
 });

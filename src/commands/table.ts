@@ -12,7 +12,6 @@
  * rather than guess.
  */
 import { NEUTRAL_TABLE } from '../converters/classmap';
-import { typingLine } from '../ui/canvas';
 
 export interface TableSpec {
 	/** Columns, 1 or more. */
@@ -388,106 +387,7 @@ export function setCaption(table: HTMLTableElement, on: boolean, text = 'Caption
 	return { ok: true, caret: cap };
 }
 
-/** The caption holding the whole of a range, if any. */
-export function captionAt(range: Range): HTMLTableCaptionElement | null {
-	const at = (n: Node) => (n.nodeType === 1 ? (n as Element) : n.parentElement);
-	const cap = at(range.startContainer)?.closest('caption');
-	return cap && cap.contains(range.endContainer) ? (cap as HTMLTableCaptionElement) : null;
-}
-
-/** Whether anything other than empty text follows a node inside a container. */
-function followed(node: Node, container: Node): boolean {
-	for (let n: Node | null = node; n && n !== container; n = n.parentNode) {
-		let s = n.nextSibling;
-		while (s && s.nodeType === 3 && !s.textContent) s = s.nextSibling;
-		if (s) return true;
-	}
-	return false;
-}
-
-/**
- * Put text into a caption in place of a range, its lines split by line
- * breaks: a caption is a single block, and Enter or a pasted paragraph would
- * otherwise make a second caption (Chrome, Safari). Returns a collapsed
- * range after the text, for the caret.
- */
-export function insertCaptionText(range: Range, text: string): Range {
-	const cap = captionAt(range);
-	const doc = range.startContainer.ownerDocument!;
-	range.deleteContents();
-	const frag = doc.createDocumentFragment();
-	text.replace(/\r\n?/g, '\n').split('\n').forEach((line, i) => {
-		if (i) frag.append(doc.createElement('br'));
-		if (line) frag.append(line);
-	});
-	const last = frag.lastChild;
-	const r = doc.createRange();
-	if (!last) {
-		r.setStart(range.startContainer, range.startOffset);
-		return r;
-	}
-	range.insertNode(frag);
-	// A break with nothing after it shows no new line: it needs another (dropped on save once text follows)
-	if (last.nodeName === 'BR' && cap && !followed(last, cap)) last.after(doc.createElement('br'));
-	if (last.nodeType === 3) r.setStart(last, (last as Text).length);
-	else r.setStartAfter(last);
-	return r;
-}
-
 /* -------------------------------------------------------- insert, remove */
-
-const SPLITTABLE = /^(P|H[1-6])$/;
-const VISIBLE = 'img, video, audio, iframe, picture, svg, canvas, embed, object, table, hr, input, select, textarea, button';
-
-function isEmpty(el: Element): boolean {
-	return !(el.textContent ?? '').replace(/[​ ]/g, ' ').trim() && !el.querySelector(VISIBLE);
-}
-
-/** The child of `content` that holds `node`. */
-function topBlock(content: Element, node: Node): Node | null {
-	let n: Node | null = node;
-	while (n && n.parentNode !== content) n = n.parentNode;
-	return n;
-}
-
-/**
- * Insert a block element (a table) into `content` at the caret, like a
- * paragraph break: a paragraph or heading the caret is in splits around it
- * (an empty half goes); in a list, quote or table it goes after that block.
- * An empty paragraph follows it when nothing else does, so there is
- * somewhere to type after it.
- */
-export function insertBlockAt(content: HTMLElement, range: Range | null, block: Element): void {
-	const doc = content.ownerDocument;
-	const r = range && content.contains(range.startContainer) ? range.cloneRange() : null;
-	r?.collapse(false);
-	const top = r ? (r.startContainer === content ? null : topBlock(content, r.startContainer)) : null;
-	if (!r) content.append(block);
-	else if (r.startContainer === content) content.insertBefore(block, content.childNodes[r.startOffset] ?? null);
-	else if (top && top.nodeType === 1 && SPLITTABLE.test((top as Element).tagName)) {
-		const el = top as Element;
-		const tail = doc.createRange();
-		tail.setStart(r.startContainer, r.startOffset);
-		tail.setEnd(el, el.childNodes.length);
-		const after = el.cloneNode(false) as Element;
-		after.append(tail.extractContents());
-		el.after(block);
-		if (!isEmpty(after)) block.after(after);
-		if (isEmpty(el)) el.remove();
-	} else if (top && top.nodeType === 3) {
-		// Bare text in the column: split the text node
-		const text = top as Text;
-		const rest = r.startContainer === text ? text.splitText(r.startOffset) : null;
-		text.after(block);
-		if (rest && !rest.data.trim()) rest.remove();
-		if (!text.data.trim()) text.remove();
-	} else if (top) (top as Element).after(block);
-	else content.append(block);
-	// Somewhere to type after it
-	let next = block.nextSibling;
-	while (next && next.nodeType === 3 && !next.textContent?.trim()) next = next.nextSibling;
-	if (!next) block.after(typingLine(doc));
-}
 
 /**
  * Remove a table. Returns the element to put the caret in: the block after

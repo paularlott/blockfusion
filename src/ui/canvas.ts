@@ -107,9 +107,12 @@ export class Canvas {
 		this.doc = this.iframe.contentDocument!;
 		this.root = this.doc.querySelector('[data-bf-root]') as HTMLElement;
 		this.gridStyle = this.doc.getElementById('bf-grid-css') as HTMLStyleElement;
+		// The one execCommand left (test/source-layout.test.ts): it changes no content, only what the
+		// browser's own Enter makes where it still makes one (the empty page's typing area, Enter
+		// while an input method composes, an Android keyboard's Enter before the editor makes it
+		// again): a <p>, not a <div>
 		try {
 			this.doc.execCommand('defaultParagraphSeparator', false, 'p');
-			this.doc.execCommand('styleWithCSS', false, 'false');
 		} catch {
 			/* not supported */
 		}
@@ -639,38 +642,6 @@ export class Canvas {
 		if (this.editor.locked) return;
 		this.saveSelection();
 		this.editor.onCanvasSelection();
-	}
-
-	/**
-	 * A caret between blocks goes into one (see CaretNav.caretIntoBlock). With
-	 * `typing` (the author is about to type) a typing line is made there when
-	 * there is no block to go into.
-	 */
-	caretIntoBlock(typing = false): false | 'moved' | 'line' {
-		return this.nav.caretIntoBlock(typing);
-	}
-
-	/**
-	 * The author is about to type (a key, Enter, a paste): make sure it goes
-	 * into a block. A selected rule is replaced by a typing line (typing over it
-	 * like over selected text), and a caret between blocks gets one (see
-	 * caretIntoBlock). Says whether the caret moved into a block or a new line.
-	 */
-	typingSpot(): false | 'moved' | 'line' {
-		const sel = this.doc?.getSelection();
-		if (!sel?.rangeCount) return false;
-		const r = sel.getRangeAt(0);
-		if (r.collapsed) return this.caretIntoBlock(true);
-		const hr = r.startContainer === r.endContainer && r.endOffset - r.startOffset === 1 ? r.startContainer.childNodes[r.startOffset] : null;
-		if (hr?.nodeName !== 'HR' || !this.colOf(hr)) return false;
-		const p = typingLine(this.doc);
-		(hr as Element).replaceWith(p);
-		const to = this.doc.createRange();
-		to.setStart(p, 0);
-		sel.removeAllRanges();
-		sel.addRange(to);
-		this.saveSelection();
-		return 'line';
 	}
 
 	/** Whether the canvas has focus in a column's text now (its live selection is the current one). */

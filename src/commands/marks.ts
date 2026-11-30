@@ -1,8 +1,8 @@
 /**
- * Inline formatting on the editor's own inline model (CORE-PLAN 2.6, 2.7;
- * phase P3, flag `marks`): bold, italic, underline, strikethrough,
- * subscript, superscript, fonts, sizes, colours, clearing them, and the
- * stored marks a caret toggle leaves for the next text typed. No
+ * Inline formatting on the editor's own inline model (CORE-PLAN 2.6, 2.7):
+ * bold, italic, underline, strikethrough, subscript, superscript, fonts,
+ * sizes, colours, clearing them, and the stored marks a caret toggle leaves
+ * for the next text typed. No
  * execCommand: ranges go through src/edit/runs.ts in a transaction, a caret
  * toggle only changes the stored marks.
  *
@@ -17,7 +17,6 @@ import {
 	plainTextMarks,
 	markOff,
 	markOn,
-	materialiseMarks,
 	selMarks,
 	spansOf,
 	trackSel,
@@ -31,7 +30,7 @@ import { addMark, clearMarks, removeMark, renderInto, setStyle, type Run } from 
 import { isBackward, isCollapsed, resolveSel, selRange, type Sel } from '../edit/position';
 import type { Tr } from '../edit/transaction';
 
-/** The mark each inline command toggles (the legacy command names). */
+/** The mark each inline command toggles, by command name. */
 export const MARK_OF: Record<string, MarkType> = {
 	bold: 'bold',
 	italic: 'italic',
@@ -166,7 +165,7 @@ function storedTyping(editor: Editor): { marks: Mark[] } | null {
 }
 
 /**
- * Insert text at the caret as typing (P5's insertText: the typing run's undo
+ * Insert text at the caret as typing (dom.ts insertText: the typing run's undo
  * step); its plain-text hook gives it the stored marks (plainTextMarks).
  */
 function typeText(editor: Editor, label: string, text: string, merge: boolean): boolean {
@@ -186,59 +185,6 @@ export function typeWithStoredMarks(editor: Editor, e: InputEvent): boolean {
 	return true;
 }
 
-/** Plain text of one line pasted at a caret with stored marks: it takes the effective marks (CORE-PLAN 2.6). */
-export function pasteWithStoredMarks(editor: Editor, text: string): boolean {
-	const t = storedTyping(editor);
-	if (!t || !text) return false;
-	return typeText(editor, 'Paste', text.replace(/[\t\r]+/g, ' '), false);
-}
-
-/** The zero-width space holding the caret in materialised marks while an input method composes. */
-const holders = new WeakMap<Editor, Text>();
-
-/**
- * compositionend: the zero-width space that held the caret in materialised
- * marks goes (the caret kept). Returns the column it was in, for the editor
- * to commit again, or null when there was none.
- */
-export function endComposition(editor: Editor): string | null {
-	const t = holders.get(editor);
-	holders.delete(editor);
-	if (!t?.isConnected) return null;
-	const i = t.data.indexOf('\u200b');
-	if (i < 0) return null;
-	const sel = editor.canvas.doc.getSelection();
-	const at = sel?.focusNode === t ? sel.focusOffset : -1;
-	t.deleteData(i, 1);
-	if (at >= 0) sel!.collapse(t, at > i ? at - 1 : at);
-	const parent = t.parentElement;
-	// Nothing was composed: the empty marks go too
-	if (!t.data && parent) {
-		let el: Element = parent;
-		while (el.parentElement && !el.textContent && el.parentElement.childNodes.length === 1 && !el.parentElement.hasAttribute('data-bf-content') && /^(strong|em|s|sub|sup|span|b|i|u)$/.test(el.parentElement.localName)) el = el.parentElement;
-		if (!el.textContent && /^(strong|em|s|sub|sup|span|b|i|u)$/.test(el.localName)) el.remove();
-	}
-	return editor.canvas.colOf(parent ?? t);
-}
-
-/**
- * compositionstart with stored marks: empty mark elements at the caret, the
- * caret in the innermost, so the input method's text lands inside them.
- */
-export function materialiseForComposition(editor: Editor): void {
-	if (!editor.storedMarks || !storedTyping(editor)) return;
-	let wrap: Element | null = null;
-	editor.edit('Typing', (tr) => void (wrap = materialiseMarks(tr)), { merge: 'typing', keepMarks: false });
-	const w = wrap as Element | null;
-	if (!w?.isConnected) return;
-	// A caret can't sit in an empty element (browsers move it out, Chrome even into the text
-	// before it): a zero-width space holds it there until the composition ends (endComposition)
-	const t = w.ownerDocument.createTextNode('\u200b');
-	w.append(t);
-	holders.set(editor, t);
-	editor.canvas.doc.getSelection()?.collapse(t, 1);
-}
-
 /** The browser's formatting input types and the commands that do them. */
 const FORMAT_INPUT: Record<string, string> = {
 	formatBold: 'bold',
@@ -251,14 +197,14 @@ const FORMAT_INPUT: Record<string, string> = {
 };
 
 /**
- * The InputRouter's mark routes (flag `marks`): typing with stored marks, the
+ * The InputRouter's mark routes: typing with stored marks, the
  * browser's format* input types as the editor's commands, and the ones that
  * come without a usable value cancelled (CORE-PLAN 2.10).
  */
 export function installMarkInput(editor: Editor): void {
 	// Plain text the editor inserts (typing, a one-line paste) takes the stored marks
 	markHooks.plainText = plainTextMarks;
-	editor.input.onBeforeInput(['insertText'], (e) => typeWithStoredMarks(editor, e), 'marks');
+	editor.input.onBeforeInput(['insertText'], (e) => typeWithStoredMarks(editor, e));
 	editor.input.onBeforeInput(
 		Object.keys(FORMAT_INPUT),
 		(e) => {
@@ -266,9 +212,8 @@ export function installMarkInput(editor: Editor): void {
 			if (!editor.locked) editor.exec(FORMAT_INPUT[e.inputType]);
 			return true;
 		},
-		'marks',
 	);
-	editor.input.onBeforeInput(['formatFontColor', 'formatBackColor', 'formatFontName', 'insertLink'], (e) => (e.preventDefault(), true), 'marks');
+	editor.input.onBeforeInput(['formatFontColor', 'formatBackColor', 'formatFontName', 'insertLink'], (e) => (e.preventDefault(), true));
 }
 
 /**

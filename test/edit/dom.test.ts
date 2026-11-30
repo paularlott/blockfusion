@@ -186,6 +186,13 @@ rows('insertFragment: a table', (tr) => insertFragment(tr, frag('<table><tbody><
 	['<table><tbody><tr><td>Pear|</td></tr></tbody></table>', '<table><tbody><tr><td>Pear<table><tbody><tr><td>t|</td></tr></tbody></table></td></tr></tbody></table>'],
 ]);
 
+rows('insertBlockAtom (a table, as Insert > Table makes it)', (tr) => insertBlockAtom(tr, (() => { const t = document.createElement('table'); t.innerHTML = '<tbody><tr><td><br></td></tr></tbody>'; return t; })()), [
+	['<p>Hello| world</p>', '<p>Hello</p><table><tbody><tr><td></td></tr></tbody></table><p>| world</p>'],
+	['<p>|<br></p>', '<table><tbody><tr><td></td></tr></tbody></table><p data-bf-typing="" data-bf-ui="data-bf-typing">|<br></p>'],
+	['<h2>|Title</h2><ul><li>One</li></ul>', '<table><tbody><tr><td></td></tr></tbody></table><h2>|Title</h2><ul><li>One</li></ul>'],
+	['<h2>Title</h2><ul><li>On|e</li></ul>', '<h2>Title</h2><ul><li>One</li></ul><table><tbody><tr><td></td></tr></tbody></table><p data-bf-typing="" data-bf-ui="data-bf-typing">|<br></p>'],
+]);
+
 rows('insertBlockAtom (a divider)', (tr) => insertBlockAtom(tr, document.createElement('hr')), [
 	['<p>Above |below</p>', '<p>Above </p><hr><p>|below</p>'],
 	['<p>Only|</p>', '<p>Only</p><hr><p data-bf-typing="" data-bf-ui="data-bf-typing">|<br></p>'],

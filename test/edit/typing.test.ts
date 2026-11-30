@@ -9,7 +9,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { create } from '../../src/index';
 import type { Editor } from '../../src/editor';
-import { flags } from '../../src/edit/flags';
 import { nativeDeleteOk, nativeTextOk } from '../../src/edit/typing';
 
 let ed: Editor | null = null;
@@ -141,10 +140,6 @@ describe('nativeDeleteOk', () => {
 });
 
 describe('spaces (provisional no-break spaces, N7)', () => {
-	it('is on (phase P6)', () => {
-		expect(flags.typing).toBe(true);
-	});
-
 	it('a space at the end shows as a no-break space and is saved as a space', async () => {
 		const { ed, root } = await editor('<p>Hello</p>');
 		caret(root, 'Hello', 5);

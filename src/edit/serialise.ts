@@ -17,12 +17,13 @@
  * so mapping each block's HTML and joining gives what mapping the joined
  * HTML gave.
  *
- * The legacy read-time passes (semanticInline, trailingBreaks,
- * trailingSpaces) still run until P8 removes them.
+ * Saving changes nothing the author wrote (the strict round trip, CORE-PLAN
+ * 2.11): canonical tags, placeholders and spaces are the normaliser's, in the
+ * blocks an edit touched. What `clean` takes off is the editor's own: UI
+ * attributes, typing lines, dictation's interim words, the image selection
+ * mark, and the placeholder `<br>` of an empty table cell.
  */
-import { semanticInline, trailingBreaks, trailingSpaces } from '../commands/normalise-legacy';
 import type { Converter } from '../converters/types';
-import { flags } from './flags';
 import { dropTypingLines, stripUiAttrs } from '../ui/canvas';
 
 interface Cached {
@@ -76,7 +77,7 @@ function watch(root: Element): MutationObserver {
 	return obs;
 }
 
-/** The editor-only markup off a copy, and the legacy read-time passes. */
+/** The editor-only markup off a copy. */
 function clean(copy: HTMLElement): void {
 	// Dictation's interim words are not content
 	for (const m of Array.from(copy.querySelectorAll('.bf-dictation'))) m.remove();
@@ -87,16 +88,12 @@ function clean(copy: HTMLElement): void {
 		img.classList.remove('bf-selected');
 		if (!img.getAttribute('class')) img.removeAttribute('class');
 	}
-	// With the marks phase on, canonical tags are N5's, in the blocks an edit touched only (owner decision 1)
-	if (!flags.marks) semanticInline(copy);
-	trailingBreaks(copy);
-	// (With the typing flag on, only the provisional space a block ends with is saved as a space: src/edit/typing.ts savedForm)
-	if (!flags.typing) trailingSpaces(copy);
-	// "text-align: center; " (Chrome's alignment) saved without the space at the end
-	for (const s of Array.from(copy.querySelectorAll('[style]'))) {
-		const v = s.getAttribute('style')!;
-		if (/\s$/.test(v)) s.setAttribute('style', v.trimEnd());
+	// An empty table cell is saved empty: the <br> in it is the placeholder that holds the caret
+	// (a new table's cells, N3 for a cell with the caret in it)
+	for (const br of Array.from(copy.querySelectorAll('td > br:only-child, th > br:only-child'))) {
+		if (!(br.parentElement!.textContent ?? '').trim()) br.remove();
 	}
+	// (Only the provisional space a block ends with is saved as a space: src/edit/typing.ts savedForm)
 }
 
 /** Text as innerHTML writes it (the HTML serialisation algorithm's escaping for text). */
@@ -112,8 +109,6 @@ function serialiseNode(root: Element, node: Element): string {
 
 /** The saved HTML of a column (neutral classes), from its content element. */
 export function serialiseCol(el: Element, converter: Converter): string {
-	// The legacy semanticInline pass is not block-local in what it may merge: no cache while it runs
-	if (!flags.marks) return serialiseColWhole(el, converter);
 	const obs = watch(el);
 	apply(el, obs.takeRecords());
 	let html = '';

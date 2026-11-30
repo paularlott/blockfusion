@@ -59,20 +59,15 @@ export interface RecordOptions {
 	mergeKey?: string;
 	meta?: Record<string, unknown>;
 	caret?: CaretMarks;
-	/** Part of a composition, which is never split: the caret only has to stay in the same block. */
-	composing?: boolean;
 }
 
 /** The same point, whichever side of an inline boundary it binds to. */
 const samePoint = (a: Pos, b: Pos) => a.offset === b.offset && !!a.gap === !!b.gap && a.block.length === b.block.length && a.block.every((x, i) => x === b.block[i]);
 
 /** Whether a change starting at `next.before` carries on from where `prev` ended. Unknown either side: it does. */
-function continues(prev: CaretMarks | undefined, next: CaretMarks | undefined, composing = false): boolean {
+function continues(prev: CaretMarks | undefined, next: CaretMarks | undefined): boolean {
 	if (!prev?.after || !next?.before) return true;
 	if (prev.col !== next.col) return false;
-	const a = prev.after.focus.block;
-	const b = next.before.focus.block;
-	if (composing) return a.length === b.length && a.every((x, i) => x === b[i]);
 	return samePoint(prev.after.anchor, next.before.anchor) && samePoint(prev.after.focus, next.before.focus);
 }
 
@@ -92,7 +87,7 @@ export class History {
 	private joinable(opts: RecordOptions, time: number): HistoryEntry | null {
 		const top = this.undoStack[this.undoStack.length - 1];
 		if (this.sealed || !top || !opts.mergeKey || top.mergeKey !== opts.mergeKey || time - top.time > this.mergeWindow) return null;
-		return continues(top.caret, opts.caret, opts.composing) ? top : null;
+		return continues(top.caret, opts.caret) ? top : null;
 	}
 
 	/** The caret before the first change of the run, and after the latest. */
@@ -194,12 +189,6 @@ export class History {
 		}
 		first.time = second.time;
 		this.sealed = true;
-	}
-
-	/** Whether a change starting at this selection would carry on from where the open run ended. */
-	carriesOn(col: string, sel: Sel): boolean {
-		const top = this.undoStack[this.undoStack.length - 1];
-		return !this.sealed && !!top && continues(top.caret, { col, before: sel });
 	}
 
 	/** Stop the current entry from absorbing further changes. */

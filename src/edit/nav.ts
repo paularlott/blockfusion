@@ -227,11 +227,11 @@ export class CaretNav {
 	 * bare text in the column: move it into the block before or after. After a
 	 * table, rule or embed that ends the column, it goes into a typing line (an
 	 * empty paragraph that isn't saved until it's typed in). Between two such
-	 * blocks, or before one that starts the column, nothing changes until the
-	 * author types (`typing`): only then is a typing line made there, so a click
-	 * or an arrow key never moves the content.
+	 * blocks, or before one that starts the column, nothing changes: typing
+	 * there makes a typing line (ensureCaretBlock), so a click or an arrow key
+	 * never moves the content.
 	 */
-	caretIntoBlock(typing = false): false | 'moved' | 'line' {
+	caretIntoBlock(): false | 'moved' | 'line' {
 		const host = this.host;
 		const sel = host.doc?.getSelection();
 		if (!sel?.rangeCount || !sel.isCollapsed) return false;
@@ -274,7 +274,7 @@ export class CaretNav {
 		if (!to && next && !next.matches(NO_TEXT)) to = edgeSpot(next, true);
 		let made = false;
 		if (!to) {
-			if (next && !typing) return false;
+			if (next) return false;
 			const p = typingLine(host.doc);
 			if (prev) prev.after(p);
 			else next!.before(p);

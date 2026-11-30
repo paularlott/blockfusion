@@ -51,7 +51,7 @@ export type BlockOp =
 	 * Take the line at the focus one level out: a list item is outdented (a
 	 * top-level one leaves its list, which is split around it), a line in a
 	 * quote leaves the quote (split around it). What Enter on an empty list
-	 * item or quote line does (P5 calls it); nothing elsewhere.
+	 * item or quote line does (splitBlock calls it); nothing elsewhere.
 	 */
 	| { type: 'lift' };
 

@@ -8,7 +8,7 @@
  * once, serialises the column and records one history step carrying the
  * selection before and after.
  *
- * Changes `fn` makes without `touch` (legacy commands through `runText`, which
+ * Changes `fn` makes without `touch` (plugin commands through `runText`, which
  * edit the DOM and its selection directly) are picked up by a MutationObserver
  * on the column, so "touched" is always the blocks the transaction actually
  * changed.
@@ -35,7 +35,7 @@ export interface Tr {
 	readonly col: string;
 	/** The resolved selection at the start; update it with setSel. */
 	readonly sel: Sel;
-	/** Stored marks (P3); may be consumed or replaced by the op. */
+	/** Stored marks; may be consumed or replaced by the op. */
 	readonly marks: StoredMarks | null;
 	/** Mark a node as changed: it is normalised, and its top-level block re-serialised. */
 	touch(node: Node): void;
@@ -43,14 +43,11 @@ export interface Tr {
 	created(node: Node): void;
 	setSel(sel: Sel): void;
 	setMarks(m: StoredMarks | null): void;
-	/** An empty mark element made for stored marks (an input method composes into it): normalise keeps it. */
-	materialise(el: Element): void;
 }
 
 export class Transaction implements Tr {
 	readonly touched = new Set<Node>();
 	readonly made = new Set<Node>();
-	readonly materialised = new Set<Element>();
 	sel: Sel;
 	marks: StoredMarks | null;
 	marksSet = false;
@@ -82,11 +79,6 @@ export class Transaction implements Tr {
 	setMarks(m: StoredMarks | null): void {
 		this.marks = m;
 		this.marksSet = true;
-	}
-
-	materialise(el: Element): void {
-		this.materialised.add(el);
-		this.touched.add(el);
 	}
 }
 

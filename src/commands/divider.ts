@@ -5,13 +5,9 @@
  * put a caret in) and goes with Delete or Backspace, or by Backspace from the
  * start of the paragraph after it.
  */
-import { flags } from '../edit/flags';
 import { insertBlockAtom } from '../edit/dom';
 import type { Editor } from '../editor';
-import { isEmptyContent, typingLine } from '../ui/canvas';
-
-/** Blocks that are split by a divider (anything else, a list or a table, gets it after). */
-const SPLITTABLE = /^(P|H[1-6]|DIV)$/;
+import { typingLine } from '../ui/canvas';
 
 /** The child of `content` that holds a node, or null when the node is content itself. */
 function topChild(content: HTMLElement, node: Node): Node | null {
@@ -20,57 +16,11 @@ function topChild(content: HTMLElement, node: Node): Node | null {
 	return n;
 }
 
-function paragraphAfter(d: Document, like: Element | null, filled: DocumentFragment | null): HTMLElement {
-	// A heading split in the middle goes on as a heading; one split at its end goes on as text
-	const tag = filled && like && SPLITTABLE.test(like.tagName) ? like.tagName.toLowerCase() : 'p';
-	const el = d.createElement(tag);
-	if (filled) el.append(filled);
-	// Nothing after the caret: a typing line, not saved until it's typed in
-	if (isEmptyContent(el)) return typingLine(d);
-	return el;
-}
-
+/** Insert a divider at the caret: the block split around it, the caret in the line after it (CORE-PLAN insertBlockAtom). */
 export function insertDivider(editor: Editor): boolean {
-	if (flags.input) {
-		const ok = editor.edit('Insert divider', (tr) => void insertBlockAtom(tr, tr.doc.createElement('hr')));
-		if (ok) editor.announce('Divider inserted');
-		return ok;
-	}
-	const done = editor.runText('Insert divider', (d, content) => {
-		const sel = d.getSelection()!;
-		if (!sel.isCollapsed) d.execCommand('delete');
-		const range = sel.getRangeAt(0);
-		const hr = d.createElement('hr');
-		const top = topChild(content, range.startContainer);
-		let next: HTMLElement;
-		if (top && top.nodeType === 1 && SPLITTABLE.test((top as Element).tagName)) {
-			const block = top as HTMLElement;
-			const tail = d.createRange();
-			tail.setStart(range.startContainer, range.startOffset);
-			tail.setEnd(block, block.childNodes.length);
-			const rest = tail.extractContents();
-			next = paragraphAfter(d, block, rest);
-			block.after(hr, next);
-			// Nothing before the caret: the divider takes the empty block's place
-			if (isEmptyContent(block)) block.remove();
-		} else if (top) {
-			next = paragraphAfter(d, null, null);
-			top.parentNode!.insertBefore(hr, top.nextSibling);
-			hr.after(next);
-		} else {
-			// Loose text straight in the column
-			next = paragraphAfter(d, null, null);
-			range.insertNode(hr);
-			hr.after(next);
-		}
-		const caret = d.createRange();
-		caret.setStart(next, 0);
-		caret.collapse(true);
-		sel.removeAllRanges();
-		sel.addRange(caret);
-	});
-	if (done) editor.announce('Divider inserted');
-	return done;
+	const ok = editor.edit('Insert divider', (tr) => void insertBlockAtom(tr, tr.doc.createElement('hr')));
+	if (ok) editor.announce('Divider inserted');
+	return ok;
 }
 
 /* ------------------------------------------------------------ selecting and deleting */
@@ -122,7 +72,7 @@ export function dividerSelectionChanged(editor: Editor): void {
 /**
  * Enter on a selected divider goes on to the text after it (a typing line when
  * there is none), as it does from a selected embed. Typing over one replaces
- * it with a paragraph (canvas.typingSpot).
+ * it (src/edit/structural.ts).
  */
 function dividerEnter(editor: Editor, e: KeyboardEvent): boolean {
 	const hr = selectedDivider(editor);

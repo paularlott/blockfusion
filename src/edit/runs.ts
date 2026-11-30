@@ -810,7 +810,7 @@ export function editLeaf(leaf: Element, fn: (runs: Run[]) => Run[]): void {
 	renderInto(leaf, fn(toRuns(leaf)));
 }
 
-/* ------------------------------------------------- typing, marks and links (P3) */
+/* ------------------------------------------------- typing, marks and links */
 
 const isBr = (r: Run) => !!r.atom && r.atom.nodeType === 1 && (r.atom as Element).localName === 'br';
 

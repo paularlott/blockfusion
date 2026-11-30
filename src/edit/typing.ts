@@ -1,6 +1,5 @@
 /**
- * Typing, input methods and spaces (CORE-PLAN 2.10 and N7; phase P6, flag
- * `typing`).
+ * Typing, input methods and spaces (CORE-PLAN 2.10 and N7).
  *
  * - **The native fast path** (`nativeTextOk`, `nativeDeleteOk`): the browser
  *   types or deletes by itself only inside one text node, away from white
@@ -27,12 +26,10 @@
  */
 import type { Editor } from '../editor';
 import { PENDING_COL } from '../ui/canvas';
-import { authorSpaces } from '../commands/normalise-legacy';
 import { marksChanged } from '../commands/marks';
 import { textToHtml, textToTable } from '../paste/clean';
 import { markNewTables, styleNewTables } from '../commands/table';
 import { atHolderEdge, charAfter, charBefore, deleteRange, holderOf, insertFragment, insertLineBreak, insertText, joinBackward, joinForward, spaceHooks, splitBlock } from './dom';
-import { flags } from './flags';
 import { applyStoredMarks, effectiveMarks, storedFor, type Mark, type StoredMarks } from './marks';
 import { domFromPos, elementAt, isCollapsed, posFromDom, readSel, resolveSel, selRange, writeSel, type DomPoint, type Pos, type Sel } from './position';
 import { isAtom, isBlockRole, keepsWhitespace, leafBlockOf } from './schema';
@@ -163,12 +160,10 @@ function seal(editor: Editor, col: string): void {
 
 /**
  * The normaliser's space context for a transaction or a native edit in a
- * column (with the flag off, the legacy author-space set). `done` runs after
- * normalising: it keeps the provisional space up to date and takes on the one
- * this transaction typed (sealing the one before).
+ * column. `done` runs after normalising: it keeps the provisional space up to
+ * date and takes on the one this transaction typed (sealing the one before).
  */
 export function spaceCtx(editor: Editor, col: string, tr?: Tr): { ctx: Partial<NormaliseCtx>; done(): void } {
-	if (!flags.typing) return { ctx: { separate: authorSpaces }, done() {} };
 	const s = state(editor);
 	const typed = typedNow && typedNow.tr === tr ? typedNow : null;
 	if (tr && typedNow?.tr === tr) typedNow = null;
@@ -201,7 +196,7 @@ export function spaceCtx(editor: Editor, col: string, tr?: Tr): { ctx: Partial<N
  * U+00A0 there until another space replaces it, so the caret shows after it).
  */
 export function savedForm<T>(editor: Editor, col: string, fn: () => T): T {
-	if (!flags.typing || isComposing(editor)) return fn();
+	if (isComposing(editor)) return fn();
 	const pt = provisionalPoint(editor, col);
 	const root = editor.canvas.content(col);
 	if (!pt || !root || !endsBlock(root, pt)) return fn();
@@ -230,7 +225,7 @@ function swapChar(text: Text, i: number, ch: string): void {
  * provisional U+00A0 so the author still sees it.
  */
 export function keepSpaceVisible(tr: Tr): void {
-	if (!flags.typing || !isCollapsed(tr.sel)) return;
+	if (!isCollapsed(tr.sel)) return;
 	const p = tr.sel.focus;
 	const holder = holderOf(tr.root, p);
 	const pt = holder && domFromPos(tr.root, p);
@@ -329,7 +324,6 @@ export function nativeTextOk(root: Element, doc: Document, data: string, opts: {
  * rebalance it), and it is not the whole of the text of its block.
  */
 export function nativeDeleteOk(root: Element, t: Text, start: number, end: number): boolean {
-	if (!flags.typing) return true;
 	if (end <= start || WS.test(t.data.slice(start, end))) return false;
 	const { before, after, holder } = around(root, t, start, end);
 	if (holder === root || isWs(before) || isWs(after)) return false;
@@ -403,14 +397,14 @@ const STRUCTURAL = [
 	'deleteContent',
 ];
 
-/** Register the typing handlers (behind the `typing` flag). */
+/** Register the typing handlers. */
 export function installTypingInput(editor: Editor): void {
 	spaceHooks.typed = (tr, at) => {
-		if (flags.typing) typedNow = { tr, at };
+		typedNow = { tr, at };
 	};
 	const input = editor.input;
-	input.onBeforeInput(['insertText'], (e) => onInsertText(editor, e), 'typing');
-	input.onBeforeInput(['insertReplacementText'], (e) => onReplacement(editor, e), 'typing');
+	input.onBeforeInput(['insertText'], (e) => onInsertText(editor, e));
+	input.onBeforeInput(['insertReplacementText'], (e) => onReplacement(editor, e));
 	// Android keyboards: the event can't be cancelled, so the browser's edit is undone at input and made again
 	input.onBeforeInput(
 		STRUCTURAL,
@@ -419,9 +413,8 @@ export function installTypingInput(editor: Editor): void {
 			const t = colFor(editor, e);
 			return !!t && snapshotFor(editor, e, t.col, t.root);
 		},
-		'typing',
 	);
-	input.onInput([...STRUCTURAL, 'insertText', 'insertReplacementText'], (e) => replay(editor, e), 'typing');
+	input.onInput([...STRUCTURAL, 'insertText', 'insertReplacementText'], (e) => replay(editor, e));
 }
 
 /* ------------------------------------------------------------------ */
@@ -553,7 +546,7 @@ export function compositionStart(editor: Editor, e: Event): void {
 		live = editor.canvas.selIn(col);
 	}
 	const c: Composing = { col, before: live && savedSel(root, live), from: null, marks: null, stored: null };
-	if (live && col !== PENDING_COL && flags.marks && editor.storedMarks) {
+	if (live && col !== PENDING_COL && editor.storedMarks) {
 		const sel = resolveSel(root, live);
 		const stored = storedFor(sel, editor.storedMarks);
 		if (stored) {
