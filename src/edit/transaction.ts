@@ -43,11 +43,14 @@ export interface Tr {
 	created(node: Node): void;
 	setSel(sel: Sel): void;
 	setMarks(m: StoredMarks | null): void;
+	/** An empty mark element made for stored marks (an input method composes into it): normalise keeps it. */
+	materialise(el: Element): void;
 }
 
 export class Transaction implements Tr {
 	readonly touched = new Set<Node>();
 	readonly made = new Set<Node>();
+	readonly materialised = new Set<Element>();
 	sel: Sel;
 	marks: StoredMarks | null;
 	marksSet = false;
@@ -79,6 +82,11 @@ export class Transaction implements Tr {
 	setMarks(m: StoredMarks | null): void {
 		this.marks = m;
 		this.marksSet = true;
+	}
+
+	materialise(el: Element): void {
+		this.materialised.add(el);
+		this.touched.add(el);
 	}
 }
 

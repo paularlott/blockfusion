@@ -9,6 +9,7 @@
  */
 import { semanticInline, trailingBreaks, trailingSpaces } from '../commands/normalise-legacy';
 import type { Converter } from '../converters/types';
+import { flags } from './flags';
 import { dropTypingLines, stripUiAttrs } from '../ui/canvas';
 
 /** The saved HTML of a column (neutral classes), from its content element. */
@@ -23,7 +24,8 @@ export function serialiseCol(el: Element, converter: Converter): string {
 		img.classList.remove('bf-selected');
 		if (!img.getAttribute('class')) img.removeAttribute('class');
 	}
-	semanticInline(copy);
+	// With the marks phase on, canonical tags are N5's, in the blocks an edit touched only (owner decision 1)
+	if (!flags.marks) semanticInline(copy);
 	trailingBreaks(copy);
 	trailingSpaces(copy);
 	// "text-align: center; " (Chrome's alignment) saved without the space at the end

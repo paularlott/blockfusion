@@ -13,9 +13,11 @@ test('bundle stays within its size budget', async ({}, info) => {
 	// 123: inline styles turned off while typing, alignment and quotes done by the editor;
 	// 137: the new editing core (src/edit: schema, positions, normaliser, transactions) beside
 	// the legacy code it replaces, until P8 removes that and sets the budget again;
-	// 151: the block transforms (blocks.ts) and structural input (dom.ts, structural.ts) in use beside the legacy code; P8 resets it.
+	// 143: the inline model and stored marks wired in (runs.ts was tree-shaken before P3).
+	// 151: the block transforms (blocks.ts) and structural input (dom.ts, structural.ts) in use beside the legacy code;
+	// 157: P3, P4 and P5 together (marks, blocks, structural input) beside the legacy code; P8 removes that and resets it.
 	// CSS 9: the glass skin's chips, rims and sheen (8.2KB with them)
-	expect(gz('dist/blockfusion.js')).toBeLessThan(151 * 1024);
+	expect(gz('dist/blockfusion.js')).toBeLessThan(157 * 1024);
 	expect(gz('dist/blockfusion.css')).toBeLessThan(9 * 1024);
 	expect(gz('dist/blockfusion-assistant.js')).toBeLessThan(24 * 1024);
 });

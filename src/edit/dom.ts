@@ -18,7 +18,7 @@ import { domFromPos, elementAt, firstCaretIn, isNodeSel, lastCaretIn, pathOf, po
 import { hasContent, isAtom, isBareInline, isBlockRole, keepsWhitespace, roleOf, TYPING_ATTR, UI_ATTR, UNSPLITTABLE_TAGS } from './schema';
 import { ensureCaretBlock, typingLine } from './nav';
 import { marksAt, toRuns } from './runs';
-import { sameMark, type Mark, type MarkSpec, type StoredMarks } from './marks';
+import { effectiveMarks, storedAt } from './marks';
 import { outdentList } from './blocks';
 import { keepingSel } from './sel-points';
 import type { Tr } from './transaction';
@@ -37,6 +37,40 @@ import type { Tr } from './transaction';
 export const markHooks: {
 	plainText?: (tr: Tr, from: Pos, to: Pos) => void;
 } = {};
+
+/**
+ * Text nodes holding an author's no-break space (legacy `authorSpaces`, until
+ * P6's provisional-space rule): insertText never turns those into a space.
+ */
+export const spaceHooks: { authored?: { has(node: Node): boolean } } = {};
+
+/**
+ * A no-break space the browser typed just before `pt`, after a word, becomes
+ * an ordinary space when a word is now inserted after it ("off&nbsp;" then
+ * bold "a": "off <strong>a</strong>").
+ */
+function ordinarySpaceBefore(holder: Element, pt: DomPoint): void {
+	let node: Text | null = null;
+	let i = -1;
+	if (isText(pt.node) && pt.offset > 0) {
+		node = pt.node;
+		i = pt.offset - 1;
+	} else {
+		const r = holder.ownerDocument.createRange();
+		r.setStart(pt.node, pt.offset);
+		const w = holder.ownerDocument.createTreeWalker(holder, 4);
+		for (let n = w.nextNode() as Text | null; n; n = w.nextNode() as Text | null) {
+			if (r.comparePoint(n, n.data.length) > 0) break;
+			if (n.data) {
+				node = n;
+				i = n.data.length - 1;
+			}
+		}
+	}
+	if (!node || node.data[i] !== '\u00a0' || spaceHooks.authored?.has(node)) return;
+	const before = i > 0 ? node.data[i - 1] : '';
+	if (before && !/[\s\u00a0]/.test(before)) node.replaceData(i, 1, ' ');
+}
 
 /* ------------------------------------------------------------------ */
 /* Small helpers                                                       */
@@ -279,6 +313,7 @@ export function insertText(tr: Tr, text: string): Pos {
 	const pt = pastLinkEnd(holder, domFromPos(root, p)!);
 	const pre = keepsWhitespace(pt.node, root);
 	const s = visibleText(text.replace(/\r\n?/g, '\n').replace(/\n/g, pre ? '\n' : ' '), charBefore(holder, pt), charAfter(holder, pt), pre);
+	if (!pre && charBefore(holder, pt) === '\u00a0' && s[0] !== ' ' && s[0] !== '\u00a0') ordinarySpaceBefore(holder, pt);
 	if (isText(pt.node)) pt.node.insertData(pt.offset, s);
 	else {
 		const node = pt.node.childNodes[pt.offset] ?? null;
@@ -816,30 +851,6 @@ function wrapRun(tr: Tr, container: Element, pt: DomPoint): Element {
 	return p;
 }
 
-/** The effective marks at a position (marks there, with the stored marks applied). */
-function effectiveAt(root: Element, p: Pos, stored: StoredMarks | null): Mark[] {
-	const h = holderOf(root, p);
-	if (!h) return [];
-	const active = marksAt(toRuns(h), p.offset, p.side ?? -1);
-	if (!stored) return active;
-	const removed = (m: Mark) => stored.remove.some((s) => matchSpec(m, s));
-	return [...active.filter((m) => !removed(m)), ...stored.add.filter((m) => !active.some((x) => sameMark(x, m)))];
-}
-
-function matchSpec(m: Mark, s: MarkSpec): boolean {
-	if (typeof s === 'string') return m.type === s;
-	return m.type === 'style' && m.prop === s.style;
-}
-
-/** Stored marks at `at` so that typing there gets `want` (null when the marks there already are). */
-function storedFor(tr: Tr, at: Pos, want: Mark[]): StoredMarks | null {
-	const h = holderOf(tr.root, at);
-	const have = h ? marksAt(toRuns(h), at.offset, at.side ?? 1) : [];
-	const add = want.filter((m) => !have.some((x) => sameMark(x, m)));
-	const remove: MarkSpec[] = have.filter((m) => !want.some((x) => sameMark(x, m))).map((m) => (m.type === 'style' ? { style: m.prop } : m.type));
-	return add.length || remove.length ? { col: tr.col, at, add, remove } : null;
-}
-
 /**
  * Enter (insertParagraph), by the context of the holder at the caret
  * (CORE-PLAN 2.10, first match wins). Returns what it did.
@@ -909,7 +920,8 @@ export function splitBlock(tr: Tr): 'split' | 'break' | 'left' | 'moved' {
 	}
 	realise(holder);
 	pt = domFromPos(root, p)!;
-	const want = effectiveAt(root, p, stored);
+	// The marks typing at the caret would get (the DOM's, with stored marks that apply there), kept for the new line
+	const want = effectiveMarks(root, { col: tr.col, anchor: p, focus: p }, stored);
 	const total = holderLength(root, holder);
 	let neu: Element;
 	if (HEADING.test(tag(holder)) && p.offset >= total && total > 0) {
@@ -932,9 +944,7 @@ export function splitBlock(tr: Tr): 'split' | 'break' | 'left' | 'moved' {
 	const at: Pos = { block: pathOf(root, neu), offset: 0, side: 1 };
 	setCaret(tr, at);
 	// The formatting typed at goes on in the new line (stored marks, for the marks phase)
-	const marks = storedFor(tr, at, want);
-	if (marks) tr.setMarks(marks);
-	else if (stored) tr.setMarks(null);
+	tr.setMarks(storedAt(root, tr.col, at, want));
 	return 'split';
 }
 
@@ -1073,8 +1083,8 @@ export function insertFragment(tr: Tr, frag: DocumentFragment, opts: { plain?: b
 		if (opts.plain) markHooks.plainText?.(tr, from, end);
 		return end;
 	}
-	// A cell or list item of text: the blocks go into it after its text
-	if (roleOf(holder) === 'leaf' && (CELL.has(tag(holder)) || tag(holder) === 'li')) return intoItem(tr, holder, p, blocks);
+	// A cell, list item or definition of text: the blocks go into it after its text
+	if (roleOf(holder) === 'leaf' && (CELL.has(tag(holder)) || tag(holder) === 'li' || tag(holder) === 'dd')) return intoItem(tr, holder, p, blocks);
 	// A quote or column of text: its text in a paragraph first (blocks go beside it)
 	if (roleOf(holder) !== 'leaf' || tag(holder) === 'blockquote') {
 		const pt = domFromPos(root, p)!;

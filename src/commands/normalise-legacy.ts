@@ -211,7 +211,9 @@ export function trailingSpaces(root: Element): void {
 		for (let n = w.nextNode() as Text | null; n; n = w.nextNode() as Text | null) if (n.data) last = n;
 		if (!last || !b.contains(last) || last.parentElement?.closest(SPACE_BLOCK) !== b) continue;
 		const d = last.data;
-		if (d.length >= 2 && d[d.length - 1] === NBSP && !isSpace(d[d.length - 2])) last.replaceData(d.length - 1, 1, ' ');
+		// (the word may end in the text before, across an inline element's edge: "<strong>B</strong>&nbsp;")
+		const before = d.length >= 2 ? d[d.length - 2] : charBeside(b, last, false);
+		if (d[d.length - 1] === NBSP && before && !isSpace(before)) last.replaceData(d.length - 1, 1, ' ');
 	}
 }
 
@@ -308,8 +310,30 @@ function textSelection(root: HTMLElement): (() => void) | null {
  * canvas (see normaliseContent).
  */
 export function semanticInline(root: HTMLElement): void {
+	swapLegacyTags(root, Array.from(root.querySelectorAll(LEGACY_INLINE)));
+}
+
+const LEGACY_INLINE = 'b:not([class]), i:not([class]), u:not([class]), strike';
+
+/**
+ * semanticInline for the nodes an edit changed only (and what is inside
+ * them), with the marks phase on: the normaliser's N5 does this for leaves,
+ * this catches what a browser command left outside one (a paste put straight
+ * into a <dl>), never touching other blocks (owner decision 1).
+ */
+export function semanticInlineIn(root: HTMLElement, nodes: readonly Node[]): void {
+	const found = new Set<Element>();
+	for (const n of nodes) {
+		if (n.nodeType !== 1 || !root.contains(n)) continue;
+		const el = n as Element;
+		if (el.matches(LEGACY_INLINE)) found.add(el);
+		for (const x of Array.from(el.querySelectorAll(LEGACY_INLINE))) found.add(x);
+	}
+	swapLegacyTags(root, Array.from(found));
+}
+
+function swapLegacyTags(root: HTMLElement, found: Element[]): void {
 	const map: Record<string, string> = { B: 'strong', I: 'em', U: 'span', STRIKE: 's' };
-	const found = Array.from(root.querySelectorAll('b:not([class]), i:not([class]), u:not([class]), strike'));
 	if (!found.length) return;
 	// Keep the selection: children move across unchanged, so a boundary on a
 	// replaced element maps to the same offset in its replacement.

@@ -16,7 +16,7 @@ export interface EditFlags {
 
 /** The current switches. Mutable so tests can turn a capability on or off. */
 export const flags: EditFlags = {
-	marks: false,
+	marks: true,
 	blocks: true,
 	input: true,
 	typing: false,

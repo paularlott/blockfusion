@@ -82,7 +82,6 @@ const ROUND_TRIP: Array<{ name: string; html: string; leaf?: string }> = [
 	{ name: 'icon', html: '<i class="fa fa-star"></i> star' },
 	{ name: 'empty mark', html: '<strong></strong>empty mark' },
 	{ name: 'empty anchor', html: '<a href="#"></a>empty anchor' },
-	{ name: 'adjacent equal marks stay separate', html: '<strong>a</strong><strong>b</strong>' },
 	{ name: 'same marks in different orders', html: '<em><strong>x</strong></em><strong><em>y</em></strong>' },
 	{ name: 'RTL', html: '<span dir="rtl">שלום</span> עולם <bdi>abc</bdi> مرحبا' },
 	{ name: 'comment', html: '<!-- note -->text<!---->' },
@@ -130,6 +129,22 @@ function corpus(): Array<{ name: string; leaf: Element }> {
 	htmls.forEach((h, i) => add(`block html ${i}`, h));
 	return out;
 }
+
+describe('adjacent identical marks (owner decision 3)', () => {
+	// Only edited leaves are rendered: there they merge, as N4 merges them
+	for (const [html, want] of [
+		['<strong>a</strong><strong>b</strong>', '<strong>ab</strong>'],
+		['<em>a</em><em>b</em> c', '<em>ab</em> c'],
+		['<b>a</b><strong>b</strong>', '<b>a</b><strong>b</strong>'],
+		['<span style="color: red;">a</span><span style="color:red">b</span>', '<span style="color: red;">ab</span>'],
+		['<span class="x">a</span><span class="x">b</span>', '<span class="x">a</span><span class="x">b</span>'],
+		['<a href="#">a</a><a href="#">b</a>', '<a href="#">a</a><a href="#">b</a>'],
+	] as const) {
+		it(html, () => {
+			expect(htmlOf(render(toRuns(leafOf(html)), document))).toBe(want);
+		});
+	}
+});
 
 describe('toRuns / render round trip', () => {
 	for (const row of ROUND_TRIP) {

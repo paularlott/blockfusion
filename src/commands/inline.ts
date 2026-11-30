@@ -1,10 +1,18 @@
 /**
  * Inline formatting on the canvas selection: bold, italic, underline,
  * strikethrough, subscript and superscript, fonts, sizes and colours, and
- * clearing them. Moved from text.ts unchanged.
+ * clearing them.
+ *
+ * With the `marks` flag on (src/edit/flags.ts) each of these goes to the
+ * editor's own implementation in marks.ts (runs and stored marks, no
+ * execCommand); the legacy code below runs only with the flag off and goes
+ * in P8.
  */
 import type { Editor } from '../editor';
+import { flags } from '../edit/flags';
+import { hasMark } from '../edit/marks';
 import { ALIGNABLE, elementOf, exec, selectionNode } from './text';
+import { MARK_OF, applyStyle, clearMarksCmd, currentMarks, currentStyleMark, toggleMark } from './marks';
 
 const MARKER = 'bf-marker-7f3a';
 
@@ -64,6 +72,7 @@ function styleAround(node: Node, cmd: string): Element | null {
  * command.
  */
 export function toggleInline(editor: Editor, label: string, cmd: string): boolean {
+	if (flags.marks && MARK_OF[cmd]) return toggleMark(editor, label, MARK_OF[cmd]);
 	const p = pendingAt(editor);
 	if (p?.off.has(cmd)) {
 		p.off.delete(cmd);
@@ -85,6 +94,7 @@ export function toggleInline(editor: Editor, label: string, cmd: string): boolea
 
 /** Whether an inline style is on at the selection (see toggleInline). */
 export function inlineState(editor: Editor, cmd: string): boolean {
+	if (flags.marks && MARK_OF[cmd]) return hasMark(currentMarks(editor), MARK_OF[cmd]);
 	const p = pendingAt(editor);
 	if (p) {
 		if (p.off.has(cmd)) return false;
@@ -100,6 +110,8 @@ export function inlineState(editor: Editor, cmd: string): boolean {
  * step. True when it did (the caller cancels the browser's insertion).
  */
 export function typeOutsideStyles(editor: Editor, typed: string): boolean {
+	// The editor's stored marks do this (marks.ts typeWithStoredMarks)
+	if (flags.marks) return false;
 	const p = pendingAt(editor);
 	pendingOff.delete(editor);
 	if (!p || !p.off.size || !typed) return false;
@@ -157,6 +169,7 @@ export function commandState(editor: Editor, cmd: string): boolean {
 
 /** The value of an inline style at the caret (from our spans), or null. */
 export function currentStyle(editor: Editor, prop: string): string | null {
+	if (flags.marks) return currentStyleMark(editor, prop);
 	let el = elementOf(selectionNode(editor)) as HTMLElement | null;
 	while (el && !el.hasAttribute('data-bf-content')) {
 		const v = el.style?.getPropertyValue(prop);
@@ -171,6 +184,7 @@ export function currentStyle(editor: Editor, prop: string): string | null {
  * `value` null removes it.
  */
 export function applyInlineStyle(editor: Editor, label: string, prop: string, value: string | null): boolean {
+	if (flags.marks) return applyStyle(editor, label, prop, value);
 	const r = editor.canvas.range;
 	if (!r || r.collapsed) {
 		editor.announce('Select some text first');
@@ -220,6 +234,7 @@ export function applyInlineStyle(editor: Editor, label: string, prop: string, va
 }
 
 export function clearFormatting(editor: Editor): boolean {
+	if (flags.marks) return clearMarksCmd(editor);
 	return editor.runText('Clear formatting', (d, content) => {
 		d.execCommand('removeFormat');
 		// removeFormat leaves our styled spans behind in some browsers.

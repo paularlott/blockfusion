@@ -35,11 +35,13 @@ import type {
 import { dividerClick, dividerKey, dividerSelectionChanged } from './commands/divider';
 import { fluidImage, insertImage } from './commands/image';
 import { typeOutsideStyles } from './commands/inline';
+import { dropStaleMarks, endComposition, installMarkInput, marksChanged, materialiseForComposition, pasteWithStoredMarks } from './commands/marks';
 import { quoteEnter } from './commands/block';
-import { authorSpaces, blocksAroundSelection, looseBreaks, normaliseContent, tidyEdgeSpaces, snapshotSpans, tidySpans, type SpanSnapshot } from './commands/normalise-legacy';
+import { authorSpaces, blocksAroundSelection, looseBreaks, normaliseContent, semanticInlineIn, tidyEdgeSpaces, snapshotSpans, tidySpans, type SpanSnapshot } from './commands/normalise-legacy';
 import { Canvas, PENDING_COL, dropTypingLines, endsWithoutText, isEmptyContent, stripUiAttrs, textOffsetOf } from './ui/canvas';
 import { ensureCaretBlock } from './edit/nav';
 import { InputRouter } from './edit/input';
+import { spaceHooks } from './edit/dom';
 import { flags } from './edit/flags';
 import { cutSelection, dropFromCanvas, installStructuralInput, pasteTransfer } from './edit/structural';
 import type { StoredMarks } from './edit/marks';
@@ -268,6 +270,10 @@ export class Editor {
 		});
 		// Enter, line breaks, deletes over blocks and ranges, cut, paste and drop: the editor's own (flag `input`)
 		installStructuralInput(this);
+		// The author's no-break spaces stay as they are when text is inserted after them (until P6)
+		spaceHooks.authored = authorSpaces;
+		// Formatting input types and typing with stored marks (phase P3, flag marks)
+		installMarkInput(this);
 
 		let initial = opts.value;
 		if (target instanceof HTMLTextAreaElement) {
@@ -579,12 +585,14 @@ export class Editor {
 	}
 
 	undo(): void {
+		this.storedMarks = null;
 		const e = this.history.undo();
 		if (!e) return this.announce('Nothing to undo');
 		this.restore(e.before, `Undone: ${e.label}`, e.caret?.before);
 	}
 
 	redo(): void {
+		this.storedMarks = null;
 		const e = this.history.redo();
 		if (!e) return this.announce('Nothing to redo');
 		this.restore(e.after, `Redone: ${e.label}`, e.caret?.after);
@@ -974,12 +982,14 @@ export class Editor {
 				if (!flags.input) normaliseContent(root);
 				else dropEmptyParagraphs(root, [...touchedByMutations(root, records), ...(caretBlock && !caretBlock.contains(doc.getSelection()?.focusNode ?? null) ? [caretBlock] : [])]);
 				tidyEdgeSpaces(blocksAroundSelection(root));
+				// Canonical tags in what the command changed only (the saved copy no longer does the whole column)
+				if (flags.marks) semanticInlineIn(root, touchedByMutations(root, records));
 				tr.setSel(this.canvas.selIn(col) ?? tr.sel);
 				records = [...records, ...observer.takeRecords()];
 			}
-			const touched = [...new Set([...tr.touched, ...touchedByMutations(root, records)])].filter((n) => n.isConnected && root.contains(n));
+			const touched = [...new Set([...tr.touched, ...touchedByMutations(root, [...records, ...observer.takeRecords()])])].filter((n) => n.isConnected && root.contains(n));
 			if (touched.length) {
-				const ctx = { root, created: tr.made, separate: authorSpaces };
+				const ctx = { root, created: tr.made, materialised: tr.materialised, separate: authorSpaces };
 				const n = normaliseSel(touched, ctx, tr.sel);
 				tr.setSel(n.sel);
 				// A legacy command's selection is in the DOM already: written again only when normalising moved it
@@ -999,6 +1009,7 @@ export class Editor {
 			this.locked--;
 		}
 		// 10.
+		marksChanged(this);
 		this.toolbar.update();
 		return true;
 	}
@@ -1119,9 +1130,13 @@ export class Editor {
 	/** Typing with an input method: the empty page's typing area waits for the composed text. */
 	onCanvasCompositionEnd(e: Event): void {
 		if (this.canvas.colOf(e.target as Node) === PENDING_COL) this.commitCol(PENDING_COL, 'Typing', this.doc, 'type:');
+		// Composed into stored marks: the caret's placeholder goes, as part of the same typing step
+		const col = endComposition(this);
+		if (col && col !== PENDING_COL) this.commitCol(col, 'Typing', clone(this.doc), `type:${col}`);
 	}
 
 	private restore(target: Doc, message: string, caret?: Sel): void {
+		marksChanged(this);
 		const prev = this.doc;
 		this.doc = this.fitDoc(clone(target));
 		const active = deepActiveElement();
@@ -1303,6 +1318,11 @@ export class Editor {
 		this.commitCol(colId, label, before, label === 'Drop' ? undefined : `type:${colId}`, was);
 	}
 
+	/** An input method starts composing: with stored marks, their elements go in first for the text to land in. */
+	onCanvasCompositionStart(): void {
+		if (flags.marks && this.storedMarks && !this.locked) materialiseForComposition(this);
+	}
+
 	onCanvasKeyDown(e: KeyboardEvent): void {
 		// The pointer can be showing a toolbar tooltip while the caret is here:
 		// Escape hides it and does nothing else (WCAG 1.4.13)
@@ -1448,6 +1468,7 @@ export class Editor {
 	}
 
 	onCanvasSelection(): void {
+		dropStaleMarks(this);
 		const colId = this.canvas.selectionCol;
 		if (colId && colId !== this.activeCol && this.canvas.doc.activeElement?.getAttribute('data-bf-content') === colId) {
 			this.onCanvasFocus(this.canvas.content(colId)!);
@@ -1603,6 +1624,8 @@ export class Editor {
 		}
 		// Nothing usable (an empty clipboard): leave the text as it is
 		if (!cleaned?.html && !text) return;
+		// Plain text of one line at a caret with stored marks: it takes them
+		if (flags.marks && label === 'Paste' && !cleaned?.html && !/\n/.test(text) && pasteWithStoredMarks(this, text)) return;
 		this.runText(label, (doc, content) => {
 			// Over a selected divider, or between blocks: into a line of its own
 			this.canvas.typingSpot();
