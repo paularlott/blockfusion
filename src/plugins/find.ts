@@ -544,8 +544,9 @@ export const findPlugin: Plugin = {
 		});
 		// With the other page tools, after HTML source when it is there
 		// First in the tools group, before the HTML source: it's used far more often
-		if (!editor.commands.has('source')) editor.addToolbarItem({ type: 'separator', id: 'sep-tools' });
-		editor.addToolbarItem({ type: 'button', id: 'find', command: 'find', toggle: true }, editor.commands.has('source') ? { before: 'source' } : undefined);
+		// First in the tools group
+		const at = editor.toolbar.firstOf(['source', 'dictate', 'readAloud', 'sep-view']);
+		editor.addToolbarItem({ type: 'button', id: 'find', command: 'find', toggle: true }, at ? { before: at } : undefined);
 		return () => bar.destroy();
 	},
 };

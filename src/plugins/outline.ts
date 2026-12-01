@@ -111,7 +111,9 @@ export const outlinePlugin: Plugin = {
 			isActive: (ed) => ed.openPanel === ID,
 			run: (ed) => ed.togglePanel(ID),
 		});
-		editor.addToolbarItem({ type: 'button', id: ID, command: ID, toggle: true });
+		// After Find, before HTML source and the speech tools
+		const at = editor.toolbar.firstOf(['source', 'dictate', 'readAloud', 'sep-view']);
+		editor.addToolbarItem({ type: 'button', id: ID, command: ID, toggle: true }, at ? { before: at } : undefined);
 		const off = editor.on('change', later);
 		return () => {
 			clearTimeout(timer);

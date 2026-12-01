@@ -104,7 +104,9 @@ export const fullscreenPlugin: Plugin = {
 			isActive: () => on,
 			run: (ed) => set(ed, !on),
 		});
-		editor.addToolbarItem({ type: 'button', id: 'fullscreen', command: 'fullscreen', toggle: true, narrow: 'keep' });
+		// In the view group after Preview, before Help
+		const at = editor.toolbar.firstOf(['sep-help', 'help']);
+		editor.addToolbarItem({ type: 'button', id: 'fullscreen', command: 'fullscreen', toggle: true, narrow: 'keep' }, at ? { before: at } : undefined);
 		return () => set(editor, false);
 	},
 };

@@ -64,6 +64,10 @@ All notable changes to BlockFusion are recorded here. The format follows
 
 ### Changed
 
+- The toolbar's default order groups like tools together: Text colour and Highlight follow Underline;
+  Align leads the lists group instead of standing alone; Insert sits with Link and Image; Dictate and
+  Read aloud join Find, Outline and HTML source; Preview and Full screen form a view group; Help is
+  last. The `toolbar` option still sets any order.
 - **Rewritten editing core.** Text editing no longer relies on the browser's editing commands:
   formatting, block types, lists, quotes, alignment, links, Enter, deletes, cut, paste, drop and
   inserts are all done by the editor, so Chrome, Edge, Firefox and Safari give the same HTML for the

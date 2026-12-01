@@ -119,8 +119,9 @@ export const sourcePlugin: Plugin = {
 				}
 			},
 		});
-		editor.addToolbarItem({ type: 'separator', id: 'sep-tools' });
-		editor.addToolbarItem({ type: 'button', id: 'source', command: 'source' });
+		// In the tools group, before the speech tools and the view group
+		const at = editor.toolbar.firstOf(['dictate', 'readAloud', 'sep-view']);
+		editor.addToolbarItem({ type: 'button', id: 'source', command: 'source' }, at ? { before: at } : undefined);
 		// One text column as HTML: "Edit HTML…" in the column handle menu (structure plugin)
 		editor.registerCommand({
 			id: 'columnHtml',

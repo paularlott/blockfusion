@@ -149,10 +149,12 @@ export const structurePlugin: Plugin = {
 					});
 				return added.length ? [...core, { label: '', separator: true }, ...added] : core;
 			},
-		});
+		}, { after: 'image' }); // with Link and Image
 
 		// Preview: the width to show the page at, and the site's dark mode
 		let width = '';
+		// The view group: Preview, then Full screen
+		editor.addToolbarItem({ type: 'separator', id: 'sep-view' });
 		editor.addToolbarItem({
 			type: 'menu',
 			id: 'preview',
