@@ -55,6 +55,7 @@
 			</span>
 			<button type="button" class="demo-btn" id="theme" aria-pressed="false">Dark theme</button>
 			<label class="check"><input type="checkbox" id="media" checked> Demo media provider</label>
+			<label class="check"><input type="checkbox" id="md-columns"> New columns in Markdown</label>
 			<button type="button" class="demo-btn" id="show-output" aria-expanded="false" aria-controls="output">Show output</button>
 			<a href="skins.html">Skins demo</a>
 		</div>
@@ -73,6 +74,11 @@
 	</div>
 	<div class="span-s6">
 <h2>Any framework</h2><p>Content converts between fusionCSS, Bootstrap, Foundation, Tailwind and plain CSS grid.</p><p class="hidden-t">This line is hidden on phones.</p>
+	</div>
+</div>
+<div class="row">
+	<div class="span-t12">
+<!--bf:md--><h2>Written in Markdown</h2><p>This is a <strong>Markdown column</strong>: click into it to edit it as Markdown, and click out to see it rendered. The page still saves HTML.</p><ul><li>Bold, <em>italic</em> and <code>code</code></li><li><a href="https://commonmark.org">Links</a>, lists and tables</li></ul>
 	</div>
 </div>
 <!--bf:raw--><div id="clock" style="padding:8px;border:1px solid #ccc">Clock: <span>…</span></div>
@@ -115,6 +121,9 @@
 		const saved = (() => { try { return localStorage.getItem('bf-demo-framework'); } catch { return null; } })();
 		if (saved && frameworks[saved]) select.value = saved;
 
+		const mdColumns = document.getElementById('md-columns');
+		mdColumns.checked = (() => { try { return !!localStorage.getItem('bf-demo-md-columns'); } catch { return false; } })();
+
 		const editor = BlockFusion.create(document.getElementById('content'), {
 			converter: select.value,
 			...frameworks[select.value],
@@ -124,8 +133,14 @@
 			dictation: true,
 			readAloud: true,
 			fullscreen: true,
+			markdown: true,
+			markdownColumns: mdColumns.checked,
 		});
 		window.editor = editor;
+		mdColumns.addEventListener('change', () => {
+			editor.options.markdownColumns = mdColumns.checked;
+			try { localStorage.setItem('bf-demo-md-columns', mdColumns.checked ? '1' : ''); } catch {}
+		});
 
 		select.addEventListener('change', () => {
 			editor.setConverter(select.value, frameworks[select.value]);

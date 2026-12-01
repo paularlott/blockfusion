@@ -168,7 +168,9 @@ export class Toolbar {
 		const text = btn.getAttribute('data-tip');
 		if (!text || btn.getAttribute('aria-expanded') === 'true') return this.hideTips();
 		this.tipFor = btn;
-		this.tip.textContent = text;
+		// Unavailable for a reason (a Markdown column): the reason too
+		const why = btn.getAttribute('aria-description');
+		this.tip.textContent = why ? `${text}: ${why}` : text;
 		this.tip.hidden = false;
 		const host = this.tip.offsetParent as HTMLElement | null;
 		const hr = (host ?? this.el).getBoundingClientRect();
@@ -488,6 +490,12 @@ export class Toolbar {
 
 	/** Refresh pressed, disabled and value states from the editor. */
 	update(): void {
+		// A column open in a field of its own (Markdown) decides which text tools work, and says why the rest don't
+		const f = this.editor.field;
+		const why = (el: HTMLElement, enabled: boolean) => {
+			if (f && !enabled) el.setAttribute('aria-description', f.reason);
+			else el.removeAttribute('aria-description');
+		};
 		for (const { item, el } of this.entries) {
 			if (item.type === 'menu') {
 				const v = item.value?.(this.editor);
@@ -501,8 +509,9 @@ export class Toolbar {
 				const span = el.querySelector('.bf-tbtn-value');
 				if (span) span.textContent = v ?? '';
 				el.setAttribute('aria-label', v ? `${item.label}: ${v}` : item.label);
-				const enabled = item.isEnabled ? item.isEnabled(this.editor) : true;
+				const enabled = item.isEnabled ? (f ? f.can(item.id) : item.isEnabled(this.editor)) : true;
 				el.setAttribute('aria-disabled', String(!enabled));
+				why(el, enabled);
 				continue;
 			}
 			if (item.type === 'button' && item.swatch) {
@@ -513,9 +522,10 @@ export class Toolbar {
 			if (item.type !== 'button') continue;
 			const cmd = this.editor.commands.get(item.command);
 			if (!cmd) continue;
-			const enabled = cmd.isEnabled ? cmd.isEnabled(this.editor) : true;
+			const enabled = f && cmd.text ? f.can(cmd.id) : cmd.isEnabled ? cmd.isEnabled(this.editor) : true;
 			el.setAttribute('aria-disabled', String(!enabled));
-			if (item.toggle && !item.popup) el.setAttribute('aria-pressed', String(!!cmd.isActive?.(this.editor)));
+			why(el, enabled);
+			if (item.toggle && !item.popup) el.setAttribute('aria-pressed', String(!(f && cmd.text) && !!cmd.isActive?.(this.editor)));
 			// Commands may change their label (undo/redo name the step).
 			const label = item.label ?? cmd.label;
 			if (el.getAttribute('aria-label') !== label) {

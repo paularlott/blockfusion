@@ -52,6 +52,7 @@ On a `<textarea>` the editor keeps the field up to date, so normal form posts ju
 - **Rich text:** headings, fonts and sizes, bold, italic and the rest, lists, quotes, alignment, links (also as buttons), images, tables (with a table bar, Tab between cells, and table and cell properties: borders, colours, width, padding and alignment), videos and embeds from allowed sites, dividers, special characters and colour, an HTML source view, and paste cleaning for Word and Google Docs.
 - **Word count and outline:** a status bar with the word count and reading time, and an Outline panel listing the page's headings to jump between.
 - **Blocks:** a searchable block menu; blocks are data, so each one renders for whichever framework is active.
+- **Markdown columns** (opt-in, `markdown: true`): tag a column to write it in Markdown; it is saved as HTML, and HTML Markdown can't say stays as it is. See [Markdown columns](docs/markdown.md).
 - **Raw HTML and JavaScript** rows and columns, written out as they are and never run in the editor.
 - **Find and replace** across the page's text, with match case, whole words and Replace all.
 - **Check page:** accessibility and quality checks (contrast, alt text, headings, links, tables and more), each with Go to and, where it can, a quick fix.
@@ -96,6 +97,7 @@ See [AI assistant](docs/ai-assistant.md).
 - [Options](docs/options.md) and [API](docs/api.md)
 - [Frameworks and converters](docs/frameworks.md)
 - [Blocks](docs/blocks.md), [Media provider](docs/media.md), [Videos and embeds](docs/embeds.md) and [Plugins](docs/plugins.md)
+- [Markdown columns](docs/markdown.md)
 - [Dictation and read aloud](docs/speech.md)
 - [Draft recovery](docs/drafts.md)
 - [AI assistant](docs/ai-assistant.md)

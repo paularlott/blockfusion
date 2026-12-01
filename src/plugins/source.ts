@@ -33,7 +33,7 @@ function frameSources(html: string): string[] {
  * from a site that isn't allowed (an allowed video is fine: that's what the
  * Video or embed dialog makes).
  */
-function addsFrames(ed: Editor, before: string[], after: string): boolean {
+export function addsFrames(ed: Editor, before: string[], after: string): boolean {
 	const providers = embedProviders(ed.options.embeds);
 	const have = before.flatMap(frameSources);
 	for (const src of frameSources(after)) {

@@ -68,6 +68,7 @@ function normalizeCol(c: unknown, columns: number): Col {
 	};
 	const attrs = attrsOf(o);
 	if (attrs) col.attrs = attrs;
+	if (o.markdown === true && !raw) col.markdown = true;
 	return col;
 }
 

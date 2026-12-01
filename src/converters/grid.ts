@@ -10,6 +10,7 @@ import { mapEmbedHtml, type EmbedConfig } from './embed';
 import {
 	attrString,
 	mapFragmentClasses,
+	MD_MARK,
 	nodesToHtml,
 	RAW_CLOSE,
 	RAW_OPEN,
@@ -169,6 +170,10 @@ export function createGridConverter(config: GridConfig | ((columns: number) => G
 
 		const className = mapper.toNeutral(rest).join(' ');
 		const attrs = cleanAttrs(readAttrs(el, className));
+		// A Markdown column: its mark first, then the rendered HTML
+		const first = Array.from(el.childNodes).find((n) => !isBlank(n));
+		const md = first?.nodeType === 8 && (first as Comment).data === MD_MARK.slice(4, -3);
+		if (md) first!.remove();
 		const nodes = Array.from(el.childNodes);
 		const code = rawCode(nodes, ctx);
 		const col: Col = { id: uid('c'), kind: 'rich', span, html: '' };
@@ -189,6 +194,7 @@ export function createGridConverter(config: GridConfig | ((columns: number) => G
 			}
 		}
 		if (attrs) col.attrs = attrs;
+		if (md && col.kind === 'rich') col.markdown = true;
 		return col;
 	}
 
@@ -295,7 +301,8 @@ export function createGridConverter(config: GridConfig | ((columns: number) => G
 
 	function renderCol(col: Col, markers: boolean, own: Col = col): string {
 		const tag = col.attrs?.tag || 'div';
-		const body = col.kind === 'raw' ? wrapRaw(col.html, markers) : richBody(own);
+		let body = col.kind === 'raw' ? wrapRaw(col.html, markers) : richBody(own);
+		if (col.markdown && col.kind === 'rich' && markers) body = `\t\t${MD_MARK}${body ? '\n' + body : ''}`;
 		const open = `\t<${tag}${attrString(colClass(col), col.attrs)}>`;
 		return body ? `${open}\n${body}\n\t</${tag}>` : `${open}</${tag}>`;
 	}

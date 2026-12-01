@@ -284,6 +284,27 @@ export interface Command {
 }
 
 /**
+ * A column being edited in a field of its own rather than as rich text (a
+ * Markdown column's text area), set as `editor.field` while it is open. The
+ * editor reads the column's HTML from it (getHTML, drafts), ends it before
+ * structural changes and undo, and hands it the text commands: those it
+ * can't run are unavailable, with `reason` saying why.
+ */
+export interface ColumnField {
+	col: string;
+	/** The column's HTML as the field has it now. */
+	html(): string;
+	/** Close the field, keeping what changed as one undo step. */
+	end(): void;
+	focus(): void;
+	/** Whether a text command (or toolbar menu, by id) works in the field. */
+	can(id: string): boolean;
+	/** Run a text command in the field; false when it can't. */
+	run(id: string): boolean;
+	reason: string;
+}
+
+/**
  * On a narrow toolbar (under 600px) items marked `narrow: 'more'` move into a
  * "More" menu; 'keep' stays on the bar. Unmarked items use the editor's
  * defaults: undo, redo, text style, bold, italic, lists, link, image, blocks,
@@ -502,6 +523,14 @@ export interface EditorOptions {
 	embeds?: EmbedOptions | false;
 	/** The HTML source view and a column's Edit HTML… (default true). */
 	htmlSource?: boolean;
+	/**
+	 * Markdown columns (default false): true adds Edit as Markdown to the column
+	 * menu. When off, columns tagged as Markdown are edited as rich text (and
+	 * keep their tag).
+	 */
+	markdown?: boolean;
+	/** New empty columns (new rows, Add column, empty columns of a block) start as Markdown columns (default false; needs `markdown: true`). */
+	markdownColumns?: boolean;
 	/**
 	 * The heading level the content starts at, for Check page (default 2):
 	 * the page's title is usually an h1 outside the editor. Use 1 when the

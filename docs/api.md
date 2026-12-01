@@ -30,6 +30,8 @@ editor.refreshSiteTheme();              // re-detect the site's colour mode afte
 editor.focusCanvas();                   // put the caret back in the content
 editor.deselect();                      // no current row or column (as a click outside the rows does)
 editor.readCol(colId);                  // a column's content as clean HTML
+editor.setColumnHtml(colId, html, label); // replace a column's HTML (neutral classes) as one undo step
+editor.field;                           // a column open in a field of its own (a Markdown column's text area), or null
 editor.edit(label, (tr) => {}, opts);   // a text edit as one undo step with its selection (see Plugins); runText(label, fn) is the DOM-selection form
 editor.insertText('text', label?);      // plain text at the caret (replacing the selection) as typing would, one undo step
 editor.insertContent(html, label?);     // HTML (or a fragment of the canvas document) in place of the selection, one undo step

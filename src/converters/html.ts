@@ -80,6 +80,8 @@ export function joinClasses(...parts: Array<string | string[] | undefined>): str
 /* ------------------------------------------------------------ raw code */
 
 export const RAW_OPEN = '<!--bf:raw-->';
+/** At the start of a column edited as Markdown (its content is the rendered HTML). */
+export const MD_MARK = '<!--bf:md-->';
 export const RAW_CLOSE = '<!--/bf:raw-->';
 const RAW_RE = /<!--bf:raw-->([\s\S]*?)<!--\/bf:raw-->/g;
 

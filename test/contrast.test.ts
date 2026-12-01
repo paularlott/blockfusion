@@ -103,6 +103,17 @@ describe('colour tokens meet WCAG AA', () => {
 		expect(ratio('#0e7490', '#ffffff')).toBeGreaterThanOrEqual(3);
 	});
 
+	it('a Markdown column\'s text area: text, border and focus ring, light and dark previews', () => {
+		// Light: text on white, the line and ring against white
+		expect(ratio('#1e293b', '#ffffff')).toBeGreaterThanOrEqual(4.5);
+		expect(ratio('#7c8797', '#ffffff')).toBeGreaterThanOrEqual(3);
+		expect(ratio('#0e7490', '#ffffff')).toBeGreaterThanOrEqual(3);
+		// Dark: text on #1e293b, the dark line and ring against it
+		expect(ratio('#f1f5f9', '#1e293b')).toBeGreaterThanOrEqual(4.5);
+		expect(ratio('#8a96a8', '#1e293b')).toBeGreaterThanOrEqual(3);
+		expect(ratio('#22d3ee', '#1e293b')).toBeGreaterThanOrEqual(3);
+	});
+
 	it('find highlights: black text on them, and the marks against white and black pages', () => {
 		const canvasCss = readFileSync(resolve(process.cwd(), 'src/ui/canvas-css.ts'), 'utf8');
 		for (const name of ['bf-find', 'bf-find-current']) {
