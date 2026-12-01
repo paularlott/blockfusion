@@ -1,6 +1,11 @@
 # Blocks
 
-![The block menu: blocks with a preview of their layout, a search box and categories](images/blocks.png)
+<p align="center">
+	<picture>
+		<source media="(prefers-color-scheme: dark)" srcset="images/blocks-dark.png">
+		<img src="images/blocks-light.png" alt="Add a block, over the page: a search box, a category list, the number of blocks, and cards with a preview of each block's layout, its name and a short description" width="900">
+	</picture>
+</p>
 
 A block is one or more rows of columns, described as data rather than markup, so it is written once and rendered for whichever framework is active when it is inserted:
 

@@ -1,6 +1,6 @@
 # AI assistant
 
-![Fix spelling and grammar: the suggestion keeps the bold, italic and link of the original paragraph](images/assistant.png)
+![Improve writing: the suggestion for the selected paragraph in a dialog over the page, ready to edit, with the original text folded away below it and Cancel and Replace text buttons](images/assistant.png)
 
 An optional assistant. The app decides what it offers: which models, which one-shot actions, and whether to chat.
 

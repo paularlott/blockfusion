@@ -39,6 +39,13 @@ Normal form posts therefore just work. On any other element, its current HTML be
 
 ## What you get
 
+<p align="center">
+	<picture>
+		<source media="(prefers-color-scheme: dark)" srcset="images/editor-dark.png">
+		<img src="images/editor-light.png" alt="The editor: the toolbar, a page of rows and columns with the active row's handles and plus buttons, and the status bar with the word count" width="900">
+	</picture>
+</p>
+
 - **WYSIWYG canvas.** It's a same-origin iframe that loads your `stylesheets` and `bodyClass`, so the content looks exactly as it does on the site. The toolbar, panels and dialogs sit outside it, styled by `blockfusion.css` and prefixed `bf-`.
 - **Rows and columns.**
   - Add a row with a layout picker: 1, 1/2+1/2, 1/3×3, 1/4×4, 2/3+1/3, 1/3+2/3, 3/4+1/4, 1/4+3/4, or a wide centre with narrow sides (1/4+1/2+1/4). Columns can be added, removed and resized afterwards, and exact spans set in column settings.
@@ -55,10 +62,11 @@ Normal form posts therefore just work. On any other element, its current HTML be
   - Font family and size.
   - Bold, italic and underline, and in a More text styles menu: strikethrough, subscript, superscript, and Capitalise, Uppercase and Lowercase.
   - Quote, indent and outdent, bulleted and numbered lists, and alignment from one Align menu (its icon shows the current alignment).
-  - Links, images, text colour and highlight: split buttons (a click applies the colour last used, shown in the icon's bar; the arrow opens a palette of round swatches, with Remove, Custom… and recent custom colours).
-  - Image tools. A selected image (click it, or select it with Shift+Arrow keys) gets a small toolbar beside it: Edit, Align (none, left, centre, right), Size (25%, 50%, 75%, 100% of the column, original or custom) and Replace and Remove. Drag a corner to resize it in proportion. Alignment is written with the framework's own classes, and sizes as a share of the column (`width: 40%; height: auto`), so images scale with the page, small ones included.
+  - Links, with a **Style** choice for the framework's button styles (see [Link styles](frameworks.md#link-styles)). Images, text colour and highlight: split buttons (a click applies the colour last used, shown in the icon's bar; the arrow opens a palette of round swatches, with Remove, Custom… and recent custom colours).
+  - Image tools. A selected image (click it, or select it with Shift+Arrow keys) gets a small toolbar beside it: Edit, Align (none, left, centre, right), Size (25%, 50%, 75%, 100% of the column, original or custom), and Remove (the bin icon). Edit… opens the image dialog, which also changes the picture (with **Browse images…** when there is a [media provider](media.md)). Drag a corner to resize it in proportion. Alignment is written with the framework's own classes, and sizes as a share of the column (`width: 40%; height: auto`), so images scale with the page, small ones included.
   - Videos and embeds from YouTube, Vimeo or sites you allow (Insert › Video or embed…, or paste a video link on an empty line), in the framework's responsive wrapper, with a required title. See [Videos and embeds](embeds.md).
   - Tables (see [Tables](#tables) below).
+  - The **Insert** menu: Row…, Block… and HTML or JavaScript…, then Table…, Video or embed…, Divider (a plain `<hr>`, selected with a click and removed with Delete) and Special character… (a searchable grid, recently used first), and what plugins add.
   - The image dialog previews the address as it is entered, and says when it doesn't load. Its width is a share of the column or a number of pixels.
   - Clear formatting, and an HTML source view.
   - Automatic paste cleaning. Pastes from Word, Google Docs, Excel and web pages keep their headings, lists, links, emphasis, tables and images, and lose the styles, classes and Office markup. Word's lists become real nested lists. Pictures that are files on the copier's computer are left out, with a message. Rows copied from a spreadsheet as text become a table. When the clipboard holds both text and a picture of it (as Word and Excel put there), the text is pasted. Paragraphs pasted into a table cell or list item of plain text become lines in it, a list pasted into a list item adds its items to that list, and text pasted into a code block goes in as text, its lines and indentation kept. Copying and cutting in the editor keep links and image addresses as written, the formatting around the copied text, and the list or table that copied items or cells belong to, so a copy pasted back over the same selection changes nothing, and a cut pasted elsewhere (a video, an image, a table's cells) moves it whole. Pasted content brings its own formatting: pasted into bold text, it isn't made bold.
@@ -69,12 +77,43 @@ Normal form posts therefore just work. On any other element, its current HTML be
   - Saving empty code removes the code row or column.
   - They're written to the output verbatim.
   - In the canvas they show as a labelled placeholder with a sandboxed preview, so scripts never run in the editor.
-- **Undo and redo** for structure and text. Typing in a column merges into one step.
+- **Undo and redo** for structure and text. Every edit is one undo step that puts back the whole selection; a run of typing is one step until the caret moves, you pause for over a second, or press Enter.
+- **The same result in every browser.** Formatting, Enter, deletes, cut, paste and drop are done by the editor rather than the browser, so Chrome, Edge, Firefox and Safari give the same HTML for the same edit. Content you don't edit is saved exactly as it was loaded; only the blocks you change are tidied.
+- **Find and replace** (Mod+F; see [below](#find-and-replace)).
+- **Check page** (Help menu, or Mod+; then C): accessibility and quality checks in a side panel, with Go to and quick fixes. See [Accessibility](accessibility.md#check-page).
+- **Status bar and outline.** Under the page, the word count and reading time (and the words selected); the **Outline** button lists the page's headings to jump between.
+- **Skins**: default, glass, compact and high contrast, each in light and dark (see [Options](options.md#skins)).
+- **Draft recovery** (optional): unsaved changes kept and offered back after a crash or a failed save. See [Draft recovery](drafts.md).
+
+### Selecting and moving around
+
+- **Mod+A** selects the text of the column the caret is in (each column is its own editing area), not the whole page.
+- **Dividers, embeds and images** are selected before they are deleted: Backspace or Delete beside one (or an arrow key) selects it first, and a second press removes it. Typing over a selected divider or embed replaces it with a paragraph holding the text.
+- **Tab and Shift+Tab** in a list item nest it under the item before and take it out again; in a table they move between cells. Elsewhere Tab leaves the editor as usual, and Escape always reaches the column's handle.
+- **Copy and paste within the editor** keep everything: formatting, links as written, classes and styles, images, videos and embeds, and the list or table that copied items or cells belong to. A copy pasted back over the same selection changes nothing.
+
+## Find and replace
+
+<p align="center">
+	<picture>
+		<source media="(prefers-color-scheme: dark)" srcset="images/find-dark.png">
+		<img src="images/find-light.png" alt="The find bar under the toolbar, searching for soup with 2 of 2 matches and broth in the Replace with field; the current match is marked in the page" width="900">
+	</picture>
+</p>
+
+**Mod+F** (or the magnifier on the toolbar) opens a bar under the toolbar that searches the text of the whole page, with **Match case**, **Whole words**, a count ("2 of 2"), and the next and previous match (Enter and Shift+Enter, or the arrow buttons). The chevron at the start (or ⌥⌘F on macOS, Ctrl+H elsewhere) shows **Replace with**, with **Replace** and **Replace all** (one undo step). Escape closes the bar and selects the current match. HTML and JavaScript code is not searched, and replacing changes only text, never markup. Keyboard details are in [Accessibility](accessibility.md#find-and-replace).
 
 ## Tables
 
+<p align="center">
+	<picture>
+		<source media="(prefers-color-scheme: dark)" srcset="images/table-bar-dark.png">
+		<img src="images/table-bar-light.png" alt="The table bar above a table: Row, Column, Headers and Properties menus and a bin icon; the Properties menu is open with Table properties… and Cell properties…" width="900">
+	</picture>
+</p>
+
 - **Insert › Table…** (with the caret in a text column) asks for the number of columns and rows (not counting the header row), a header row (on by default), a header column and an optional caption. The table goes in at the caret: a paragraph or heading splits around it, and in a list or quote it goes after that block. An empty paragraph follows it if nothing else does, so there is always somewhere to type after it. The caret starts in the first cell.
-- **Tab and Shift+Tab** move to the next and previous cell, selecting what it holds. **Tab in the last cell adds a row.** From the caption, Tab goes to the first cell. Arrow keys are the browser's own. **Escape** leaves the text for the column's handle, as anywhere else.
+- **Tab and Shift+Tab** move to the next and previous cell, selecting what it holds. **Tab in the last cell adds a row.** From the caption, Tab goes to the first cell. **↑ and ↓** go to the cell above or below in the same column (and into and out of the caption), the same in every browser; ← and → move through the text. **Escape** leaves the text for the column's handle, as anywhere else.
 - **The table bar** shows above the table while the caret is in it (below it, or over it, when there is no room, never over the cell being edited): four menus in one line, **Row** (insert above or below, delete), **Column** (insert left or right, delete), **Headers** (header row, header column and caption, each ticked when on) and **Properties** (Table properties… and Cell properties…), then **Delete table** (the bin icon), which asks before deleting. Each change is one undo step and is announced. **Alt+F10** moves into the bar, as for images; **Escape**, **Tab** or **Shift+Tab** goes back to the text. When an image or video in a cell is selected, its own bar shows and the table bar steps aside until the selection moves back to the text.
 - **Table properties…** styles the whole table:
   - **Style**: the framework's own table classes as on/off choices, since they combine (Bootstrap's `table-striped`, `table-bordered`, `table-hover`, …; see [Frameworks](frameworks.md#table-styles)). Hidden when the framework has none (Tailwind, CSS grid), unless the `tableStyles` option gives a list.

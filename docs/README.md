@@ -1,7 +1,7 @@
 # BlockFusion documentation
 
-- [Getting started](getting-started.md): install, textarea mode, and what the editor does
-- [Options](options.md): every option, and the toolbar
+- [Getting started](getting-started.md): install, textarea mode, what the editor does, find and replace, and tables
+- [Options](options.md): every option, skins, and the toolbar
 - [API](api.md): methods, events and global helpers
 - [Frameworks and converters](frameworks.md): the frameworks, grid size, utility classes, site colour modes, and adding a framework
 - [Blocks](blocks.md): the block menu and your own blocks
@@ -11,7 +11,7 @@
 - [Dictation and read aloud](speech.md)
 - [Draft recovery](drafts.md): keeping unsaved changes, and what the host must provide
 - [AI assistant](ai-assistant.md): models in the browser or on your server
-- [Accessibility](accessibility.md): keyboard use, announcements, Check page and shortcuts
-- [Development](development.md): building, the demos, source layout and known limitations
+- [Accessibility](accessibility.md): keyboard use for text, images, tables, embeds and find, announcements, Check page and every shortcut
+- [Development](development.md): building, the demos, the browser tests, the screenshots, source layout and known limitations
 
 [ARCHITECTURE.md](../ARCHITECTURE.md) explains the design, and [AGENTS.md](../AGENTS.md) the conventions for working on the code.

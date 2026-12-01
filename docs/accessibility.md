@@ -28,7 +28,9 @@ Some actions have shortcuts on the handle:
 - **Alt+↑ / Alt+↓** move a row.
 - **Alt+← / Alt+→** move a column.
 - **Alt+Shift+← / Alt+Shift+→** resize a column.
+- **Mod+D** duplicates.
 - **Delete** deletes.
+- **Enter**, **Space** or **↓** opens the menu.
 
 **Escape** in a column's text moves focus to that column's handle, and **Escape** on the handle (with its menu closed) goes back to the text. After each structural change, focus stays on the moved or new item.
 
@@ -46,27 +48,44 @@ Dragging is a convenience on top of the keyboard routes above, never the only wa
 
 Handles, grips and the "+" are at least 24×24px, use system colours in forced-colours mode, and dragging uses no animation.
 
+## Text
+
+- **Mod+A** selects the text of the column the caret is in: each column is its own editing area, so it never selects the toolbar or the rest of the page.
+- **Tab and Shift+Tab** in a list item nest it under the item before and take it out a level (out of the list from the top level). In the first item, where it can't nest, Tab does nothing and focus stays in the text; elsewhere Tab and Shift+Tab move focus as usual, and Escape always reaches the column's handle. In a table they move between cells (see [Tables](#tables)).
+- **Every edit is one undo step**, announced on undo ("Undone: Typing"). A run of typing is one step while the caret carries on from where it stopped, with no pause over a second; moving the caret or pressing Enter starts a new one. An input method's composition is never split.
+- **The editor makes the edits**, not the browser's editing commands, so the same keys give the same HTML in Chrome, Edge, Firefox and Safari, and the toolbar's pressed buttons always match the text at the caret.
+- **Formatting at the caret.** Bold (and the other styles, fonts, sizes and colours) turned on with nothing selected applies to what is typed next, and the button shows pressed until the caret moves.
+
 ## Images
+
+<p align="center">
+	<picture>
+		<source media="(prefers-color-scheme: dark)" srcset="images/image-bar-dark.png">
+		<img src="images/image-bar-light.png" alt="A selected image with the image bar above it: Edit…, Align: None, Size: 80% with its menu open (25%, 50%, 75% and 100% of the column, Original size, Custom size…), and a bin icon" width="440">
+	</picture>
+</p>
 
 - **Selecting.** Click an image, or select it from the keyboard with Shift+Arrow keys (with the caret beside it). The editor announces "Image: *alt text* selected. Press Alt+F10 for image tools."
 - **Image bar.** A selected image gets a small `role=toolbar` labelled "Image", above it (over the top of a tall image, never over the text below) and kept inside the visible part of the canvas: Edit…, Align and Size, then Remove image (a bin icon with a tooltip) after a separator. Like the main toolbar it is one tab stop with a roving tabindex (Arrow keys, Home and End). Align and Size open menus (`menuitemradio`, the current choice checked).
 - **Keys.** With an image selected, **Alt+F10** moves into the image bar; pressed again, it moves on to the main toolbar. **Escape**, **Tab** or **Shift+Tab** in the bar goes back to the image, still selected (the bar is part of the editing, so Tab doesn't move on out of the editor from it). The bar hides when the image is no longer selected or is removed, and while it scrolls out of sight (unless the bar has focus).
 - **Resize handles** sit on the corners on the side the image grows towards (both sides when centred), and never over the canvas's own controls (handles, insert buttons). They are for a mouse or finger only (24px targets, hidden from screen readers). Keyboard users have the same sizes in the bar's Size menu and the image dialog. A drag is one undo step and is announced ("Image width 40% of the column"); Escape during a drag cancels it.
-- **Every change** from the bar (align, size, replace, remove) is one undo step and is announced, and focus stays on the bar button used.
+- **Every change** from the bar (align, size, remove) is one undo step and is announced, and focus stays on the bar button used.
 - **Image dialog.** It previews the image address as it is typed, picked or uploaded, and says in a `role=status` line inside the dialog whether it loaded ("Preview: 800 × 600 pixels.") or not. The width has a unit, % of the column or pixels, with a labelled select.
 
 ## Special characters and dividers
 
 - **Special character…** (Insert menu) opens a dialog with a search box and groups of characters (punctuation and quotes, symbols, currency, accented letters, then any from the `specialChars` option), the ones used lately first. Every character is a button named for what it is ("Em dash"; the non-breaking space says its name). Typing filters by name ("arrow", "e acute"), or by the character itself. **Down** goes from the search box to the characters, the arrow keys then move in two dimensions, Home and End go to the first and last, Enter or Space inserts, and Up from the first row goes back to the search box. Enter in the search box inserts the first match. Escape closes the dialog. The character goes in at the caret as one undo step, focus returns to the text, and the editor announces "Inserted em dash".
 - **Divider** (Insert menu) puts a horizontal rule at the caret, splitting the paragraph, and leaves the caret in the paragraph after it ("Divider inserted"). It is saved as a plain `<hr>`. A divider has no text to put a caret in, so click it to select it (it gets a ring, and "Divider selected" is announced), then press Delete or Backspace. Typing over a selected divider replaces it with a paragraph holding the text, and Enter goes on to the text after it. Backspace at the start of the paragraph after a divider, Delete at the end of the one before, or → / ← with the caret right beside it, selects it first (Backspace or Delete again removes it; an arrow key again goes on past it), the same in every browser. Backspace in an empty paragraph after a divider selects the divider and keeps the paragraph (a second Backspace removes the divider and leaves the caret in it). → / ← from one divider go straight to the next one beside it, and Shift+→ / Shift+← take a divider into the selection in one step. Each change is one undo step.
+
 ## Videos and embeds
 
 - **One unit.** An embed can't be typed into, and its player is `inert` while editing, so it takes no clicks, keys or focus. In the canvas it is named for screen readers (`role="img"`, "YouTube video: *title*"); none of that is saved.
 - **Selecting.** Click it, select it with Shift+Arrow keys, or press Backspace, Delete, ← or → with the caret right beside it: the first press selects it rather than deleting it, and the editor announces "YouTube video: *title*, selected. Press Alt+F10 for its tools."
 - **With it selected,** Backspace or Delete removes it (one undo step, announced), ← or ↑ goes to the text before it, → , ↓ or Enter to the text after it, and typing goes on after it.
-- **Embed bar.** Like the image bar: a `role=toolbar` named for what it is ("Video", "Map"), with Edit…, Ratio (a menu of `menuitemradio` shapes) and Remove. **Alt+F10** moves into it, **Escape**, **Tab** or **Shift+Tab** goes back to the embed.
+- **Embed bar.** Like the image bar: a `role=toolbar` named for what it is ("Video", "Map"), with Edit…, Ratio (a menu of `menuitemradio` shapes) and Remove (a bin icon with a tooltip). **Alt+F10** moves into it, **Escape**, **Tab** or **Shift+Tab** goes back to the embed.
 - **The dialog** requires a title (an iframe without one has no name for screen readers), says in a `role=status` line which site an address is from, and explains a refused address in an inline message.
 - **A pasted video link** that becomes a video is announced, with how to undo it.
+
 ## Tables
 
 - **Cells.** Tab and Shift+Tab move between cells (selecting the cell's text, so typing replaces it); Tab in the last cell adds a row, and is announced ("Row added"). Escape leaves the text for the column's handle, so Tab never traps focus for good. ↑ and ↓ go to the cell above or below in the same column (into the caption from the first row, and out of the table from the caption or the last row; ↑ from the line under a table goes to its last row, under the caret), the same in every browser; the other arrow keys are the browser's own. Enter or Shift+Enter in the caption starts a new line in it (a caption is a single block). Arrow Down out of a table that ends a column, or a click below it, gives an empty paragraph to type in.
@@ -86,7 +105,8 @@ With the `fullscreen` option, the Full screen button (`aria-pressed`, also Mod+;
 
 The status bar under the page shows the word count and reading time as plain text. It is deliberately not a live region, so it doesn't interrupt as you type. Press Mod+; then W (Word count) to hear the words, reading time and characters, and the number of words selected if any are. Words are counted in text columns only, not code rows or `pre` blocks; a hyphenated word or a number such as 1,234 is one word, and each Chinese or Japanese character counts as one word. Reading time is at 200 words a minute, rounded up. On a narrow editor the character count is hidden from the bar but still announced.
 
-The Outline button (`aria-pressed`, also Mod+; then O) opens a side panel with a navigation landmark, "Page outline", listing the headings with their level. Each is a button that moves the caret to that heading and scrolls it into view. Up, Down, Home and End move through the list (Tab leaves it), and Escape closes the panel and returns to the text. A level that skips (an h4 straight after an h2) is underlined in the list and read as "skips a level"; the Contrast checker reports it too.
+The Outline button (`aria-pressed`, also Mod+; then O) opens a side panel with a navigation landmark, "Page outline", listing the headings with their level. Each is a button that moves the caret to that heading and scrolls it into view. Up, Down, Home and End move through the list (Tab leaves it), and Escape closes the panel and returns to the text. A level that skips (an h4 straight after an h2) is underlined in the list and read as "skips a level"; [Check page](#check-page) reports it too.
+
 ## Find and replace
 
 **Mod+F** opens a find bar under the toolbar (`role=search`, "Find and replace"), with the selected text in it if there is any; pressed again, it goes back to the bar. The toolbar's Find and replace button (`aria-pressed`) opens and closes it. It searches the text of every text column in page order; HTML and JavaScript code rows and columns are not searched.
@@ -175,7 +195,7 @@ Code rows and columns aren't checked, and neither is anything outside the editor
 
 | Action | Keys |
 | --- | --- |
-| Undo / redo | Mod+Z / Mod+Shift+Z, Ctrl+Y |
+| Undo / redo | Mod+Z / Mod+Shift+Z (also Ctrl+Y on Windows and Linux) |
 | Bold, italic, underline | Mod+B, Mod+I, Mod+U |
 | Strikethrough, subscript, superscript | Mod+Shift+X, Mod+,, Mod+. |
 | Paragraph, Heading 1–6 | Mod+Alt+0, Mod+Alt+1…6 |
@@ -185,8 +205,14 @@ Code rows and columns aren't checked, and neither is anything outside the editor
 | Nest a list item under the one before / take it out a level (out of the list from the top level; in the first item Tab does nothing and focus stays in the text: Escape leaves it) | Tab / Shift+Tab |
 | Align left / centre / right / justify | Mod+Shift+L / E / R / J |
 | Link | Mod+K |
+| Select the column's text | Mod+A |
 | Find and replace / replace | Mod+F / ⌥⌘F on macOS, Ctrl+H elsewhere |
 | Next / previous match, in the find bar | Enter / Shift+Enter |
+| Replace all, in the Replace with field | Mod+Enter |
+| Move to the toolbar / back to the text | Alt+F10 / Escape |
+| Leave the text for the column's handle, and back | Escape |
+| Open a handle menu | Enter, Space or ↓ on the handle |
+| Move a row or column / resize a column / duplicate / delete (on its handle) | Alt+arrow keys / Alt+Shift+← → / Mod+D / Delete |
 | Image bar (an image selected) / back to the image | Alt+F10 / Escape, Tab or Shift+Tab |
 | Embed bar (a video or embed selected) / back to it | Alt+F10 / Escape, Tab or Shift+Tab |
 | Select the embed beside the caret / remove a selected one | Backspace, Delete, ← or → / Backspace or Delete |
@@ -197,6 +223,8 @@ Code rows and columns aren't checked, and neither is anything outside the editor
 | Check page | Mod+; then C |
 | Read aloud, dictate, assistant chat | Mod+; then S, D, A |
 | Word count (announce), outline panel | Mod+; then W, O |
+| Full screen (with the `fullscreen` option) | Mod+; then F |
+| Keyboard help | Mod+/ |
 | Block menu (on an empty line; / then Escape types a slash; the `slashMenu` option turns it off) | / |
 
 **Mod** is ⌘ on macOS and Ctrl elsewhere. **Mod+; then a letter** is a two-step shortcut: press ⌘; (Ctrl+;), let go, then the letter. The editor shows which letters are on offer, and waits with no time limit; Escape, a click or leaving the window cancels. These replace ⌘⌥ combinations that browsers keep for themselves on macOS. Change the first key with the `chordKey` option (or turn them off with `false`); plugins give a command a letter with `chord`.

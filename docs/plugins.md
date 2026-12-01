@@ -6,28 +6,30 @@ interface Plugin { id: string; install(editor: Editor): void | (() => void) }
 
 Pass plugins in `options.plugins`, or call `editor.use(plugin)`. The function `install` returns, if any, runs on `destroy()`.
 
-The built-in features are plugins themselves (`BlockFusion.plugins`): `historyPlugin`, `formattingPlugin`, `insertPlugin`, `dictationPlugin(options)`, `readAloudPlugin(options)`, `blocksPlugin(options)`, `structurePlugin`, `siteThemePlugin`, `sourcePlugin`, `checkerPlugin` and `helpPlugin`. The assistant is a plugin too (`assistantPlugin`, in the assistant bundle). A plugin can do the following:
+The built-in features are plugins themselves (`BlockFusion.plugins`): `historyPlugin`, `formattingPlugin`, `insertPlugin`, `tablePlugin`, `embedsPlugin(options.embeds)`, `dictationPlugin(options)`, `readAloudPlugin(options)`, `blocksPlugin(options)`, `structurePlugin`, `siteThemePlugin`, `sourcePlugin`, `findPlugin`, `outlinePlugin`, `checkerPlugin`, `helpPlugin`, `fullscreenPlugin`, `statusbarPlugin` and `draftsPlugin(options)`. The editor adds them itself, according to the options. The assistant is a plugin too (`assistantPlugin`, in the assistant bundle). A plugin can do the following:
 
 ```js
-const wordCount = {
-	id: 'word-count',
+const linkCount = {
+	id: 'link-count',
 	install(editor) {
 		// Commands: run with editor.exec(id); shortcut works in the canvas.
+		// chord: 'l' would make it Mod+; then L instead.
 		editor.registerCommand({
-			id: 'wordCount',
-			label: 'Word count',
-			icon: 'audit',
-			shortcut: 'Mod+Shift+C',
-			run: (ed) => ed.announce(`${ed.canvas.doc.body.innerText.split(/\s+/).filter(Boolean).length} words`),
+			id: 'linkCount',
+			label: 'Count links',
+			icon: 'link',
+			shortcut: 'Mod+Shift+K',
+			run: (ed) => ed.announce(`${ed.canvas.doc.querySelectorAll('[data-bf-content] a[href]').length} links`),
 		});
 		// Toolbar items: buttons, menus (with menuitemradio items), split buttons
 		// ({ type: 'split', command, items }: a command plus a menu) and separators.
 		// On a narrow toolbar (under 600px) items go into a "More" menu unless they
 		// say narrow: 'keep'. A button that opens a dialog or panel sets popup: 'dialog'.
-		editor.addToolbarItem({ type: 'button', id: 'wordCount', command: 'wordCount' }, { after: 'help' });
-		// An item in the toolbar's Insert menu (after Block, Row and HTML), greyed
-		// out while its command is disabled; order sorts the added items.
-		editor.addInsertItem({ id: 'insert-note', label: 'Note…', icon: 'plus', command: 'wordCount', order: 50 });
+		editor.addToolbarItem({ type: 'button', id: 'linkCount', command: 'linkCount' }, { after: 'help' });
+		// An item in the toolbar's Insert menu (after Row, Block and HTML), greyed
+		// out while its command is disabled; order sorts the added items (the built-in
+		// Table…, Video or embed…, Divider and Special character… are 10 to 40).
+		editor.addInsertItem({ id: 'insert-note', label: 'Note…', icon: 'plus', command: 'linkCount', order: 50 });
 		// A contextual bar (like the image and table bars) that Alt+F10 moves into:
 		// focus it and return true, or return false to let the main toolbar take the key.
 		const offBar = editor.addContextBar(() => false);

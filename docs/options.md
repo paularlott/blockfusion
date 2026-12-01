@@ -51,6 +51,13 @@
 
 ## Skins
 
+<p align="center">
+	<picture>
+		<source media="(prefers-color-scheme: dark)" srcset="images/skins-dark.png">
+		<img src="images/skins-light.png" alt="The four skins, each with the Insert menu open: default; glass, translucent over a colourful page; compact, with smaller buttons; and high contrast, with black borders and focus rings" width="900">
+	</picture>
+</p>
+
 A skin changes how the editor's own chrome looks; `theme` still chooses light or dark, so each skin works in both. Change it later with `editor.setSkin(name)`, without recreating the editor. The page being edited isn't affected, except that the high contrast skin also strengthens the handles and outlines on the canvas.
 
 - **`default`**: the standard look.
@@ -69,5 +76,12 @@ undo redo | block font size | bold italic underline textStyles color highlight c
 ul ol outdent indent quote | align | link image dictate readAloud | insert preview |
 find source outline assistant help fullscreen
 ```
+
+<p align="center">
+	<picture>
+		<source media="(prefers-color-scheme: dark)" srcset="images/insert-menu-dark.png">
+		<img src="images/insert-menu-light.png" alt="The Insert menu open from the toolbar: Row… and Block… with their shortcuts, HTML or JavaScript…, then Table…, Video or embed…, Divider and Special character…" width="440">
+	</picture>
+</p>
 
 Some are menus: `textStyles` (strikethrough, subscript, superscript, and Capitalise, Uppercase and Lowercase), `align`, `insert` (Row…, Block…, HTML or JavaScript…, then Table…, Video or embed…, Divider, Special character… and what plugins add), `preview` (the width to show the page at, and Dark mode when the editor knows how the site switches) and `help` (Keyboard help and Check page…). Their commands and shortcuts work as before; to have one as its own button again, add it with `editor.addToolbarItem({ type: 'button', id: 'strike', command: 'strike' })` (the command ids are `strike`, `subscript`, `superscript`, `capitalise`, `uppercase`, `lowercase`, `blocks`, `addRow`, `addRaw`, `table`, `embed`, `divider`, `specialChar`, `colorMode`, `help` and `check`). `find` is Find and replace (see [Accessibility](accessibility.md#find-and-replace)) and `outline` the Outline panel; on a narrow toolbar both are in More tools. `dictate`, `readAloud` and `assistant` appear only when turned on; the assistant adds its button before `help`. Block… is offered only when blocks are set up: the built-in ones, the `blocks` option or `blocksUrl` (offered straight away, while it loads), or blocks added with `addBlocks()`.
