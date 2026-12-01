@@ -24,7 +24,8 @@
     "typecheck": "tsc --noEmit",
     "demo": "python3 -m http.server 8080",
     "vendor": "node scripts/vendor.mjs",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+		"screenshots": "node scripts/screenshots.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",

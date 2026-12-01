@@ -10,6 +10,7 @@ npm test             # vitest + jsdom
 npm run test:e2e     # Playwright: the built editor in real browsers (build first)
 npm run typecheck    # tsc --noEmit
 npm run demo         # serves the repo on http://localhost:8080; open /demo/
+npm run screenshots  # the documentation's pictures in docs/images (build first)
 ```
 
 The demo (`demo/index.html`) runs the editor on a textarea in a form. It has:
@@ -25,6 +26,17 @@ Everything loads locally:
 - **Framework CSS.** `node scripts/vendor.mjs [fusionCSS dir] [axe.min.js]` fetches the framework stylesheets into `demo/vendor/` with `npm pack` (Bootstrap 3, 5 and 6 alpha 2, Foundation 5 and 6), builds the Tailwind CSS, and copies fusionCSS from a local checkout. The results are committed.
 - **axe-core.** The script can also copy axe-core into `demo/vendor` for local accessibility testing; that file is git-ignored.
 
+### Screenshots
+
+The pictures in `docs/images` are taken by `scripts/screenshots.mjs` from the built editor, in Chrome (or Playwright's Chromium) at 1400×960 and twice the pixel density, on `scripts/screenshots.html`: a restaurant page in Bootstrap 5, with a drawn picture and no personal data. The assistant is shown with a stand-in provider, so no model is needed.
+
+```sh
+npm run build && npm run screenshots      # every picture, light and dark
+npm run screenshots -- table find         # only those named: editor, skins, table, find, blocks, insert, image, assistant
+```
+
+The skins picture puts the four skins side by side, one picture a theme. Check the results by eye before committing them, and keep each under about 400 KB.
+
 ### Source layout
 
 ```
@@ -39,11 +51,12 @@ src/
   commands/     the toolbar's commands on the editing core (marks.ts and inline.ts formatting,
                 block.ts block types, lists, quotes and alignment, link.ts, image.ts, divider,
                 tables, embeds) and structure commands
-  plugins/      built-in plugins (formatting, insert, blocks, structure, source, checker, help, history, drafts,
-                dictation, read aloud, site theme) and the assistant's UI
+  plugins/      built-in plugins (formatting, insert, table, embeds, blocks, structure, source, find,
+                outline, status bar, checker, help, history, full screen, drafts, dictation, read aloud,
+                site theme) and the assistant's UI
   assistant/    assistant bundle: completionsAssistant, page tools, formatting marks, sanitising
   a11y/         contrast maths
-  ui/           canvas, toolbar, menus, dialogs, live region, icons
+  ui/           canvas, toolbar, menus, dialogs, the image, table and embed bars, live region, icons
   blocks/       built-in blocks
   styles/       editor chrome CSS
   editor.ts     the Editor class
@@ -66,6 +79,8 @@ run:
   `htmlSource` options;
 - videos and embeds: inserting, pasting a link, selecting, removing and
   editing;
+- tables and the table bar, table and cell properties, find and replace,
+  Check page, the outline and status bar, skins and draft recovery;
 - axe (WCAG 2.2 A and AA) on the editor, the canvas, menus, a dialog and the
   colour palette, in light and dark, and keyboard routes;
 - a size budget for `dist/` (gzip) and the speed of a 200-row page.
@@ -189,5 +204,5 @@ Undo afterwards taking back exactly what was typed:
 - **Buttons other than the two standard ones.** Only `button primary` and `button accent` have a neutral form. Outline buttons (Bootstrap's `btn-outline-primary`, Foundation 6's `button hollow`), other colours (`btn-success`, `button success`) and a bare `button` (Foundation's default button, which its link dialog offers as Primary button, and fusionCSS's plain button) keep their classes, which other frameworks don't style.
 - **Visibility Bootstrap 3 can't express.** Bootstrap 3's widest range, `lg`, runs on to the widest screens, so "hidden at lg but not at xl" (from a framework with more ranges) has no Bootstrap 3 form and keeps the neutral classes. One of them, `hidden-lg`, is also Bootstrap 3's own class, so the column is hidden at every width from lg up, and loading the page again reads it that way. In other frameworks a kept neutral class (`hidden-xl` in Foundation) isn't styled, so the column shows at that width.
 - **Bootstrap 3 read as Bootstrap 5.** Bootstrap 3 markup is only told apart by classes Bootstrap 5 lacks (`col-xs-*`, `btn-default`, `hidden-xs`, `visible-md`, `embed-responsive-16by9`, ...). Markup without any (only `col-md-6` and the like) is read as Bootstrap 5 unless Bootstrap 3 is the active framework, so its `img-responsive`, `pull-left` and `table-condensed` classes aren't converted. Bootstrap 5's signature also matches Bootstrap 3's `col-sm-offset-3`, so offsets don't tell them apart.
-- **Copied embeds.** Pasting removes iframes, so an embed copied and pasted elsewhere in the page is left out; move its row or column, or add it again.
+- **Embeds pasted from elsewhere.** A paste from outside the editor removes iframes, so an embed copied from another page or another editor is left out; add it with Insert › Video or embed…. Copies made in the editor keep embeds from allowed sites.
 - **Comments inside rows.** A row containing HTML comments (other than raw markers) is kept as wrapped markup rather than editable columns, so the comments aren't lost.

@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>BlockFusion screenshots</title>
+	<link rel="stylesheet" href="../dist/blockfusion.css">
+	<style>
+		/* The page behind the editor for the documentation's screenshots (scripts/screenshots.mjs) */
+		:root { color-scheme: light; --page-bg: #eef1f5; }
+		:root[data-theme="dark"] { color-scheme: dark; --page-bg: #0b1118; }
+		:root.art { --page-bg: #e3f4ff; }
+		:root.art[data-theme="dark"] { --page-bg: #071a2b; }
+		* { box-sizing: border-box; }
+		body { margin: 0; background: var(--page-bg); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+		/* The glass skin is meant for a colourful page: give it one to show through */
+		:root.art body {
+			background: radial-gradient(circle at 12% 18%, #ff7a59 0, transparent 34%), radial-gradient(circle at 88% 12%, #ffd23f 0, transparent 30%),
+				radial-gradient(circle at 78% 82%, #3ec5ff 0, transparent 36%), radial-gradient(circle at 18% 88%, #b06cff 0, transparent 34%),
+				linear-gradient(135deg, #ffe3ec, #e3f4ff) fixed;
+		}
+		:root.art[data-theme="dark"] body {
+			background: radial-gradient(circle at 12% 18%, #c2410c 0, transparent 34%), radial-gradient(circle at 88% 12%, #a16207 0, transparent 30%),
+				radial-gradient(circle at 78% 82%, #0369a1 0, transparent 36%), radial-gradient(circle at 18% 88%, #6d28d9 0, transparent 34%),
+				linear-gradient(135deg, #1e1030, #071a2b) fixed;
+		}
+		main { padding: 16px; }
+		:root.art main { padding: 24px; }
+	</style>
+</head>
+<body>
+	<main>
+		<textarea id="content" name="content" aria-label="Page content"></textarea>
+	</main>
+	<script src="../dist/blockfusion.js"></script>
+	<script src="../dist/blockfusion-assistant.js"></script>
+	<script>
+		// A harbour scene for the picture, so no photo (or person) is needed
+		const PICTURE = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="800" height="500" viewBox="0 0 800 500">
+			<defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6c28b"/><stop offset="1" stop-color="#f4e3c1"/></linearGradient></defs>
+			<rect width="800" height="500" fill="url(#s)"/><circle cx="600" cy="170" r="60" fill="#f39c4a"/>
+			<path d="M0 300 L140 210 L260 280 L380 190 L520 290 L800 230 L800 500 L0 500 Z" fill="#8aa37b"/>
+			<rect y="330" width="800" height="170" fill="#3d7ea6"/><path d="M0 360 H800 M0 400 H800 M0 440 H800" stroke="#5b9cc2" stroke-width="4"/>
+			<path d="M250 330 h140 l-20 30 h-100 Z" fill="#7a4a2b"/><path d="M320 330 V240 L370 320 Z" fill="#fbf7ef"/>
+		</svg>`);
+
+		const CONTENT = `<div class="row">
+	<div class="col-md-12">
+<h2>Spring menu, now serving</h2><p>Fresh, <strong>seasonal</strong> dishes from <em>local growers</em>. <a href="#book">Book a table</a> or read on for what's new this month.</p>
+	</div>
+</div>
+<div class="row">
+	<div class="col-md-6">
+<h3>Starters</h3><ul><li>Asparagus with brown butter</li><li>Pea and mint soup</li><li>Burrata, blood orange and basil</li></ul><p>Every starter can be made without gluten. Ask us about allergies when you book.</p>
+	</div>
+	<div class="col-md-6">
+<p><img src="${PICTURE}" alt="Boats in the harbour at sunset, seen from the restaurant" class="img-fluid" style="width: 80%; height: auto"></p>
+	</div>
+</div>
+<div class="row">
+	<div class="col-md-12">
+<h3>Today's prices</h3><table class="table table-striped"><caption>Lunch, served noon to 3pm</caption><thead><tr><th scope="col">Dish</th><th scope="col">Price</th><th scope="col">Notes</th></tr></thead><tbody><tr><td>Pea and mint soup</td><td>£6</td><td>Vegan</td></tr><tr><td>Burrata, blood orange and basil</td><td>£9</td><td>Vegetarian</td></tr><tr><td>Harbour fish of the day</td><td>£16</td><td>Ask your server</td></tr></tbody></table>
+	</div>
+</div>
+<div class="row">
+	<div class="col-md-4">
+<h3>Open</h3><p>Tuesday to Saturday, noon until late.</p>
+	</div>
+	<div class="col-md-4">
+<h3>Find us</h3><p>12 Harbour Street, by the old pier.</p>
+	</div>
+	<div class="col-md-4">
+<blockquote><p>"The best lunch we've had all year."</p></blockquote>
+	</div>
+</div>`;
+
+		// ?skin=glass&theme=dark&art=1&assistant=1&height=480px
+		const params = new URLSearchParams(location.search);
+		const theme = params.get('theme') === 'dark' ? 'dark' : 'light';
+		document.documentElement.setAttribute('data-theme', theme);
+		if (params.has('art')) document.documentElement.classList.add('art');
+
+		// A stand-in for a model, so the assistant can be shown without one
+		const assistant = {
+			name: 'Stand-in',
+			rewrite: async (r) => {
+				await new Promise((x) => setTimeout(x, 50));
+				return r.text.replace('Every starter can be made without gluten. Ask us about allergies when you book.', 'All our starters can be made gluten-free. Tell us about any allergies when you book.');
+			},
+			chat: async () => ({ text: 'Done.', calls: [] }),
+		};
+
+		const ta = document.getElementById('content');
+		ta.value = CONTENT;
+		window.editor = BlockFusion.create(ta, {
+			converter: 'bootstrap5',
+			stylesheets: ['../demo/vendor/bootstrap5.min.css', '../demo/canvas.css'],
+			bodyClass: 'container',
+			label: 'Page content',
+			skin: params.get('skin') || 'default',
+			theme,
+			blocksUrl: '../demo/blocks.json',
+			...(params.has('height') ? { height: params.get('height') } : {}),
+			...(params.has('assistant') ? { assistant, assistantChat: true } : {}),
+		});
+	</script>
+</body>
+</html>

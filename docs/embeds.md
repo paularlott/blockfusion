@@ -35,7 +35,7 @@ takes no clicks, keys or focus. The player itself shows (sandboxed), so you see 
   the text before it and → , ↓ or Enter to the text after it (making an empty line when there is
   none); typing goes on after it, never over it.
 - **The embed bar** (above it, like the image bar): **Edit…** (address, title, ratio),
-  **Ratio** (a menu of the four shapes) and **Remove**. Alt+F10 moves into it, Escape goes back
+  **Ratio** (a menu of the four shapes) and **Remove** (the bin icon). Alt+F10 moves into it, Escape goes back
   to the embed.
 - None of this reaches the saved HTML: the editor's attributes on the embed are listed in
   `data-bf-ui` and taken off when the column is read.
@@ -145,7 +145,8 @@ server accepts: check saved content there too.
 - An iframe already in the page that isn't from a listed site (from old content or the HTML
   source) is shown as a unit too. It can be edited only if its address is kept, or replaced by
   an allowed one.
-- Copying an embed and pasting it elsewhere leaves it out: paste cleaning removes iframes. Move
-  it with its row or column, or add it again.
+- Copying or cutting an embed in the editor and pasting it elsewhere in the page keeps it, when
+  it is from an allowed site. An embed copied from another page or application is left out, as
+  paste cleaning removes iframes: add it with Insert › Video or embed… instead.
 - The player in the editor loads from the provider, so editing a page with videos talks to
   YouTube or Vimeo (through `youtube-nocookie.com` and `dnt=1`).

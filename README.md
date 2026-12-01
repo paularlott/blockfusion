@@ -10,7 +10,7 @@
 <p align="center">
 	<picture>
 		<source media="(prefers-color-scheme: dark)" srcset="docs/images/editor-dark.png">
-		<img src="docs/images/editor-light.png" alt="The BlockFusion editor: a toolbar above a page laid out in rows and columns, with the selected row's handles showing" width="900">
+		<img src="docs/images/editor-light.png" alt="The BlockFusion editor: a toolbar above a restaurant page laid out in rows and columns, with a heading, a list, a picture and a table, the active row's handles showing and the word count below" width="900">
 	</picture>
 </p>
 
@@ -61,7 +61,27 @@ On a `<textarea>` the editor keeps the field up to date, so normal form posts ju
 - **Skins:** the default look, glass, compact or high contrast, each in light and dark (see [Options](docs/options.md#skins)).
 - **Extensible:** add frameworks, blocks, toolbar items, commands, menu items and a code editor, and connect your own file manager.
 
+<p align="center">
+	<picture>
+		<source media="(prefers-color-scheme: dark)" srcset="docs/images/table-bar-dark.png">
+		<img src="docs/images/table-bar-light.png" alt="The table bar above a table: Row, Column, Headers and Properties menus and a bin icon, with the Properties menu open" width="440">
+	</picture>
+	<picture>
+		<source media="(prefers-color-scheme: dark)" srcset="docs/images/find-dark.png">
+		<img src="docs/images/find-light.png" alt="Find and replace: the find bar under the toolbar with a search, its count and a replacement, and the current match marked in the page" width="440">
+	</picture>
+</p>
+
+<p align="center">
+	<picture>
+		<source media="(prefers-color-scheme: dark)" srcset="docs/images/skins-dark.png">
+		<img src="docs/images/skins-light.png" alt="The four skins side by side, each with the Insert menu open: default, glass (translucent over a colourful page), compact and high contrast" width="900">
+	</picture>
+</p>
+
 ## AI assistant
+
+<p align="center"><img src="docs/images/assistant.png" alt="Improve writing: the assistant's suggestion for a paragraph in a dialog over the page, ready to edit, with Cancel and Replace text" width="700"></p>
 
 The optional assistant fixes or rewrites the selected text and keeps its formatting, suggests alt text for images, and in its chat changes the page on request ("add a row with 3 columns"). Every change is shown first and can be undone. It can use:
 
@@ -75,7 +95,7 @@ See [AI assistant](docs/ai-assistant.md).
 - [Getting started](docs/getting-started.md)
 - [Options](docs/options.md) and [API](docs/api.md)
 - [Frameworks and converters](docs/frameworks.md)
-- [Blocks](docs/blocks.md), [Media provider](docs/media.md) and [Plugins](docs/plugins.md)
+- [Blocks](docs/blocks.md), [Media provider](docs/media.md), [Videos and embeds](docs/embeds.md) and [Plugins](docs/plugins.md)
 - [Dictation and read aloud](docs/speech.md)
 - [Draft recovery](docs/drafts.md)
 - [AI assistant](docs/ai-assistant.md)
