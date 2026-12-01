@@ -56,7 +56,7 @@ Normal form posts therefore just work. On any other element, its current HTML be
   - An empty page can be typed into straight away: the first thing typed (or pasted) becomes a full-width row.
   - Clicking anywhere in a column, including the space below its text, puts the cursor at the end of its text. An empty column is outlined and shows a "Type here…" prompt.
   - Row and column settings: background colour and image (browse, upload or an address, with a preview, a fit of cover, contain, tile or natural size, and a position), element, id and classes, and under More, inline style and custom attributes; for columns, the width at each screen size.
-- **Blocks.** A block menu with search and categories, in a popover under the toolbar (or `/` on an empty line). A block is one or more rows, given as neutral rows or as HTML for any known framework. Inserting a block converts it to the active framework.
+- **Blocks.** A block menu with search and categories, opened from Insert › Block… (or `/` on an empty line) in a popover over the middle of the page. A block is one or more rows, given as neutral rows or as HTML for any known framework. Inserting a block converts it to the active framework.
 - **Rich text.**
   - Paragraph, H1–H6 and preformatted.
   - Font family and size.
