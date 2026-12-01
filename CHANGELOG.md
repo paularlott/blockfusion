@@ -8,7 +8,7 @@ All notable changes to BlockFusion are recorded here. The format follows
 
 ### Added
 
-- Markdown columns. Edit as Markdown in a column's menu tags it (a `<!--bf:md-->` comment at its
+- Markdown columns (off by default; `markdown: true`). Edit as Markdown in a column's menu tags it (a `<!--bf:md-->` comment at its
   start, following `rawMarkers`); clicking or tabbing into a tagged column swaps it for a plain,
   labelled text area holding its content as Markdown, and leaving renders it back as one undo step
   ("Edit Markdown"). Markdown left unchanged keeps the HTML byte for byte. HTML is written as

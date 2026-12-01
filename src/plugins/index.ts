@@ -42,7 +42,7 @@ export function builtinPlugins(opts: EditorOptions): Plugin[] {
 		structurePlugin,
 		siteThemePlugin,
 		...(opts.htmlSource !== false ? [sourcePlugin] : []),
-		...(opts.markdown !== false ? [markdownPlugin] : []),
+		...(opts.markdown === true ? [markdownPlugin] : []),
 		findPlugin,
 		outlinePlugin,
 		checkerPlugin,

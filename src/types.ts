@@ -524,12 +524,12 @@ export interface EditorOptions {
 	/** The HTML source view and a column's Edit HTML… (default true). */
 	htmlSource?: boolean;
 	/**
-	 * Markdown columns (default true): Edit as Markdown in the column menu. false
-	 * hides it, and columns tagged as Markdown are edited as rich text (and keep
-	 * their tag).
+	 * Markdown columns (default false): true adds Edit as Markdown to the column
+	 * menu. When off, columns tagged as Markdown are edited as rich text (and
+	 * keep their tag).
 	 */
 	markdown?: boolean;
-	/** New empty columns (new rows, Add column, empty columns of a block) start as Markdown columns (default false). */
+	/** New empty columns (new rows, Add column, empty columns of a block) start as Markdown columns (default false; needs `markdown: true`). */
 	markdownColumns?: boolean;
 	/**
 	 * The heading level the content starts at, for Check page (default 2):

@@ -278,7 +278,8 @@ export const markdownPlugin: Plugin = {
 		const mine = acts.filter((a) => a.id === 'col-markdown' || a.id === 'col-rich');
 		acts.splice(0, acts.length, ...acts.filter((a) => !mine.includes(a)));
 		const at = acts.findIndex((a) => a.id === 'col-settings');
-		acts.splice(at < 0 ? acts.length : at, 0, ...mine);
+		// A divider after them, so they read as their own group
+		acts.splice(at < 0 ? acts.length : at, 0, ...mine, { id: '---markdown', kind: 'col', label: '', run: () => {} });
 
 		// New empty columns start as Markdown columns (a block's own content stays rich text)
 		editor.applyHooks.push((draft, before) => {

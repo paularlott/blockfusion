@@ -13,7 +13,7 @@ async function colMenu(page: Page, i: number, item: string) {
 }
 
 test('tag a column as Markdown from its menu, and back; the HTML is unchanged', async ({ page }) => {
-	await setup(page, {}, TWO_COLS('<p>Left <b>x</b></p>', '<p>Right</p>'));
+	await setup(page, { markdown: true }, TWO_COLS('<p>Left <b>x</b></p>', '<p>Right</p>'));
 	const before = await output(page);
 	await colMenu(page, 1, 'Edit as Markdown');
 	expect((await doc(page)).rows[0].cols[1].markdown).toBe(true);
@@ -29,7 +29,7 @@ test('tag a column as Markdown from its menu, and back; the HTML is unchanged', 
 });
 
 test('focus shows the Markdown, leaving renders it; unchanged Markdown keeps the HTML exactly', async ({ page }) => {
-	const canvas = await setup(page, {}, PAGE);
+	const canvas = await setup(page, { markdown: true }, PAGE);
 	const before = await output(page);
 	await canvas.locator('[data-bf-content]').first().click();
 	await expect(md(page)).toBeFocused();
@@ -43,7 +43,7 @@ test('focus shows the Markdown, leaving renders it; unchanged Markdown keeps the
 });
 
 test('an edit is one undo step: saved as HTML, undo puts the HTML back exactly', async ({ page }) => {
-	const canvas = await setup(page, {}, PAGE);
+	const canvas = await setup(page, { markdown: true }, PAGE);
 	const before = await output(page);
 	await canvas.locator('[data-bf-content]').first().click();
 	await md(page).fill('## Title\n\nNew *text* with a [link](https://example.com)\n\n- one\n- two');
@@ -62,7 +62,7 @@ test('an edit is one undo step: saved as HTML, undo puts the HTML back exactly',
 });
 
 test('a Markdown table gets the classes Insert › Table gives', async ({ page }) => {
-	const canvas = await setup(page, {}, PAGE);
+	const canvas = await setup(page, { markdown: true }, PAGE);
 	await canvas.locator('[data-bf-content]').first().click();
 	await md(page).fill('| A | B |\n| --- | --- |\n| 1 | 2 |');
 	await canvas.locator('[data-bf-content]').nth(1).click();
@@ -71,7 +71,7 @@ test('a Markdown table gets the classes Insert › Table gives', async ({ page }
 
 test('toolbar in a Markdown column: Bold, Heading 2 and Link act on the text; others are unavailable', async ({ page, isMobile }) => {
 	test.skip(isMobile, 'The narrow toolbar keeps these in More');
-	const canvas = await setup(page, {}, PAGE);
+	const canvas = await setup(page, { markdown: true }, PAGE);
 	await canvas.locator('[data-bf-content]').first().click();
 	await md(page).fill('word');
 	await md(page).selectText();
@@ -98,7 +98,7 @@ test('toolbar in a Markdown column: Bold, Heading 2 and Link act on the text; ot
 
 test('keyboard only: Tab into the column, type, Escape to its handle', async ({ page, isMobile }) => {
 	test.skip(isMobile, 'Keyboard');
-	const canvas = await setup(page, {}, PAGE);
+	const canvas = await setup(page, { markdown: true }, PAGE);
 	await canvas.locator('.bf-col-handle').first().focus();
 	await page.keyboard.press('Tab');
 	await expect(md(page)).toBeFocused();
@@ -112,7 +112,7 @@ test('keyboard only: Tab into the column, type, Escape to its handle', async ({ 
 });
 
 test('Ctrl+Z in the text area with nothing typed is the editor undo', async ({ page }) => {
-	const canvas = await setup(page, {}, PAGE);
+	const canvas = await setup(page, { markdown: true }, PAGE);
 	await canvas.locator('[data-bf-content]').first().click();
 	await md(page).fill('Changed');
 	await canvas.locator('[data-bf-content]').nth(1).click();
@@ -125,7 +125,7 @@ test('Ctrl+Z in the text area with nothing typed is the editor undo', async ({ p
 
 for (const theme of ['light', 'dark'] as const) {
 	test(`axe, ${theme}: a Markdown column being edited`, async ({ page }) => {
-		const canvas = await setup(page, { theme, colorMode: theme }, PAGE);
+		const canvas = await setup(page, { markdown: true, theme, colorMode: theme }, PAGE);
 		await canvas.locator('[data-bf-content]').first().click();
 		await expect(md(page)).toBeFocused();
 		expect(await axe(page, '.bf-editor')).toEqual([]);
@@ -134,7 +134,7 @@ for (const theme of ['light', 'dark'] as const) {
 }
 
 test('markdownColumns: new rows and columns start as Markdown', async ({ page }) => {
-	const canvas = await setup(page, { markdownColumns: true }, TWO_COLS('<p>Left</p>', '<p>Right</p>'));
+	const canvas = await setup(page, { markdown: true, markdownColumns: true }, TWO_COLS('<p>Left</p>', '<p>Right</p>'));
 	await colMenu(page, 1, 'Add column after');
 	const cols = (await doc(page)).rows[0].cols;
 	expect(cols.map((c: { markdown?: boolean }) => !!c.markdown)).toEqual([false, false, true]);
@@ -144,8 +144,8 @@ test('markdownColumns: new rows and columns start as Markdown', async ({ page })
 	expect(await output(page)).toMatch(/<!--bf:md-->\s*<p><strong>New<\/strong><\/p>/);
 });
 
-test('markdown: false: no menu item, and a tagged column edits as rich text and keeps its tag', async ({ page }) => {
-	const canvas = await setup(page, { markdown: false }, PAGE);
+test('off by default: no menu item, and a tagged column edits as rich text and keeps its tag', async ({ page }) => {
+	const canvas = await setup(page, {}, PAGE);
 	await canvas.locator('[data-bf-content]').nth(1).click();
 	await canvas.locator('.bf-col-handle').nth(1).click();
 	await expect(page.locator('.bf-menu [role="menuitem"]', { hasText: 'Column settings' })).toBeVisible();
@@ -158,7 +158,7 @@ test('markdown: false: no menu item, and a tagged column edits as rich text and 
 });
 
 test('find and replace and the word count work on a Markdown column’s HTML', async ({ page }) => {
-	await setup(page, {}, PAGE);
+	await setup(page, { markdown: true }, PAGE);
 	expect(await page.evaluate(() => (window as any).ed.wordCount().words)).toBe(7);
 	await page.evaluate(() => {
 		const ed = (window as any).ed;
@@ -176,7 +176,7 @@ test('find and replace and the word count work on a Markdown column’s HTML', a
 
 test('keyboard: Alt+F10 to the toolbar keeps the text area open, Escape comes back to it', async ({ page, isMobile }) => {
 	test.skip(isMobile, 'Keyboard');
-	const canvas = await setup(page, {}, PAGE);
+	const canvas = await setup(page, { markdown: true }, PAGE);
 	await canvas.locator('[data-bf-content]').first().click();
 	await md(page).fill('word');
 	await md(page).selectText();
@@ -197,4 +197,16 @@ test('keyboard: Alt+F10 to the toolbar keeps the text area open, Escape comes ba
 	await page.keyboard.press('Escape');
 	if (!(await md(page).evaluate((t) => t === t.ownerDocument.activeElement))) await page.keyboard.press('Escape');
 	await expect(md(page)).toBeFocused();
+});
+
+test('the column menu groups Edit as Markdown with the other ways to edit, then a divider', async ({ page }) => {
+	const canvas = await setup(page, { markdown: true }, TWO_COLS('<p>Left</p>', '<p>Right</p>'));
+	await canvas.locator('[data-bf-content]').first().click();
+	await canvas.locator('.bf-col-handle').first().click();
+	const menu = page.locator('.bf-menu[role="menu"]');
+	await expect(menu).toBeVisible();
+	const parts = await menu.evaluate((m) => Array.from(m.children).map((c) => (c.getAttribute('role') === 'separator' ? '--' : c.querySelector('.bf-menu-label')?.textContent)));
+	const at = parts.indexOf('Edit as Markdown');
+	expect(at).toBeGreaterThan(0);
+	expect(parts.slice(at, at + 3)).toEqual(['Edit as Markdown', '--', 'Column settings…']);
 });

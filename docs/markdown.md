@@ -4,6 +4,8 @@ A column can be written in Markdown instead of rich text. The page still holds H
 Markdown is turned into HTML when you leave the column, and back into Markdown when you
 return to it. Visitors, the CMS and every other part of the editor only ever see the HTML.
 
+Markdown columns are off by default. Turn them on with `markdown: true` (see [Options](#options)).
+
 ## Using it
 
 - **Tag a column.** Open the column's menu (its handle, or Tab to it and press Enter) and choose
@@ -80,7 +82,7 @@ tagged, and tagged columns left unchanged, are never rewritten.
 
 | Option | Default | |
 |---|---|---|
-| `markdown` | `true` | `false` hides Edit as Markdown. Columns already tagged are then edited as rich text, and keep their tag. |
+| `markdown` | `false` | `true` turns Markdown columns on: Edit as Markdown in the column menu. While it is off, columns already tagged are edited as rich text and keep their tag. |
 | `markdownColumns` | `false` | New empty columns start as Markdown columns: new rows (Add row, Insert row above or below), Add column, and the empty columns of an inserted block. A block's own content stays rich text, and the empty page's typing area (rich text as soon as you type) is unchanged. |
 
 ## In the saved HTML
