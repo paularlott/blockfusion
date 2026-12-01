@@ -207,7 +207,7 @@ export const readAloudPlugin = (opts: { readAloud?: boolean | ReadAloudOptions }
 			isActive: () => reader.active,
 			run: () => (reader.active ? reader.stop() : reader.start()),
 		});
-		editor.addToolbarItem({ type: 'button', id: 'readAloud', command: 'readAloud', toggle: true }, { after: editor.commands.has('dictate') ? 'dictate' : 'image' });
+		editor.addToolbarItem({ type: 'button', id: 'readAloud', command: 'readAloud', toggle: true }, editor.commands.has('dictate') ? { after: 'dictate' } : undefined);
 		// Voices load late in some browsers; asking early wakes them up
 		speechSynthesis.getVoices();
 		const onKey = (e: KeyboardEvent) => {

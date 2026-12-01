@@ -449,7 +449,8 @@ export const dictationPlugin = (opts: { dictation?: DictationProvider | boolean 
 			isActive: () => dictation.active,
 			run: () => (dictation.active ? dictation.stop() : dictation.start()),
 		});
-		editor.addToolbarItem({ type: 'button', id: 'dictate', command: 'dictate', toggle: true }, { after: 'image' });
+		// In the tools group, after Find, Outline and HTML source (which place themselves before it)
+		editor.addToolbarItem({ type: 'button', id: 'dictate', command: 'dictate', toggle: true });
 		// Escape stops dictation before it does anything else.
 		const onKey = (e: KeyboardEvent) => {
 			if (e.key === 'Escape' && dictation.active) {

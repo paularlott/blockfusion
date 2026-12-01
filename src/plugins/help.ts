@@ -54,6 +54,8 @@ export const helpPlugin: Plugin = {
 				void openDialog(ed.root, { title: 'Keyboard help', body, submitLabel: null, wide: true });
 			},
 		});
+		// Last, in its own group (the assistant places itself before Help)
+		editor.addToolbarItem({ type: 'separator', id: 'sep-help' });
 		editor.addToolbarItem({
 			type: 'menu',
 			id: 'help',

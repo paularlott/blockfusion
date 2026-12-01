@@ -157,6 +157,7 @@ export const formattingPlugin: Plugin = {
 				ed.toolbar.update();
 			};
 			editor.registerCommand({ id: o.id, label: o.label, icon: o.icon, text: true, isEnabled: hasText, run: (ed) => apply(ed, last) });
+			// Before More text styles: Bold, Italic, Underline, then the colours
 			editor.addToolbarItem({
 				type: 'split',
 				id: o.id,
@@ -191,7 +192,7 @@ export const formattingPlugin: Plugin = {
 						},
 					});
 				},
-			});
+			}, { before: 'textStyles' });
 		};
 		colorButton({ id: 'color', prop: 'color', label: 'Text colour', icon: 'color', first: '#d93a2b', remove: 'Default colour', verb: 'Colour' });
 		colorButton({ id: 'highlight', prop: 'background-color', label: 'Highlight', icon: 'highlight', first: '#fbefb7', remove: 'No highlight', verb: 'Highlight' });
@@ -205,7 +206,7 @@ export const formattingPlugin: Plugin = {
 		add({ id: 'quote', label: 'Quote', icon: 'quote', shortcut: 'Mod+Shift+9', run: (ed) => void toggleBlockquote(ed), isActive: inBlockquote });
 		editor.addToolbarItem({ type: 'separator', id: 'sep-lists' });
 
-		// Alignment: one menu, its icon the current alignment (rarely changed, so
+		// Alignment: one menu at the start of the lists' group, its icon the current alignment (rarely changed, so
 		// not four buttons); the commands and shortcuts stay
 		const ALIGNS = [
 			{ id: 'alignLeft', label: 'Align left', name: 'Left', value: 'left', shortcut: 'Mod+Shift+L' },
@@ -230,8 +231,7 @@ export const formattingPlugin: Plugin = {
 				const cur = alignItem(ed).id;
 				return ALIGNS.map<MenuItem>((a) => ({ label: a.name, icon: a.id, checked: a.id === cur, shortcut: describeShortcut(a.shortcut).text, run: () => ed.exec(a.id) }));
 			},
-		});
-		editor.addToolbarItem({ type: 'separator', id: 'sep-align' });
+		}, { before: 'ul' }); // first in the paragraph group, before the lists
 
 		// Block commands sent as input events, and Tab in list items
 		const offInput = registerBlockInput(editor);

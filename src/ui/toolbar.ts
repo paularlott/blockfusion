@@ -212,6 +212,11 @@ export class Toolbar {
 		this.items.splice(at, 0, item);
 	}
 
+	/** The first of `ids` on the toolbar, to place an item before or after it. */
+	firstOf(ids: string[]): string | undefined {
+		return ids.find((id) => this.items.some((x) => x.id === id));
+	}
+
 	remove(id: string): void {
 		this.items = this.items.filter((i) => i.id !== id);
 	}
