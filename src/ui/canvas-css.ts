@@ -170,6 +170,17 @@ html.bf-moving .bf-gap-add, html.bf-resizing .bf-gap-add { opacity: 0 !important
 .bf-canvas-dark .bf-cbtn[aria-pressed="true"] { background: #22d3ee !important; color: #0f172a !important; }
 .bf-canvas-dark .bf-raw-preview { border-color: #475569; }
 
+/* A Markdown column being edited: its text area in place of the content (text 14:1, border and ring 3:1 or more, on white and on #1e293b). */
+.bf-md-editing > .bf-col-content { display: none !important; }
+.bf-md-input {
+	display: block !important; box-sizing: border-box !important; width: 100% !important; min-height: 4.5em; margin: 0 !important; padding: 8px 10px !important; resize: vertical;
+	border: 1px solid var(--bf-c-line) !important; border-radius: 6px !important; background: #ffffff !important; color: #1e293b !important; box-shadow: none;
+	font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace !important; tab-size: 4; overflow: hidden; field-sizing: content;
+}
+.bf-md-input:focus { outline: 2px solid transparent; box-shadow: 0 0 0 2px var(--bf-c-ring), 0 0 0 4px #ffffff; }
+.bf-canvas-dark .bf-md-input { background: #1e293b !important; color: #f1f5f9 !important; }
+.bf-canvas-dark .bf-md-input:focus { box-shadow: 0 0 0 2px var(--bf-c-ring), 0 0 0 4px #0f172a; }
+
 /* Add bar at the end of the canvas: always there, a light dashed line above it once the page has rows. */
 .bf-addbar { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; padding: 16px 0; margin-top: 8px; }
 .bf-addbar-end { padding: 12px 0 4px; margin-top: 20px; border-top: 1px dashed var(--bf-c-line); }
@@ -233,6 +244,7 @@ img.bf-selected { outline: 3px solid var(--bf-c-ring); outline-offset: 2px; }
 .bf-skin-contrast .bf-handle:focus-visible, .bf-skin-contrast .bf-gap-add:focus-visible, .bf-skin-contrast .bf-cbtn:focus-visible { outline: 3px solid var(--bf-c-ring) !important; outline-offset: 2px !important; box-shadow: 0 0 0 2px var(--bf-c-halo), 0 0 0 7px var(--bf-c-halo) !important; }
 .bf-skin-contrast .bf-raw-box { border: 2px solid var(--bf-c-line); background: var(--bf-c-halo); color: var(--bf-c-line); }
 .bf-skin-contrast .bf-raw-code { color: var(--bf-c-line); }
+.bf-skin-contrast .bf-md-input { border: 2px solid var(--bf-c-line) !important; }
 .bf-skin-contrast .bf-cbtn { border: 2px solid var(--bf-c-line) !important; background: var(--bf-c-halo) !important; color: var(--bf-c-line) !important; }
 .bf-skin-contrast .bf-cbtn:hover { box-shadow: inset 0 0 0 1px var(--bf-c-line) !important; }
 .bf-skin-contrast .bf-cbtn[aria-pressed="true"] { background: var(--bf-c-accent) !important; color: var(--bf-c-accent-ink) !important; }
@@ -336,6 +348,7 @@ img.bf-selected { outline: 3px solid var(--bf-c-ring); outline-offset: 2px; }
 	[data-bf-col] > .bf-col-content.bf-is-empty { outline-color: CanvasText; }
 	.bf-col-content td, .bf-col-content th, .bf-col-content caption { outline-color: CanvasText; }
 	.bf-raw-box { border-color: CanvasText; }
+	.bf-md-input:focus { outline: 3px solid Highlight; box-shadow: none; }
 	.bf-flash { forced-color-adjust: none; border-color: Highlight; box-shadow: none; }
 	.bf-drop-line, .bf-drop-line::before, .bf-drop-line::after { forced-color-adjust: none; background: Highlight; box-shadow: none; }
 	.bf-drag-chip { forced-color-adjust: none; background: Canvas; color: CanvasText; border: 2px solid Highlight; box-shadow: none; }

@@ -8,6 +8,16 @@ All notable changes to BlockFusion are recorded here. The format follows
 
 ### Added
 
+- Markdown columns. Edit as Markdown in a column's menu tags it (a `<!--bf:md-->` comment at its
+  start, following `rawMarkers`); clicking or tabbing into a tagged column swaps it for a plain,
+  labelled text area holding its content as Markdown, and leaving renders it back as one undo step
+  ("Edit Markdown"). Markdown left unchanged keeps the HTML byte for byte. HTML is written as
+  CommonMark with GFM tables and strikethrough, and what Markdown can't say (classes, styles,
+  embeds, underline, merged cells) stays as HTML inside it, exactly as written. Bold, Italic,
+  Link, text styles, lists and Quote act on the Markdown; the other text tools are disabled and say
+  why. Options `markdown` (default true) and `markdownColumns` (new empty columns start as
+  Markdown, default false). The converter and parser are the editor's own (about 10KB gzipped).
+  See [Markdown columns](docs/markdown.md).
 - Table and cell styling. The table bar has **Table properties…** (the framework's table styles as
   on/off choices, such as Bootstrap's `table-striped` and `table-hover`, supplied by the converters'
   new `tableStyles` utility and replaced by the `tableStyles` option; borders: none, all cells,

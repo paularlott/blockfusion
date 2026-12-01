@@ -65,6 +65,12 @@ export interface Col {
 	/** Rich text (neutral classes) or, for raw columns, verbatim code. */
 	html: string;
 	attrs?: Attrs;
+	/**
+	 * A rich column the author edits as Markdown. `html` is still the
+	 * rendered HTML; the Markdown is made from it when the column is edited.
+	 * Saved as a `<!--bf:md-->` comment at the start of the column.
+	 */
+	markdown?: boolean;
 }
 
 export interface Row {

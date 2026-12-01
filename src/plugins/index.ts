@@ -12,6 +12,7 @@ import { fullscreenPlugin } from './fullscreen';
 import { helpPlugin } from './help';
 import { historyPlugin } from './history';
 import { insertPlugin } from './insert';
+import { markdownPlugin } from './markdown';
 import { outlinePlugin } from './outline';
 import { statusbarPlugin } from './statusbar';
 import { siteThemePlugin } from './site-theme';
@@ -41,6 +42,7 @@ export function builtinPlugins(opts: EditorOptions): Plugin[] {
 		structurePlugin,
 		siteThemePlugin,
 		...(opts.htmlSource !== false ? [sourcePlugin] : []),
+		...(opts.markdown !== false ? [markdownPlugin] : []),
 		findPlugin,
 		outlinePlugin,
 		checkerPlugin,
@@ -63,6 +65,7 @@ export {
 	helpPlugin,
 	historyPlugin,
 	insertPlugin,
+	markdownPlugin,
 	outlinePlugin,
 	readAloudPlugin,
 	siteThemePlugin,

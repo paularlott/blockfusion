@@ -18,6 +18,7 @@ import type {
 	AssistantProvider,
 	CodeEditorFactory,
 	ColorMode,
+	ColumnField,
 	Command,
 	EditorDrafts,
 	EditorOptions,
@@ -215,6 +216,10 @@ export class Editor {
 	locked = 0;
 	/** Stored marks (CORE-PLAN 2.6): formatting to apply to the next text typed at the caret. */
 	storedMarks: StoredMarks | null = null;
+	/** A column open in a field of its own (a Markdown column's text area), if any. */
+	field: ColumnField | null = null;
+	/** Run on each structural change's draft after its mutator, before it is recorded (plugins). */
+	readonly applyHooks: Array<(draft: Doc, before: Doc) => void> = [];
 	/** Routes the canvas's beforeinput and input events (src/edit/input.ts). */
 	readonly input: InputRouter;
 	/** The selection before the native edit being made (beforeinput), as saved positions, for undo to put it back. */
@@ -403,7 +408,10 @@ export class Editor {
 	}
 
 	getHTML(): string {
-		return this.converter.render(this.doc, { rawMarkers: this.options.rawMarkers });
+		const f = this.field;
+		// A column open in a field of its own (Markdown): as the field has it now
+		const doc = f ? { ...this.doc, rows: this.doc.rows.map((r) => ({ ...r, cols: r.cols.map((c) => (c.id === f.col ? { ...c, html: f.html() } : c)) })) } : this.doc;
+		return this.converter.render(doc, { rawMarkers: this.options.rawMarkers });
 	}
 
 	/** Replace the content. Markup from any known framework is converted. */
@@ -426,6 +434,7 @@ export class Editor {
 	}
 
 	private replaceDoc(next: Doc, label: string): void {
+		this.field?.end();
 		const before = this.doc;
 		this.doc = next;
 		this.history.record(label, before, next);
@@ -493,6 +502,7 @@ export class Editor {
 	 */
 	setConverter(id: string, opts: { stylesheets?: string[]; bodyClass?: string } = {}): void {
 		const conv = this.resolveConverter(id);
+		this.field?.end();
 		this.converter = conv;
 		this.options.converter = id;
 		// A copy: history entries share the current document
@@ -574,6 +584,7 @@ export class Editor {
 	}
 
 	undo(): void {
+		this.field?.end();
 		this.storedMarks = null;
 		const e = this.history.undo();
 		if (!e) return this.announce('Nothing to undo');
@@ -582,6 +593,7 @@ export class Editor {
 	}
 
 	redo(): void {
+		this.field?.end();
 		this.storedMarks = null;
 		const e = this.history.redo();
 		if (!e) return this.announce('Nothing to redo');
@@ -695,6 +707,7 @@ export class Editor {
 
 	/** Focus the canvas: the active column, else the first one (at its start, or its end with `atEnd`), else the empty page's typing area. */
 	focusCanvas(atEnd = false): void {
+		if (this.field && this.field.col === this.activeCol) return this.field.focus();
 		if (this.activeCol && this.canvas.content(this.activeCol)) {
 			if (this.canvas.selectionCol === this.activeCol) this.canvas.restoreSelection();
 			else this.canvas.focusCol(this.activeCol);
@@ -711,6 +724,11 @@ export class Editor {
 		const cmd = this.commands.get(id);
 		if (!cmd) {
 			console.warn(`BlockFusion: unknown command "${id}"`);
+			return;
+		}
+		// A column open in a field of its own takes the text commands it can run
+		if (cmd.text && this.field) {
+			if (!this.field.run(id)) this.announce(this.field.reason);
 			return;
 		}
 		if (cmd.isEnabled && !cmd.isEnabled(this)) return;
@@ -876,10 +894,12 @@ export class Editor {
 	 * draft copy; returning false cancels the change.
 	 */
 	apply(label: string, mutate: (draft: Doc) => boolean | void, opts: ApplyOptions = {}): boolean {
+		this.field?.end();
 		this.history.seal();
 		const before = this.doc;
 		const draft = clone(this.doc);
 		if (mutate(draft) === false) return false;
+		for (const hook of this.applyHooks) hook(draft, before);
 		this.doc = draft;
 		this.history.record(label, before, draft, { mergeKey: opts.mergeKey });
 		this.renderCanvas();
@@ -1078,6 +1098,28 @@ export class Editor {
 			}
 		}
 		this.commitCol(colId, label, colId === PENDING_COL ? 'typing:' : `typing:${colId}`, was);
+	}
+
+	/**
+	 * Replace a column's HTML (neutral classes) as one text undo step: undo
+	 * puts the HTML before back exactly. Nothing is recorded when it is the same.
+	 */
+	setColumnHtml(colId: string, html: string, label: string): boolean {
+		const ref = findCol(this.doc, colId);
+		if (!ref || ref.col.html === html) return false;
+		this.history.seal();
+		const before = ref.col.html;
+		ref.col.html = html;
+		this.canvas.setColContent(colId, html, this.converter);
+		this.history.recordText(label, { col: colId, before, after: html });
+		this.toolbar.update();
+		this.changed();
+		return true;
+	}
+
+	/** Run the editor's keyboard shortcut for a key, if it has one (undo, redo, commands, Alt+F10). */
+	runShortcut(e: KeyboardEvent): boolean {
+		return this.handleShortcut(e);
 	}
 
 	/** Read a column's content from the canvas into the model (neutral classes). */

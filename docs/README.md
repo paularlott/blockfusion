@@ -7,6 +7,7 @@
 - [Blocks](blocks.md): the block menu and your own blocks
 - [Media provider](media.md): connecting a file manager
 - [Videos and embeds](embeds.md): YouTube, Vimeo and your own allowed sites
+- [Markdown columns](markdown.md): writing a column in Markdown, what becomes Markdown and what stays HTML
 - [Plugins](plugins.md): adding commands, toolbar items and menus, and a code editor
 - [Dictation and read aloud](speech.md)
 - [Draft recovery](drafts.md): keeping unsaved changes, and what the host must provide

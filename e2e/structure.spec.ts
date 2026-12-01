@@ -93,7 +93,7 @@ test('a long column menu keeps its dividers between groups', async ({ page }) =>
 		'Move column left', 'Move column right', 'Move to row above', 'Move to row below', '--1',
 		'Make wider', 'Make narrower', '--1',
 		'Add column before', 'Add column after', 'Duplicate column', '--1',
-		'Edit HTML…', 'Convert to HTML code', 'Column settings…', '--1',
+		'Edit HTML…', 'Convert to HTML code', 'Edit as Markdown', 'Column settings…', '--1',
 		'Delete column',
 	]);
 });
