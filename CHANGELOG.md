@@ -142,6 +142,8 @@ All notable changes to BlockFusion are recorded here. The format follows
 
 ### Fixed
 
+- On a toolbar under 600px wide, which scrolls away with the page, a host's `--bf-sticky-top` no
+  longer pushes the toolbar down over the top of the page.
 - The demo's Two cards block hides its right-hand paragraph on phones in every framework, not only
   fusionCSS: it used fusionCSS's `hidden-t` where blocks take the neutral `hidden-xs`.
 - Typing or composing over the whole text of a link (or a bold word) keeps the link, and typing on

@@ -543,8 +543,10 @@
 /* On small screens a wrapped toolbar is tall; let it scroll away. */
 @container (max-width: 600px) {
 	.bf-header {
-		/* relative, not static: it still places the toolbar's tooltip */
+		/* relative, not static: it still places the toolbar's tooltip; no sticky
+		   offset, or a host's --bf-sticky-top would push it down into the page */
 		position: relative;
+		top: auto;
 	}
 	.bf-toolbar {
 		padding: 4px;
