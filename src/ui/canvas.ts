@@ -414,6 +414,8 @@ export class Canvas {
 		if (!this.doc || !this.win) return;
 		const list = content ? [content] : Array.from(this.root.querySelectorAll<HTMLElement>('[data-bf-col] > [data-bf-content]'));
 		for (const el of list) {
+			// After a render or a stylesheet load: whether it is empty can depend on the layout (hasSizedBox)
+			if (!content) markEmpty(el);
 			const first = el.firstElementChild;
 			const last = el.lastElementChild;
 			if (!el.classList.contains('bf-is-empty') || el.getAttribute('data-bf-content') === PENDING_COL || !first || !last || !el.isConnected) {
@@ -1132,7 +1134,24 @@ export function isEmptyContent(content: Element): boolean {
 }
 
 function markEmpty(content: HTMLElement): void {
-	content.classList.toggle('bf-is-empty', isEmptyContent(content));
+	content.classList.toggle('bf-is-empty', isEmptyContent(content) && !hasSizedBox(content));
+}
+
+/**
+ * Whether a column with no text holds an element the page's stylesheets give
+ * a height of its own, with nothing inside it: an old spacer
+ * (`<div class="spacer height-20">`). That is the author's content, so the
+ * column shows as it will on the page, without the empty column's prompt and
+ * spacing. Read from the layout, so it is checked again when stylesheets load
+ * (balanceEmpty); a grid column's 1px minimum height doesn't count.
+ */
+function hasSizedBox(content: HTMLElement): boolean {
+	if (!content.isConnected) return false;
+	for (const el of Array.from(content.querySelectorAll<HTMLElement>('*'))) {
+		if (el.firstElementChild || el.tagName === 'BR' || (el.textContent ?? '').trim()) continue;
+		if (el.offsetHeight > 1) return true;
+	}
+	return false;
 }
 
 /** Characters of text before a point in an element (the caret's place in its text). */
