@@ -207,7 +207,7 @@ export async function settingsDialog(editor: Editor, kind: 'row' | 'col', id: st
 				'p',
 				{ className: 'bf-hint' },
 				below
-					? `The columns stack one above the other on screens narrower than ${BREAKPOINT_LABELS[below].replace(/ and up$/, '').toLowerCase()}.`
+					? 'The columns stack one above the other on small screens.'
 					: editor.converter.reverseAt
 						? 'In this layout the columns don’t stack, so this has no effect until they do.'
 						: 'This framework can’t change the order, so the first column stays on top.',

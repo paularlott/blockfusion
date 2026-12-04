@@ -21,7 +21,7 @@ test('Row settings choose which column goes on top when they stack', async ({ pa
 	await rowSettings(page);
 	const group = page.getByRole('group', { name: 'When the columns stack' });
 	await expect(group.getByLabel('First column on top')).toBeChecked();
-	await expect(group).toContainText('narrower than medium');
+	await expect(group).toContainText('on small screens');
 	await group.getByLabel('Last column on top').check();
 	await save(page);
 	expect(await output(page)).toContain('<div class="row flex-column-reverse flex-md-row">');
