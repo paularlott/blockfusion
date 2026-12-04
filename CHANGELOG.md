@@ -164,6 +164,10 @@ All notable changes to BlockFusion are recorded here. The format follows
 
 ### Fixed
 
+- A row with no text shorter than a pointer target (a spacer, a rule, an empty box with a border,
+  whatever classes it has) is 24px high in the editor (WCAG 2.5.8), outlined and lightly shaded, so
+  it can be seen and clicked into. It is the one place the canvas is taller than the page; the
+  content is saved as it was.
 - A column holding only an element the site's stylesheets give a height, with nothing in it (an
   old content builder spacer, `<div class="spacer height-20">`), is no longer shown as an empty
   column: it takes the spacer's height, as on the page, without the "Type here…" prompt and the

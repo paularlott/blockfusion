@@ -34,8 +34,12 @@ export const CANVAS_CSS = `
 [data-bf-row], [data-bf-col] > .bf-col-content, .bf-handle, .bf-cbtn { scroll-margin-top: calc(var(--bf-cover-top, 0px) + 12px); }
 /* An empty column (no text, images or media; kept current by the canvas): outlined, with a prompt */
 [data-bf-col] > .bf-col-content.bf-is-empty { outline: 1px dashed var(--bf-c-line); margin-block: var(--bf-empty-gap, 0px); }
-/* A column holding only a spacer: its own height, outlined like an empty column and lightly shaded, with no prompt */
-[data-bf-col] > .bf-col-content.bf-is-spacer {
+/* A column holding only a spacer: its own height, outlined like an empty column and lightly shaded, with no prompt.
+   A column with no text shorter than a pointer target (a spacer, a rule, an empty box): 24px high in the editor
+   (WCAG 2.5.8), outlined and shaded to show the editor has made it taller than it is on the page */
+[data-bf-col] > .bf-col-content.bf-is-thin { min-height: 24px !important; }
+[data-bf-col] > .bf-col-content.bf-is-spacer,
+[data-bf-col] > .bf-col-content.bf-is-thin {
 	outline: 1px dashed var(--bf-c-line);
 	background-image: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--bf-c-line) 40%, transparent) 6px 7px);
 }
@@ -246,7 +250,8 @@ img.bf-selected { outline: 3px solid var(--bf-c-ring); outline-offset: 2px; }
 .bf-canvas-dark .bf-skin-contrast { --bf-c-accent: #ffffff; --bf-c-accent-ink: #000000; --bf-c-ring: #ffffff; --bf-c-muted: #ffffff; --bf-c-line: #ffffff; --bf-c-halo: #000000; }
 .bf-skin-contrast [data-bf-row]:hover, .bf-skin-contrast [data-bf-row].bf-active, .bf-skin-contrast [data-bf-row]:focus-within { outline: 2px solid var(--bf-c-line); outline-offset: 2px; box-shadow: 0 0 0 6px var(--bf-c-halo); }
 .bf-skin-contrast [data-bf-col]:hover, .bf-skin-contrast [data-bf-col].bf-active { outline: 2px solid var(--bf-c-line); outline-offset: -2px; box-shadow: inset 0 0 0 4px var(--bf-c-halo); }
-.bf-skin-contrast [data-bf-col]:hover > .bf-col-content, .bf-skin-contrast [data-bf-col] > .bf-col-content.bf-is-empty { outline: 2px dashed var(--bf-c-line); outline-offset: -2px; }
+.bf-skin-contrast [data-bf-col]:hover > .bf-col-content, .bf-skin-contrast [data-bf-col] > .bf-col-content.bf-is-empty,
+.bf-skin-contrast [data-bf-col] > .bf-col-content.bf-is-spacer, .bf-skin-contrast [data-bf-col] > .bf-col-content.bf-is-thin { outline: 2px dashed var(--bf-c-line); outline-offset: -2px; }
 .bf-skin-contrast [data-bf-col] > .bf-col-content:focus { outline-color: transparent; box-shadow: 0 0 0 2px var(--bf-c-halo), 0 0 0 5px var(--bf-c-ring), 0 0 0 7px var(--bf-c-halo); }
 .bf-skin-contrast .bf-handle, .bf-skin-contrast .bf-handle:hover { background: var(--bf-c-accent) !important; color: var(--bf-c-accent-ink) !important; box-shadow: 0 0 0 2px var(--bf-c-halo), 0 0 0 4px var(--bf-c-line) !important; }
 .bf-skin-contrast .bf-col-handle, .bf-skin-contrast .bf-gap-add { background: var(--bf-c-halo) !important; color: var(--bf-c-line) !important; box-shadow: 0 0 0 2px var(--bf-c-line), 0 0 0 4px var(--bf-c-halo) !important; }
@@ -356,7 +361,7 @@ img.bf-selected { outline: 3px solid var(--bf-c-ring); outline-offset: 2px; }
 	[data-bf-col] > .bf-col-content:focus { outline: 3px solid Highlight; box-shadow: none; }
 	.bf-cbtn[aria-pressed="true"] { background: Highlight !important; color: HighlightText !important; }
 	[data-bf-row]:hover, [data-bf-row].bf-active { outline-color: CanvasText; }
-	[data-bf-col] > .bf-col-content.bf-is-empty { outline-color: CanvasText; }
+	[data-bf-col] > .bf-col-content.bf-is-empty, [data-bf-col] > .bf-col-content.bf-is-spacer, [data-bf-col] > .bf-col-content.bf-is-thin { outline-color: CanvasText; }
 	.bf-col-content td, .bf-col-content th, .bf-col-content caption { outline-color: CanvasText; }
 	.bf-raw-box { border-color: CanvasText; }
 	.bf-md-input:focus { outline: 3px solid Highlight; box-shadow: none; }

@@ -175,7 +175,7 @@ test("an empty column of nested wrappers keeps its typing line, with a paragraph
 	expect(out).not.toContain('aria-hidden');
 });
 
-test("a column holding only a spacer is content: the spacer's height, outlined and shaded, no prompt or empty spacing", async ({ page }) => {
+test("a column holding only a spacer is content: outlined and shaded, at least a pointer target high, no prompt or empty spacing", async ({ page }) => {
 	// An old content builder spacer, sized by the site's stylesheet
 	const html = '<div class="row"><div class="span-t12"><div class="spacer height-20"></div></div></div>' + '<div class="row"><div class="span-t12"><p>Some text</p></div></div>';
 	await setup(page, { converter: 'fusioncss', stylesheets: ['../demo/vendor/fusioncss.min.css'], bodyClass: '', canvasCss: '.spacer { width: 100%; } .height-20 { height: 20px; }' }, html);
@@ -186,9 +186,41 @@ test("a column holding only a spacer is content: the spacer's height, outlined a
 			const cs = getComputedStyle(x);
 			return { empty: x.classList.contains('bf-is-empty'), height: Math.round(x.getBoundingClientRect().height), gap: x.style.getPropertyValue('--bf-empty-gap'), prompt: getComputedStyle(x, '::before').content, outline: cs.outlineStyle, shaded: cs.backgroundImage.includes('gradient') };
 		});
-	// Shown at its own height, outlined and shaded so the row can be seen
-	await expect.poll(box).toEqual({ empty: false, height: 20, gap: '', prompt: 'none', outline: 'dashed', shaded: true });
+	// Shorter than a pointer target: 24px high in the editor, outlined and shaded so the row can be seen
+	await expect.poll(box).toEqual({ empty: false, height: 24, gap: '', prompt: 'none', outline: 'dashed', shaded: true });
 	// Saved as it was
 	const out = await page.evaluate(() => (window as any).ed.getHTML() as string);
 	expect(out).toContain('<div class="spacer height-20"></div>');
+});
+
+test("a row with no text shorter than a pointer target is 24px high in the editor and can be clicked into, whatever it holds", async ({ page }) => {
+	// A rule, a tall spacer and a line of small text, with no class names the editor knows
+	const html =
+		'<div class="row"><div class="span-t12"><hr style="margin:0;border:0;border-top:2px solid #888"></div></div>' +
+		'<div class="row"><div class="span-t12"><div style="height:40px"></div></div></div>' +
+		'<div class="row"><div class="span-t12"><p style="font-size:12px;line-height:1.2;margin:0">Small print</p></div></div>';
+	await setup(page, { converter: 'fusioncss', stylesheets: ['../demo/vendor/fusioncss.min.css'], bodyClass: '' }, html);
+	const frame = await canvasFrame(page);
+	const cols = () =>
+		frame.evaluate(() =>
+			Array.from(document.querySelectorAll<HTMLElement>('[data-bf-col] > .bf-col-content')).map((x) => ({
+				thin: x.classList.contains('bf-is-thin'),
+				height: Math.round(x.getBoundingClientRect().height),
+				outline: getComputedStyle(x).outlineStyle,
+			})),
+		);
+	await expect.poll(cols).toEqual([
+		{ thin: true, height: 24, outline: 'dashed' },
+		{ thin: false, height: 40, outline: 'dashed' },
+		{ thin: false, height: 14, outline: 'dotted' },
+	]);
+	// The rule's row takes a click below the rule
+	const rule = frame.locator('[data-bf-col] > .bf-col-content').first();
+	const b = (await rule.boundingBox())!;
+	await page.mouse.click(b.x + b.width / 2, b.y + b.height - 4);
+	await expect.poll(() => frame.evaluate(() => document.activeElement === document.querySelector('[data-bf-col] > .bf-col-content'))).toBe(true);
+	// Nothing of it is saved
+	const out = await page.evaluate(() => (window as any).ed.getHTML() as string);
+	expect(out).not.toContain('bf-is-thin');
+	expect(out).toContain('<div style="height:40px"></div>');
 });
