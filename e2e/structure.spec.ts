@@ -155,3 +155,22 @@ test("an empty column's typing line has the same space above and below it, in th
 	expect(out).not.toContain('--bf-empty-gap');
 	expect(out).toContain('Hello');
 });
+
+test("an empty column of nested wrappers keeps its typing line, with a paragraph's space around it", async ({ page }) => {
+	// An imported fusionCSS page: a row holding only empty nested rows, above a row of text
+	const html = '<div class="row"><div class="span-t12"><div class="row"><div class="row"><div class="span-t12">\n\n</div></div></div></div></div>' + '<div class="row"><div class="span-t12"><p>Some text</p></div></div>';
+	await setup(page, { converter: 'fusioncss', stylesheets: ['../demo/vendor/fusioncss.min.css'], bodyClass: '' }, html);
+	const frame = await canvasFrame(page);
+	const boxes = await frame.evaluate(() => {
+		const [x, next] = Array.from(document.querySelectorAll<HTMLElement>('[data-bf-col] > .bf-col-content'));
+		const col = x.parentElement!.getBoundingClientRect();
+		const r = x.getBoundingClientRect();
+		const line = parseFloat(getComputedStyle(x, '::before').lineHeight) || 21;
+		return { empty: x.classList.contains('bf-is-empty'), tall: r.height >= line - 1, top: Math.round(r.top - col.top), bottom: Math.round(col.bottom - r.bottom), clear: r.bottom <= next.getBoundingClientRect().top };
+	});
+	expect(boxes).toEqual({ empty: true, tall: true, top: 16, bottom: 16, clear: true });
+	// Nothing of it is saved
+	const out = await page.evaluate(() => (window as any).ed.getHTML() as string);
+	expect(out).not.toContain('--bf-empty-gap');
+	expect(out).not.toContain('aria-hidden');
+});

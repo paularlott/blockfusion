@@ -420,10 +420,31 @@ export class Canvas {
 				el.style.removeProperty('--bf-empty-gap');
 				continue;
 			}
-			const gap = Math.max(parseFloat(this.win.getComputedStyle(first).marginTop) || 0, parseFloat(this.win.getComputedStyle(last).marginBottom) || 0);
+			let gap = Math.max(parseFloat(this.win.getComputedStyle(first).marginTop) || 0, parseFloat(this.win.getComputedStyle(last).marginBottom) || 0);
+			// Empty wrappers with no margins of their own (an imported page's nested
+			// rows and columns): a paragraph's spacing in this column, so the prompt
+			// still has room around it
+			if (!gap) gap = this.paragraphGap(el);
 			if (gap > 0) el.style.setProperty('--bf-empty-gap', `${gap}px`);
 			else el.style.removeProperty('--bf-empty-gap');
 		}
+	}
+
+	/**
+	 * The larger of a paragraph's top and bottom margins in a column, measured
+	 * with a hidden paragraph put next to its content for a moment (outside the
+	 * content, so nothing of it is edited or saved).
+	 */
+	private paragraphGap(content: HTMLElement): number {
+		const col = content.parentElement;
+		if (!col || !this.win) return 0;
+		const p = hIn(this.doc!, 'p', { 'aria-hidden': 'true' });
+		p.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none';
+		col.appendChild(p);
+		const cs = this.win.getComputedStyle(p);
+		const gap = Math.max(parseFloat(cs.marginTop) || 0, parseFloat(cs.marginBottom) || 0);
+		p.remove();
+		return gap;
 	}
 
 	/**
