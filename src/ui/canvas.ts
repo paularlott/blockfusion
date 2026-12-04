@@ -1142,6 +1142,32 @@ function markEmpty(content: HTMLElement): void {
 	content.classList.toggle('bf-is-empty', empty && !sized);
 	// Only a spacer: shown at its own height, outlined and shaded so the row can be seen and picked
 	content.classList.toggle('bf-is-spacer', sized);
+	content.classList.toggle('bf-is-thin', !(empty && !sized) && isThin(content));
+}
+
+/** The smallest height a column is given in the editor (WCAG 2.5.8, target size). */
+const MIN_TARGET = 24;
+
+/**
+ * Whether a column with no text is shorter than a pointer target: whatever it
+ * holds (a spacer, a rule, an empty box with a border, a small icon), it would
+ * be hard to see and to pick. The editor gives it MIN_TARGET's height, an
+ * outline and shading (the one place the canvas is taller than the page).
+ * Measured from its children's boxes, so the editor's own minimum height
+ * doesn't count.
+ */
+function isThin(content: HTMLElement): boolean {
+	if (!content.isConnected || (content.textContent ?? '').trim()) return false;
+	const kids = Array.from(content.children);
+	if (!kids.length) return false;
+	let top = Infinity;
+	let bottom = -Infinity;
+	for (const k of kids) {
+		const r = k.getBoundingClientRect();
+		top = Math.min(top, r.top);
+		bottom = Math.max(bottom, r.bottom);
+	}
+	return bottom - top < MIN_TARGET;
 }
 
 /**
