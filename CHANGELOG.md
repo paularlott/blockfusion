@@ -142,6 +142,10 @@ All notable changes to BlockFusion are recorded here. The format follows
 
 ### Fixed
 
+- The column resize bar sits in the middle of the space between two columns in frameworks that
+  space columns with a CSS gap (Bootstrap 6, Tailwind, CSS grid), not on the left column's edge.
+- The dashed outline on the current row is drawn just inside the row, so it no longer crosses 3px into
+  the row below (or above).
 - On a toolbar under 600px wide, which scrolls away with the page, a host's `--bf-sticky-top` no
   longer pushes the toolbar down over the top of the page.
 - The demo's Two cards block hides its right-hand paragraph on phones in every framework, not only

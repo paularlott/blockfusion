@@ -968,22 +968,30 @@ export class Canvas {
 		if (!this.doc) return;
 		const [unnudge, measure, nudge] = this.layoutGaps();
 		unnudge();
-		const grips: Array<[HTMLElement, boolean]> = [];
+		const grips: Array<[HTMLElement, boolean, number]> = [];
 		for (const grip of Array.from(this.root.querySelectorAll<HTMLElement>('.bf-col-grip'))) {
 			const col = grip.parentElement!;
 			let next = col.nextElementSibling;
 			while (next && !next.hasAttribute('data-bf-col')) next = next.nextElementSibling;
 			let beside = false;
+			let gap = 0;
 			if (next) {
 				const a = col.getBoundingClientRect();
 				const b = next.getBoundingClientRect();
 				beside = a.width > 0 && b.width > 0 && Math.abs(a.top - b.top) < 2 && b.left >= a.right - 2;
+				// Frameworks that space columns with a CSS gap (Bootstrap 6, Tailwind, CSS grid) leave
+				// space between the boxes: the grip goes in the middle of it, not on this column's edge
+				if (beside) gap = Math.max(0, b.left - a.right);
 			}
-			grips.push([grip, beside]);
+			grips.push([grip, beside, gap]);
 		}
 		measure();
 		this.controlsWidth = this.root.clientWidth;
-		for (const [grip, beside] of grips) grip.classList.toggle('bf-grip-off', !beside);
+		for (const [grip, beside, gap] of grips) {
+			grip.classList.toggle('bf-grip-off', !beside);
+			if (gap) grip.style.setProperty('--bf-grip-gap', `${gap / 2}px`);
+			else grip.style.removeProperty('--bf-grip-gap');
+		}
 		nudge();
 	}
 
