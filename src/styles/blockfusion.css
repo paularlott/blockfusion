@@ -605,6 +605,41 @@
 	padding: 6px;
 	background: var(--bf-surface-2);
 }
+/* The block as it will look: the page laid out at 1100px in a sandboxed
+   frame, scaled to the card (blocks.ts sets the scale). The schematic shows
+   until it loads. White like the canvas: the site's CSS paints its own page. */
+.bf-block-live {
+	position: relative;
+	display: block;
+	aspect-ratio: 4 / 3;
+	max-height: none;
+	overflow: hidden;
+	border: 1px solid var(--bf-border);
+	background: #ffffff;
+}
+.bf-block-live > .bf-block-schema {
+	position: absolute;
+	inset: 0;
+	display: grid;
+	align-content: center;
+	gap: 3px;
+}
+.bf-block-live > iframe {
+	position: absolute;
+	top: 0;
+	left: 0;
+	border: 0;
+	transform-origin: 0 0;
+	pointer-events: none;
+	opacity: 0;
+	transition: opacity 0.15s;
+}
+.bf-block-live.bf-live-ready > iframe {
+	opacity: 1;
+}
+.bf-block-live.bf-live-ready > .bf-block-schema {
+	visibility: hidden;
+}
 .bf-layout-preview {
 	display: flex;
 	gap: 3px;
@@ -729,7 +764,7 @@
 }
 .bf-blockpop-grid {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+	grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
 	align-content: start;
 	gap: 8px;
 	min-height: 0;
@@ -743,6 +778,10 @@
 }
 .bf-blockpop-grid > .bf-hint {
 	grid-column: 1 / -1;
+}
+/* Cards are filtered by hiding them (their previews stay loaded) */
+.bf-blockpop-grid > [hidden] {
+	display: none;
 }
 
 .bf-menu {

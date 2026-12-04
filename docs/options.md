@@ -13,6 +13,7 @@
 | `blocks` | `[]` | Extra blocks (see [Blocks](blocks.md)). |
 | `blocksUrl` | none | URL of a JSON array of blocks, fetched on start. |
 | `defaultBlocks` | `true` | Include the 14 built-in blocks. |
+| `blockPreviews` | `true` | Show each block in the block menu as it will look: drawn in the canvas's stylesheets, framework and colour mode, and scaled down. `false` shows a drawing of its columns instead. A block's `thumbnail` is used either way. |
 | `media` | none | A [media provider](media.md). |
 | `fonts` | four defaults | `[{ name, value }]` for the font menu. `value` is a CSS `font-family`. |
 | `fontSizes` | five defaults | `[{ name, value }]` for the size menu. `value` is a CSS length. |
