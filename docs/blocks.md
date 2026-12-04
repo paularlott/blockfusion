@@ -33,8 +33,10 @@ A block is one or more rows of columns, described as data rather than markup, so
 - Spans count in a 12 column grid unless the block sets `"columns"` (e.g. `"columns": 24`). They are rescaled to the editor's grid on insert.
 - A column with `"kind": "raw"` holds verbatim HTML/JavaScript. A row written as `{ "raw": "…" }` is a raw row.
 - `className`, `id`, `style` and `tag` can go on a row or a column, and any other attributes go in `attrs`.
-- Ids and kinds are optional. `category`, `description` and `thumbnail` are optional too; without a thumbnail, a schematic preview is drawn.
+- Ids and kinds are optional. `category`, `description` and `thumbnail` are optional too; without a thumbnail, the block menu shows the block as it will look (see below).
 - `rows` may also be a string of HTML in any known framework. It is detected and converted on insert, which is handy for pasting existing markup, but the JSON form is the one to write by hand.
+
+The block menu shows each block as it will be inserted: rendered for the active framework, in the canvas's stylesheets, body class and colour mode, then scaled to its card. Each preview is a sandboxed frame with no scripts, so code in a block never runs there, and it loads when its card scrolls into view. The schematic (a bar a row, split by span) shows until it loads, and always with `blockPreviews: false`.
 
 In the block menu, click a block (or press Enter on it) to add it after the current row, or drag it onto the page: a line shows where it will go, above or below the row under the pointer. Rows can be moved afterwards from their handle menu (or Alt+Up / Alt+Down).
 

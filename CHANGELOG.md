@@ -8,6 +8,13 @@ All notable changes to BlockFusion are recorded here. The format follows
 
 ### Added
 
+- Block previews. The block menu shows each block as it will look on the page: rendered for the
+  active framework in the canvas's stylesheets and colour mode, laid out at desktop width (wider
+  when its columns would still stack there), fitted to its card, in a sandboxed
+  frame where no scripts run, and loaded as cards scroll into view. Searching and choosing a
+  category filter the cards without reloading them. `blockPreviews: false` keeps the drawing of
+  the block's columns; a block's own `thumbnail` is still used first. Cards are a little wider (at
+  least 180px).
 - Markdown columns (off by default; `markdown: true`). Edit as Markdown in a column's menu tags it (a `<!--bf:md-->` comment at its
   start, following `rawMarkers`); clicking or tabbing into a tagged column swaps it for a plain,
   labelled text area holding its content as Markdown, and leaving renders it back as one undo step

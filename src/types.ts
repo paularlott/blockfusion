@@ -570,6 +570,13 @@ export interface EditorOptions {
 	blocksUrl?: string;
 	/** Include the built-in blocks. Default true. */
 	defaultBlocks?: boolean;
+	/**
+	 * Show each block in the block menu as it will look on the page (the
+	 * site's stylesheets and the current framework, scaled down). Default
+	 * true; false shows a drawing of the block's columns instead. A block's
+	 * own `thumbnail` is used either way.
+	 */
+	blockPreviews?: boolean;
 	media?: MediaProvider;
 	fonts?: NamedValue[];
 	fontSizes?: NamedValue[];

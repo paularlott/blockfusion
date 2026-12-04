@@ -16,20 +16,85 @@ import { findRow } from '../model/doc';
 import { layoutPreview } from '../ui/dialogs/layout';
 import { CentredPopover } from '../ui/popover';
 
-/** A schematic preview of a block: one bar per row, split by span. */
-function blockPreview(editor: Editor, block: Block): HTMLElement {
-	if (block.thumbnail) return h('img', { src: block.thumbnail, alt: '', className: 'bf-block-thumb' });
-	let rows: Row[] = [];
+/**
+ * The page widths a block preview is laid out at, before it is scaled to its
+ * card: the first at which its columns sit side by side as they will on a
+ * desktop (frameworks start columns at different widths, from 768px to over
+ * 1024px, and a block may use wider breakpoints).
+ */
+const PREVIEW_WIDTHS = [1100, 1300, 1500];
+/** Space kept around the block in a preview, in page pixels. */
+const PREVIEW_PAD = 16;
+
+function rowsOf(editor: Editor, block: Block): Row[] {
 	try {
-		rows = editor.blockRows(block);
+		return editor.blockRows(block);
 	} catch {
 		/* unparseable HTML block: no preview */
+		return [];
 	}
+}
+
+/** A schematic preview of a block: one bar per row, split by span. */
+function schemaPreview(rows: Row[]): HTMLElement {
 	const box = h('span', { className: 'bf-block-thumb bf-block-schema', 'aria-hidden': 'true' });
 	for (const r of rows.slice(0, 3)) {
 		box.append(r.kind === 'raw' ? layoutPreview([1]) : layoutPreview(r.cols.map((c) => c.span.md ?? c.span.sm ?? c.span.base)));
 	}
 	return box;
+}
+
+/**
+ * A block's preview: its thumbnail when it has one; else, with live previews,
+ * a box that shows the block as it will be inserted (loaded by the popover when
+ * the card scrolls into view), with the schematic until it loads; else the
+ * schematic.
+ */
+function blockPreview(block: Block, rows: Row[], live: boolean): HTMLElement {
+	if (block.thumbnail) return h('img', { src: block.thumbnail, alt: '', className: 'bf-block-thumb' });
+	if (!live || !rows.length) return schemaPreview(rows);
+	const schema = schemaPreview(rows);
+	schema.classList.remove('bf-block-thumb');
+	return h('span', { className: 'bf-block-thumb bf-block-live', 'aria-hidden': 'true' }, schema);
+}
+
+/**
+ * Scale a loaded preview to its box: the block's own extent (not the page's
+ * margins) fills the width, centred when shorter than the box and cut off at
+ * the bottom when taller.
+ */
+function fitPreview(box: HTMLElement, frame: HTMLIFrameElement): void {
+	const d = frame.contentDocument;
+	if (!d?.body) return;
+	const { width, height: boxHeight } = box.getBoundingClientRect();
+	if (!width) return;
+	let left = Infinity;
+	let right = -Infinity;
+	let top = Infinity;
+	let bottom = -Infinity;
+	for (const el of Array.from(d.body.children)) {
+		const r = el.getBoundingClientRect();
+		if (!r.width && !r.height) continue;
+		left = Math.min(left, r.left);
+		right = Math.max(right, r.right);
+		top = Math.min(top, r.top);
+		bottom = Math.max(bottom, r.bottom);
+	}
+	if (!(right > left)) return;
+	left -= PREVIEW_PAD;
+	top -= PREVIEW_PAD;
+	const w = right - left + PREVIEW_PAD;
+	const h = bottom - top + PREVIEW_PAD;
+	const scale = width / w;
+	frame.style.height = `${Math.ceil(bottom + PREVIEW_PAD)}px`;
+	const y = Math.max(0, (boxHeight - h * scale) / 2);
+	frame.style.transform = `translate(${-left * scale}px, ${y - top * scale}px) scale(${scale})`;
+	// The box around a short block in the page's own background (a dark theme's, say)
+	const view = d.defaultView;
+	const clear = (c: string) => !c || c === 'transparent' || /^rgba\(.*,\s*0\)$/.test(c);
+	const bg = view ? [d.body, d.documentElement].map((el) => view.getComputedStyle(el).backgroundColor).find((c) => !clear(c)) : undefined;
+	box.style.background = bg ?? '';
+	box.classList.add('bf-live-ready');
 }
 
 /** Insert a block after the current row (at the end when there is none). */
@@ -65,8 +130,18 @@ class BlockPopover {
 	/** Opened by typing "/": closing without a block types the slash after all. */
 	private bySlash = false;
 	private picked = false;
+	/** The cards, built once for a set of blocks and a look, then filtered. */
+	private cards: Array<{ block: Block; btn: HTMLButtonElement }> = [];
+	private none: HTMLElement;
+	private builtFor: { blocks: Block[]; key: string } | null = null;
+	private observer: IntersectionObserver | null = null;
+	private resizer: ResizeObserver | null = null;
 
-	constructor(private editor: Editor) {
+	constructor(
+		private editor: Editor,
+		private live: boolean,
+	) {
+
 		this.pop = new CentredPopover(editor, {
 			title: 'Add a block',
 			className: 'bf-blockpop',
@@ -88,6 +163,7 @@ class BlockPopover {
 		this.count = h('p', { className: 'bf-hint bf-blockpop-count', role: 'status', 'aria-live': 'polite' });
 		this.whereLine = h('p', { className: 'bf-hint bf-blockpop-where' });
 		this.grid = h('div', { className: 'bf-blockpop-grid', role: 'group', 'aria-label': 'Blocks' });
+		this.none = h('p', { className: 'bf-hint', hidden: true }, 'No blocks match.');
 		this.pop.body.append(
 			this.whereLine,
 			h('div', { className: 'bf-blockpop-filters' }, this.search, this.cat),
@@ -96,8 +172,8 @@ class BlockPopover {
 			h('p', { className: 'bf-hint bf-blockpop-foot' }, 'Enter adds a block here. Or drag one anywhere on the page.'),
 		);
 
-		this.search.addEventListener('input', () => this.render());
-		this.cat.addEventListener('change', () => this.render());
+		this.search.addEventListener('input', () => this.filter());
+		this.cat.addEventListener('change', () => this.filter());
 		this.search.addEventListener('keydown', (e) => {
 			if (e.key === 'ArrowDown' || (e.key === 'Enter' && this.buttons()[0])) {
 				e.preventDefault();
@@ -117,7 +193,7 @@ class BlockPopover {
 	}
 
 	private buttons(): HTMLButtonElement[] {
-		return Array.from(this.grid.querySelectorAll<HTMLButtonElement>('.bf-block'));
+		return Array.from(this.grid.querySelectorAll<HTMLButtonElement>('.bf-block:not([hidden])'));
 	}
 
 	/** Arrow keys move through the grid by row and column. */
@@ -145,27 +221,54 @@ class BlockPopover {
 		all[Math.max(0, Math.min(all.length - 1, next))].focus();
 	}
 
+	/** Build the cards (again only when the blocks or how the page looks have changed), then filter them. */
 	render(): void {
 		const ed = this.editor;
-		const cats = Array.from(new Set(ed.blocks.map((b) => b.category || 'Other'))).sort();
-		const keep = this.cat.value;
-		this.cat.textContent = '';
-		this.cat.append(h('option', { value: '' }, 'All categories'), ...cats.map((c) => h('option', { value: c }, c)));
-		this.cat.value = cats.includes(keep) ? keep : '';
-		this.cat.hidden = cats.length < 2;
-		const q = this.search.value.trim().toLowerCase();
-		const shown = ed.blocks.filter(
-			(b) =>
-				(!this.cat.value || (b.category || 'Other') === this.cat.value) &&
-				(!q || `${b.name} ${b.description ?? ''} ${b.category ?? ''}`.toLowerCase().includes(q)),
-		);
+		const key = `${ed.converter.id}|${this.live ? ed.canvas.previewDoc('').key : ''}`;
+		if (this.builtFor?.blocks !== ed.blocks || this.builtFor.key !== key) this.build(key);
+		this.filter();
+	}
+
+	private build(key: string): void {
+		const ed = this.editor;
+		this.builtFor = { blocks: ed.blocks, key };
+		this.observer?.disconnect();
+		this.resizer?.disconnect();
+		this.observer = null;
+		this.resizer = null;
+		if (this.live && typeof IntersectionObserver !== 'undefined') {
+			// A preview loads when its card comes near the visible part of the list
+			this.observer = new IntersectionObserver(
+				(entries) => {
+					for (const e of entries) {
+						if (!e.isIntersecting) continue;
+						this.observer?.unobserve(e.target);
+						const card = this.cards.find((c) => c.btn.contains(e.target));
+						if (card) this.loadPreview(e.target as HTMLElement, card.block);
+					}
+				},
+				{ root: this.grid, rootMargin: '200px 0px' },
+			);
+		}
+		if (this.live && typeof ResizeObserver !== 'undefined') {
+			// The cards change width with the popover: fit the loaded previews again
+			let last = -1;
+			this.resizer = new ResizeObserver(() => {
+				const w = this.grid.clientWidth;
+				if (w === last) return;
+				last = w;
+				for (const f of Array.from(this.grid.querySelectorAll<HTMLIFrameElement>('.bf-live-ready > iframe'))) fitPreview(f.parentElement!, f);
+			});
+			this.resizer.observe(this.grid);
+		}
+		this.cards = [];
 		this.grid.textContent = '';
-		for (const b of shown) {
+		for (const b of ed.blocks) {
 			const descId = b.description ? nextId('bf-bdesc') : undefined;
 			const btn = h(
 				'button',
 				{ type: 'button', className: 'bf-block', 'aria-describedby': descId, draggable: 'true' },
-				blockPreview(ed, b),
+				blockPreview(b, rowsOf(ed, b), this.live),
 				h('span', { className: 'bf-block-name' }, b.name),
 				b.description ? h('span', { className: 'bf-block-desc', id: descId! }, b.description) : null,
 			);
@@ -205,9 +308,77 @@ class BlockPopover {
 				btn.focus();
 			});
 			this.grid.append(btn);
+			this.cards.push({ block: b, btn: btn as HTMLButtonElement });
+			const box = btn.querySelector<HTMLElement>('.bf-block-live');
+			if (box) {
+				if (this.observer) this.observer.observe(box);
+				else this.loadPreview(box, b);
+			}
 		}
-		this.count.textContent = shown.length === 1 ? '1 block' : `${shown.length} blocks`;
-		if (!shown.length) this.grid.append(h('p', { className: 'bf-hint' }, 'No blocks match.'));
+		this.grid.append(this.none);
+	}
+
+	/** Show the block as it will be inserted, in a sandbox (no scripts run), scaled to its card. */
+	private loadPreview(box: HTMLElement, block: Block): void {
+		const ed = this.editor;
+		const rows = rowsOf(ed, block);
+		if (!rows.length || box.querySelector('iframe')) return;
+		let html = '';
+		try {
+			// A box a row, to find each row's columns in the preview
+			for (const row of rows) html += `<div data-bf-preview-row>${ed.converter.render({ rows: [row], columns: ed.doc.columns }, { rawMarkers: false })}</div>`;
+		} catch {
+			return;
+		}
+		// Rows whose columns should sit side by side (some span less than the row)
+		const columns = ed.doc.columns ?? 12;
+		const sideBySide = rows.map((r) => r.kind !== 'raw' && r.cols.length > 1 && r.cols.some((c) => Math.min(...Object.values(c.span)) < columns));
+		const p = ed.canvas.previewDoc(html);
+		const frame = h('iframe', { tabindex: '-1', title: '', sandbox: 'allow-same-origin' }) as HTMLIFrameElement;
+		let step = 0;
+		frame.style.width = `${PREVIEW_WIDTHS[0]}px`;
+		frame.style.colorScheme = p.colorScheme;
+		const stacked = (): boolean => {
+			const boxes = Array.from(frame.contentDocument?.body.querySelectorAll(':scope > [data-bf-preview-row]') ?? []);
+			return boxes.some((b, i) => {
+				if (!sideBySide[i]) return false;
+				const cells = Array.from(b.firstElementChild?.children ?? []);
+				return cells.length > 1 && Math.abs(cells[0].getBoundingClientRect().top - cells[1].getBoundingClientRect().top) > 2;
+			});
+		};
+		const fit = () => {
+			if (stacked() && step < PREVIEW_WIDTHS.length - 1) {
+				frame.style.width = `${PREVIEW_WIDTHS[++step]}px`;
+				requestAnimationFrame(fit);
+				return;
+			}
+			fitPreview(box, frame);
+		};
+		frame.addEventListener('load', fit, { once: true });
+		frame.srcdoc = p.srcdoc;
+		box.append(frame);
+	}
+
+	/** Show the cards that match the search and category. */
+	private filter(): void {
+		const ed = this.editor;
+		const cats = Array.from(new Set(ed.blocks.map((b) => b.category || 'Other'))).sort();
+		const keep = this.cat.value;
+		this.cat.textContent = '';
+		this.cat.append(h('option', { value: '' }, 'All categories'), ...cats.map((c) => h('option', { value: c }, c)));
+		this.cat.value = cats.includes(keep) ? keep : '';
+		this.cat.hidden = cats.length < 2;
+		const q = this.search.value.trim().toLowerCase();
+		let shown = 0;
+		for (const { block: b, btn } of this.cards) {
+			const match =
+				(!this.cat.value || (b.category || 'Other') === this.cat.value) &&
+				(!q || `${b.name} ${b.description ?? ''} ${b.category ?? ''}`.toLowerCase().includes(q));
+			btn.hidden = !match;
+			if (match) shown++;
+		}
+		this.none.hidden = shown > 0;
+		this.count.textContent = shown === 1 ? '1 block' : `${shown} blocks`;
 	}
 
 	open(args: OpenArgs & { bySlash?: boolean }): void {
@@ -235,16 +406,21 @@ class BlockPopover {
 	get el(): HTMLElement {
 		return this.pop.el;
 	}
+
+	destroy(): void {
+		this.observer?.disconnect();
+		this.resizer?.disconnect();
+	}
 }
 
-export const blocksPlugin = (opts: { blocks?: Block[]; blocksUrl?: string; defaultBlocks?: boolean }): Plugin => ({
+export const blocksPlugin = (opts: { blocks?: Block[]; blocksUrl?: string; defaultBlocks?: boolean; blockPreviews?: boolean }): Plugin => ({
 	id: 'blocks',
 	install(editor) {
 		if (opts.defaultBlocks !== false) editor.addBlocks(DEFAULT_BLOCKS);
 		if (opts.blocks) editor.addBlocks(opts.blocks);
 		if (opts.blocksUrl) void editor.loadBlocks(opts.blocksUrl);
 
-		const pop = new BlockPopover(editor);
+		const pop = new BlockPopover(editor, opts.blockPreviews !== false);
 		editor.registerCommand({
 			id: 'blocks',
 			label: 'Blocks',
@@ -305,6 +481,7 @@ export const blocksPlugin = (opts: { blocks?: Block[]; blocksUrl?: string; defau
 			offReady?.();
 			slashDoc?.removeEventListener('keydown', onSlash);
 			pop.close(false);
+			pop.destroy();
 			pop.el.remove();
 		};
 	},

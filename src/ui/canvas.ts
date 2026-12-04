@@ -234,6 +234,44 @@ export class Canvas {
 		}
 	}
 
+	/**
+	 * A document showing `html` as the canvas shows the site: the canvas's
+	 * stylesheets, grid CSS, host CSS, body class and colour mode, without the
+	 * editor's own canvas styles. For block previews (shown in a sandbox with
+	 * no scripts). `key` changes whenever the look would.
+	 */
+	previewDoc(html: string): { srcdoc: string; key: string; colorScheme: string } {
+		const c = this.config;
+		let head = '';
+		let htmlAttrs = ` lang="${escapeAttr(c.lang)}" dir="${escapeAttr(c.dir)}"`;
+		let bodyAttrs = ` class="${escapeAttr(c.bodyClass)}"`;
+		if (this.doc?.head) {
+			// As the canvas has them now (stylesheets, the grid's, the site theme's)
+			for (const el of Array.from(this.doc.head.children)) {
+				if (el.id === 'bf-canvas-css') continue;
+				if (el.localName === 'style' || (el.localName === 'link' && /\bstylesheet\b/i.test(el.getAttribute('rel') ?? ''))) head += el.outerHTML;
+			}
+			const attrs = (el: Element, skip: string[]) =>
+				Array.from(el.attributes)
+					.filter((a) => !skip.includes(a.name))
+					.map((a) => ` ${a.name}="${escapeAttr(a.value)}"`)
+					.join('');
+			htmlAttrs = attrs(this.doc.documentElement, ['style']);
+			bodyAttrs = attrs(this.doc.body, ['style', 'contenteditable']);
+		} else {
+			head =
+				c.stylesheets.map((href) => `<link rel="stylesheet" href="${escapeAttr(absolute(href))}">`).join('') +
+				`<style>${c.canvasCss}</style>`;
+		}
+		const key = `${this.colorMode}|${htmlAttrs}|${bodyAttrs}|${head}`;
+		const srcdoc =
+			`<!doctype html><html${htmlAttrs}><head><meta charset="utf-8">` +
+			`<base href="${escapeAttr(document.baseURI)}">${head}` +
+			`<style>html,body{overflow:hidden!important}</style></head>` +
+			`<body${bodyAttrs}>${html}</body></html>`;
+		return { srcdoc, key, colorScheme: this.colorMode };
+	}
+
 	setBodyClass(cls: string): void {
 		this.config.bodyClass = cls;
 		if (this.doc) this.doc.body.className = cls;
