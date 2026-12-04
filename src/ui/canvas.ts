@@ -169,6 +169,7 @@ export class Canvas {
 					if (content && !seen.has(content)) {
 						seen.add(content);
 						markEmpty(content);
+						this.balanceEmpty(content);
 					}
 				}
 			});
@@ -226,6 +227,7 @@ export class Canvas {
 			link.rel = 'stylesheet';
 			link.href = absolute(href);
 			link.addEventListener('load', () => {
+				this.balanceEmpty();
 				this.fitHeight();
 				this.layoutControls();
 				this.editor.refreshSiteTheme();
@@ -276,6 +278,7 @@ export class Canvas {
 		this.config.bodyClass = cls;
 		if (this.doc) this.doc.body.className = cls;
 		this.applyTheme();
+		this.balanceEmpty();
 	}
 
 	/**
@@ -392,10 +395,35 @@ export class Canvas {
 		// each row's edges adds the next one
 		if (!n) this.root.appendChild(this.renderAddBar(false));
 		this.sel = null;
+		this.balanceEmpty();
 		requestAnimationFrame(() => {
 			this.fitHeight();
 			this.layoutControls();
 		});
+	}
+
+	/**
+	 * Space an empty column's typing line evenly in its row: the larger of its
+	 * block's top and bottom margins, above and below (as --bf-empty-gap). Most
+	 * frameworks give a paragraph no top margin, so an empty column's box sat
+	 * against the top of its row with the margin only below. The editor's view
+	 * only: the column's content and the page are unchanged. With no argument,
+	 * every column (after a render, or when the stylesheets change).
+	 */
+	balanceEmpty(content?: HTMLElement): void {
+		if (!this.doc || !this.win) return;
+		const list = content ? [content] : Array.from(this.root.querySelectorAll<HTMLElement>('[data-bf-col] > [data-bf-content]'));
+		for (const el of list) {
+			const first = el.firstElementChild;
+			const last = el.lastElementChild;
+			if (!el.classList.contains('bf-is-empty') || el.getAttribute('data-bf-content') === PENDING_COL || !first || !last || !el.isConnected) {
+				el.style.removeProperty('--bf-empty-gap');
+				continue;
+			}
+			const gap = Math.max(parseFloat(this.win.getComputedStyle(first).marginTop) || 0, parseFloat(this.win.getComputedStyle(last).marginBottom) || 0);
+			if (gap > 0) el.style.setProperty('--bf-empty-gap', `${gap}px`);
+			else el.style.removeProperty('--bf-empty-gap');
+		}
 	}
 
 	/**
