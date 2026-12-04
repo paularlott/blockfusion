@@ -8,6 +8,17 @@ All notable changes to BlockFusion are recorded here. The format follows
 
 ### Added
 
+- Stacking order. **Row settings** has *When the columns stack*: **First column on top** (as
+  before) or **Last column on top**, so right to left becomes top to bottom on narrow screens while
+  the columns keep their order side by side. It's `reverse: true` on the row (and in blocks), and
+  each framework writes it in its own classes: `flex-column-reverse flex-md-row` (Bootstrap 5,
+  and the fusionCSS, Bootstrap 6 and Foundation 6 equivalents), `max-md:flex max-md:flex-col-reverse`
+  (Tailwind), `bf-reverse-below-md` (CSS grid, in the grid stylesheet), and for the float grids
+  of Bootstrap 3 and Foundation 5 the columns written last first with push and pull classes.
+  Loading reads them back only when they are exactly what the editor writes, and the canvas shows
+  the stacked order at narrow widths. Converters have `reverseAt(row)` and `canvasCss`, and
+  `createGridConverter` takes `reverse`. See [Stacking order](docs/frameworks.md#stacking-order).
+
 - Block previews. The block menu shows each block as it will look on the page: rendered for the
   active framework in the canvas's stylesheets and colour mode, laid out at desktop width (wider
   when its columns would still stack there), fitted to its card, in a sandboxed

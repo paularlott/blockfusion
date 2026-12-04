@@ -32,6 +32,7 @@ A block is one or more rows of columns, described as data rather than markup, so
 - `span`: a number of columns from the md breakpoint up, so columns stack on phones. An object such as `{ "base": 12, "sm": 6, "md": 4 }` sets each breakpoint (`base`, `sm`, `md`, `lg`, `xl`, `xxl`).
 - Spans count in a 12 column grid unless the block sets `"columns"` (e.g. `"columns": 24`). They are rescaled to the editor's grid on insert.
 - A column with `"kind": "raw"` holds verbatim HTML/JavaScript. A row written as `{ "raw": "…" }` is a raw row.
+- `"reverse": true` on a row puts its last column on top when the columns stack on narrow screens (see [Stacking order](frameworks.md#stacking-order)).
 - `className`, `id`, `style` and `tag` can go on a row or a column, and any other attributes go in `attrs`.
 - Ids and kinds are optional. `category`, `description` and `thumbnail` are optional too; without a thumbnail, the block menu shows the block as it will look (see below).
 - `rows` may also be a string of HTML in any known framework. It is detected and converted on insert, which is handy for pasting existing markup, but the JSON form is the one to write by hand.

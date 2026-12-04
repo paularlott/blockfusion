@@ -27,6 +27,16 @@ export const tailwind = createGridConverter((columns) => ({
 		parseSpan: spanParser(/^(?:(sm|md|lg|xl|2xl):)?col-span-(\d+)$/, { '': 'base', sm: 'sm', md: 'md', lg: 'lg', xl: 'xl', '2xl': 'xxl' }),
 		base12Implicit: false,
 	},
+	// Below the breakpoint the row is a flex column, last first (max-* variants: Tailwind 3.2 and later)
+	reverse: {
+		row: {
+			sm: ['max-sm:flex', 'max-sm:flex-col-reverse'],
+			md: ['max-md:flex', 'max-md:flex-col-reverse'],
+			lg: ['max-lg:flex', 'max-lg:flex-col-reverse'],
+			xl: ['max-xl:flex', 'max-xl:flex-col-reverse'],
+			xxl: ['max-2xl:flex', 'max-2xl:flex-col-reverse'],
+		},
+	},
 	embed: {
 		wrapper: [],
 		ratios: { '16x9': ['aspect-video'], '4x3': ['aspect-[4/3]'], '1x1': ['aspect-square'], '9x16': ['aspect-[9/16]'] },

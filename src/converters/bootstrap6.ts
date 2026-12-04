@@ -25,6 +25,15 @@ export const bootstrap6 = createGridConverter({
 		parseSpan: spanParser(/^(?:(sm|md|lg|xl|2xl):)?col-(\d+)$/, { '': 'base', sm: 'sm', md: 'md', lg: 'lg', xl: 'xl', '2xl': 'xxl' }),
 		base12Implicit: true,
 	},
+	reverse: {
+		row: {
+			sm: ['flex-column-reverse', 'sm:flex-row'],
+			md: ['flex-column-reverse', 'md:flex-row'],
+			lg: ['flex-column-reverse', 'lg:flex-row'],
+			xl: ['flex-column-reverse', 'xl:flex-row'],
+			xxl: ['flex-column-reverse', '2xl:flex-row'],
+		},
+	},
 	// The ratio-* classes set aspect-ratio on the wrapper; the iframe fills it
 	embed: { wrapper: ['ratio'], ratios: { '16x9': ['ratio-16x9'], '4x3': ['ratio-4x3'], '1x1': ['ratio-1x1'] }, style: { '9x16': 'aspect-ratio: 9 / 16' }, item: ['w-100', 'h-100'] },
 	utilities: {

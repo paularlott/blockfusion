@@ -15,6 +15,7 @@
  *   are rescaled to the editor's grid on insert.
  * - A column with "kind": "raw" (or a "raw" key) holds verbatim HTML/JS.
  * - A row { "raw": "…" } is a raw HTML/JavaScript row.
+ * - A row with "reverse": true stacks its columns last first on phones.
  * - className, id, style and other attributes go on the row or column
  *   directly, or in "attrs".
  * - ids and kinds are optional.
@@ -80,6 +81,7 @@ function normalizeRow(r: unknown, columns: number): Row {
 	const row: Row = { id: typeof o.id === 'string' ? o.id : '', kind: 'grid', cols };
 	const attrs = attrsOf(o);
 	if (attrs) row.attrs = attrs;
+	if (o.reverse === true) row.reverse = true;
 	return row;
 }
 

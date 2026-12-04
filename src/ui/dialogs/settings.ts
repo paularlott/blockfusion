@@ -1,6 +1,7 @@
 /**
  * Row and column settings: class, id, tag, background, inline style,
- * custom attributes and (for columns) responsive spans.
+ * custom attributes, (for rows) the order the columns stack in and (for
+ * columns) responsive spans.
  */
 import type { Editor } from '../../editor';
 import { cleanAttrs, findCol, findRow, normaliseSpan } from '../../model/doc';
@@ -11,6 +12,7 @@ import { h, nextId } from '../dom';
 import type { FieldValidator } from './validation';
 import { validateAll, validator, wholeNumberCheck } from './validation';
 import { imagePreview } from './image';
+import { choices, type Choices } from './tablestyle';
 
 /** How a background image fills the row or column. */
 export type BgFit = 'cover' | 'contain' | 'tile' | 'natural';
@@ -188,6 +190,32 @@ export async function settingsDialog(editor: Editor, kind: 'row' | 'col', id: st
 			),
 		);
 	}
+	// Rows of columns: which one goes on top when they stack on narrow screens
+	let order: Choices | null = null;
+	if (kind === 'row' && row?.kind === 'grid' && row.cols.length > 1) {
+		order = choices(
+			'When the columns stack',
+			[
+				['', 'First column on top'],
+				['reverse', 'Last column on top'],
+			],
+			row.reverse ? 'reverse' : '',
+		);
+		const below = editor.converter.reverseAt?.(row);
+		order.el.append(
+			h(
+				'p',
+				{ className: 'bf-hint' },
+				below
+					? `The columns stack one above the other on screens narrower than ${BREAKPOINT_LABELS[below].replace(/ and up$/, '').toLowerCase()}.`
+					: editor.converter.reverseAt
+						? 'In this layout the columns don’t stack, so this has no effect until they do.'
+						: 'This framework can’t change the order, so the first column stays on top.',
+			),
+		);
+		order.el.classList.add('bf-settings-group');
+		body.push(order.el);
+	}
 	// Background: colour, then an image with its fit and position
 	const preview = imagePreview(bgImage);
 	const placing = h('div', { className: 'bf-inline-fields' }, field('Fit', fit), field('Position', position));
@@ -319,6 +347,10 @@ export async function settingsDialog(editor: Editor, kind: 'row' | 'col', id: st
 						if (!target) return false;
 						target.attrs = next;
 						if (span && 'span' in target) target.span = span;
+						if (order && 'cols' in target) {
+							if (order.value === 'reverse') target.reverse = true;
+							else delete target.reverse;
+						}
 					},
 					{ focus: { kind: kind === 'row' ? 'row-handle' : 'col-handle', id }, announce: `${where} settings saved` },
 				);

@@ -3,7 +3,7 @@
  * configuration of this: which classes mark a row, how a span becomes a class
  * and back, and how utility classes map.
  */
-import { cleanAttrs, columnsOf, scaleSpan, uid } from '../model/doc';
+import { cleanAttrs, columnsOf, scaleSpan, spanAt, stackBreakpoint, uid } from '../model/doc';
 import { BREAKPOINTS, DEFAULT_COLUMNS, type Breakpoint, type Col, type Doc, type Row, type Span } from '../model/types';
 import { makeClassMapper, type UtilityConfig } from './classmap';
 import { mapEmbedHtml, type EmbedConfig } from './embed';
@@ -13,6 +13,7 @@ import {
 	MD_MARK,
 	nodesToHtml,
 	RAW_CLOSE,
+	sameTokens,
 	RAW_OPEN,
 	readAttrs,
 	SCRIPTY,
@@ -60,6 +61,27 @@ export interface GridConfig {
 	utilities?: UtilityConfig;
 	/** The framework's responsive embed wrapper (see embed.ts). Default: the neutral bf-embed classes. */
 	embed?: EmbedConfig;
+	/**
+	 * How a row's columns are stacked last first (`Row.reverse`), from the
+	 * breakpoint where they go side by side. Give one of the two.
+	 */
+	reverse?: {
+		/** Flex and CSS grids: the row's classes, for each breakpoint the columns go side by side at. */
+		row?: Partial<Record<Breakpoint, string[]>>;
+		/**
+		 * Float grids: the columns are written last first, and moved back into
+		 * place from that breakpoint up with push and pull classes. `widths`
+		 * (each breakpoint's min width, px) lets the canvas show the stacked order.
+		 */
+		shift?: {
+			push(bp: Breakpoint, n: number): string;
+			pull(bp: Breakpoint, n: number): string;
+			parse(token: string): { bp: Breakpoint; n: number; pull: boolean } | null;
+			widths: Partial<Record<Breakpoint, number>>;
+			/** The last column floats right (Foundation 5), in a row the columns don't fill. */
+			lastFloatsRight?: boolean;
+		};
+	};
 }
 
 const RAW_PLACEHOLDER = /^bf:raw:(\d+)$/;
@@ -116,6 +138,7 @@ export function createGridConverter(config: GridConfig | ((columns: number) => G
 	const colTokens = cfg.col.tokens ?? [];
 	const colAccept = [...colTokens, ...(cfg.col.altTokens ?? [])];
 	const defaults = cfg.row.defaults ?? [];
+	const rev = cfg.reverse;
 
 	// Embeds first on the way in and last on the way out, so the utility mapping only sees neutral wrappers
 	const mapHtml = (html: string, dir: 'out' | 'in') => {
@@ -132,16 +155,67 @@ export function createGridConverter(config: GridConfig | ((columns: number) => G
 		return out;
 	}
 
-	function rowClass(row: Row): string {
-		const own = mapper.toFramework(tokens(row.attrs?.className));
-		const extra = defaults.filter((d) => !own.some((t) => d.family.test(t))).map((d) => d.token);
-		return [...cfg.row.tokens, ...extra, ...own].join(' ');
+	/**
+	 * Float grids: the push and pull classes for each column (in the row's
+	 * order) when the columns are written last first, so that from `from` up
+	 * they sit where they would have. Null where that can't be done: at a
+	 * width where the columns don't fit on one line.
+	 */
+	function shiftPlan(cols: Col[], from: Breakpoint): string[][] | null {
+		const sh = rev?.shift;
+		if (!sh) return null;
+		const out = cols.map(() => [] as string[]);
+		const prev = cols.map(() => ({ push: 0, pull: 0 }));
+		for (const bp of bps.slice(bps.indexOf(from))) {
+			const w = cols.map((c) => spanAt(c.span, bp, columns));
+			const total = w.reduce((a, b) => a + b, 0);
+			if (total > columns) return null;
+			const n = cols.length;
+			const right = (i: number) => columns - w[i];
+			let left = 0;
+			for (let i = 0; i < n; i++) {
+				// Where it sits in the row's order, and where it lands written last first:
+				// after the columns that follow it (the first, written last, may float right)
+				const want = sh.lastFloatsRight && i === n - 1 ? right(i) : left;
+				const lands = sh.lastFloatsRight && i === 0 ? right(i) : total - left - w[i];
+				const shift = want - lands;
+				left += w[i];
+				const push = Math.max(shift, 0);
+				const pull = Math.max(-shift, 0);
+				if (push !== prev[i].push) out[i].push(sh.push(bp, push));
+				if (pull !== prev[i].pull) out[i].push(sh.pull(bp, pull));
+				prev[i] = { push, pull };
+			}
+		}
+		return out;
 	}
 
-	function colClass(col: Col): string {
-		const own = mapper.toFramework(tokens(col.attrs?.className));
-		return [...colTokens, ...spanClasses(col.span), ...own].join(' ');
+	/** The breakpoint below which a row's columns can be stacked last first, or null. */
+	function reverseAt(cols: Col[]): Breakpoint | null {
+		const bp = stackBreakpoint(cols, bps, columns);
+		if (!bp || !rev) return null;
+		if (rev.row) return rev.row[bp] ? bp : null;
+		return rev.shift?.widths[bp] !== undefined && shiftPlan(cols, bp) ? bp : null;
 	}
+
+	function rowClass(row: Row, cols: Col[] = row.cols): string {
+		const own = mapper.toFramework(tokens(row.attrs?.className));
+		const extra = defaults.filter((d) => !own.some((t) => d.family.test(t))).map((d) => d.token);
+		const bp = row.reverse && rev?.row ? reverseAt(cols) : null;
+		return [...cfg.row.tokens, ...extra, ...(bp ? rev!.row![bp]! : []), ...own].join(' ');
+	}
+
+	function colClass(col: Col, shift: string[] = []): string {
+		const own = mapper.toFramework(tokens(col.attrs?.className));
+		return [...colTokens, ...spanClasses(col.span), ...shift, ...own].join(' ');
+	}
+
+	/** Canvas only: float grids show the stacked order with flex, below each breakpoint. */
+	const canvasCss = rev?.shift
+		? Object.entries(rev.shift.widths)
+				.map(([bp, w]) => `@media (max-width:${w! - 0.02}px){[data-bf-row][data-bf-reverse="${bp}"]{display:flex;flex-direction:column-reverse}}`)
+				.join('\n')
+		: undefined;
 
 	function isRowEl(el: Element): boolean {
 		const cls = tokens(el.getAttribute('class'));
@@ -209,12 +283,38 @@ export function createGridConverter(config: GridConfig | ((columns: number) => G
 			cols.push(col);
 		}
 		if (!cols.length) return null;
-		const rest = tokens(el.getAttribute('class')).filter(
+		let rest = tokens(el.getAttribute('class')).filter(
 			(t) => !cfg.row.tokens.includes(t) && !defaults.some((d) => d.token === t),
 		);
+		// Stacked last first: taken into the model only when written exactly as it would be rendered
+		let reverse = false;
+		let order = cols;
+		const want = rev?.row ? rev.row[reverseAt(cols) ?? 'base'] : undefined;
+		if (want && want.every((t) => rest.includes(t))) {
+			rest = rest.filter((t) => !want.includes(t));
+			reverse = true;
+		}
+		const sh = rev?.shift;
+		if (sh) {
+			const isShift = (t: string) => !!sh.parse(t);
+			const found = cols.map((c) => tokens(c.attrs?.className).filter(isShift));
+			const model = [...cols].reverse();
+			const bp = found.some((f) => f.length) ? reverseAt(model) : null;
+			const plan = bp ? shiftPlan(model, bp) : null;
+			if (plan && plan.every((p, k) => sameTokens(p, found[cols.length - 1 - k]))) {
+				for (const c of model) {
+					const attrs = cleanAttrs({ ...c.attrs, className: tokens(c.attrs?.className).filter((t) => !isShift(t)).join(' ') });
+					if (attrs) c.attrs = attrs;
+					else delete c.attrs;
+				}
+				order = model;
+				reverse = true;
+			}
+		}
 		const attrs = cleanAttrs(readAttrs(el, mapper.toNeutral(rest).join(' ')));
-		const row: Row = { id: uid('r'), kind: 'grid', cols };
+		const row: Row = { id: uid('r'), kind: 'grid', cols: order };
 		if (attrs) row.attrs = attrs;
+		if (reverse) row.reverse = true;
 		return row;
 	}
 
@@ -299,11 +399,11 @@ export function createGridConverter(config: GridConfig | ((columns: number) => G
 		return body;
 	}
 
-	function renderCol(col: Col, markers: boolean, own: Col = col): string {
+	function renderCol(col: Col, markers: boolean, own: Col = col, shift: string[] = []): string {
 		const tag = col.attrs?.tag || 'div';
 		let body = col.kind === 'raw' ? wrapRaw(col.html, markers) : richBody(own);
 		if (col.markdown && col.kind === 'rich' && markers) body = `\t\t${MD_MARK}${body ? '\n' + body : ''}`;
-		const open = `\t<${tag}${attrString(colClass(col), col.attrs)}>`;
+		const open = `\t<${tag}${attrString(colClass(col, shift), col.attrs)}>`;
 		return body ? `${open}\n${body}\n\t</${tag}>` : `${open}</${tag}>`;
 	}
 
@@ -314,10 +414,14 @@ export function createGridConverter(config: GridConfig | ((columns: number) => G
 			.map((row) => {
 				if (row.kind === 'raw') return wrapRaw(row.raw ?? '', markers);
 				const tag = row.attrs?.tag || 'div';
-				const cols = row.cols
-					.map((c) => renderCol(from === columns ? c : { ...c, span: scaleSpan(c.span, from, columns) }, markers, c))
-					.join('\n');
-				return `<${tag}${attrString(rowClass(row), row.attrs)}>\n${cols}\n</${tag}>`;
+				const cols = from === columns ? row.cols : row.cols.map((c) => ({ ...c, span: scaleSpan(c.span, from, columns) }));
+				let out = cols.map((col, i) => ({ col, own: row.cols[i], shift: [] as string[] }));
+				// Float grids: stacked last first by writing the columns last first
+				const bp = row.reverse && rev?.shift ? reverseAt(cols) : null;
+				const plan = bp ? shiftPlan(cols, bp) : null;
+				if (plan) out = out.map((o, i) => ({ ...o, shift: plan[i] })).reverse();
+				const body = out.map((o) => renderCol(o.col, markers, o.own, o.shift)).join('\n');
+				return `<${tag}${attrString(rowClass(row, cols), row.attrs)}>\n${body}\n</${tag}>`;
 			})
 			.join('\n');
 	}
@@ -336,8 +440,10 @@ export function createGridConverter(config: GridConfig | ((columns: number) => G
 		detect,
 		parse,
 		render,
-		rowClass,
-		colClass,
+		rowClass: (row: Row) => rowClass(row),
+		colClass: (col: Col) => colClass(col),
+		reverseAt: (row: Row) => (row.kind === 'grid' ? reverseAt(row.cols) : null),
+		canvasCss,
 		toFramework: mapper.toFramework,
 		toNeutral: mapper.toNeutral,
 		mapHtml,

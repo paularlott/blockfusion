@@ -29,6 +29,15 @@ export const foundation6 = createGridConverter({
 		}),
 		base12Implicit: true,
 	},
+	// The XY grid is flex (xlarge and xxlarge classes need $breakpoint-classes, as for the spans)
+	reverse: {
+		row: {
+			sm: ['flex-dir-column-reverse', 'medium-flex-dir-row'],
+			md: ['flex-dir-column-reverse', 'large-flex-dir-row'],
+			lg: ['flex-dir-column-reverse', 'xlarge-flex-dir-row'],
+			xl: ['flex-dir-column-reverse', 'xxlarge-flex-dir-row'],
+		},
+	},
 	// responsive-embed is 4:3; widescreen is 16:9
 	embed: { wrapper: ['responsive-embed'], ratios: { '16x9': ['widescreen'], '4x3': [] }, style: { '1x1': 'padding-bottom: 100%', '9x16': 'padding-bottom: 177.78%' } },
 	utilities: {

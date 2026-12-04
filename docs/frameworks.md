@@ -4,7 +4,7 @@ The editor holds content as a neutral model:
 
 ```ts
 interface Doc  { rows: Row[]; columns?: number }   // grid size, default 12
-interface Row  { id; kind: 'grid' | 'raw'; cols: Col[]; raw?: string; attrs? }
+interface Row  { id; kind: 'grid' | 'raw'; cols: Col[]; raw?: string; attrs?; reverse?: boolean }
 interface Col  { id; kind: 'rich' | 'raw'; span: Span; html: string; attrs? }
 interface Span { base: number; sm?; md?; lg?; xl?; xxl? }   // 1..columns
 ```
@@ -35,6 +35,36 @@ The CSS grid converter needs a stylesheet:
   that fit their column and `bf-img-left`, `bf-img-right` and `bf-img-center` for aligned images.
   Everything else,
   including the `bf-btn` button classes, comes from the site's own CSS.
+
+## Stacking order
+
+On a narrow screen a row's columns stack one above the other, first column on top. **Row settings**
+can put the last column on top instead (`reverse: true` on the row): right to left becomes top to
+bottom. Side by side, the columns keep their order.
+
+A row stacks below the first breakpoint where one of its columns is narrower than the grid, and
+only if every column is full width at `base`. A row that never stacks (one column, or columns side
+by side at every width) has nothing to reverse, and the setting says so. Each framework writes it
+in its own classes:
+
+| Converter | Reversed below md |
+| --- | --- |
+| `fusioncss` | `row flex-column-reverse flex-m-row` |
+| `bootstrap5` | `row flex-column-reverse flex-md-row` |
+| `bootstrap6` | `row flex-column-reverse md:flex-row` |
+| `foundation6` | `grid-x … flex-dir-column-reverse large-flex-dir-row` |
+| `tailwind` | `grid … max-md:flex max-md:flex-col-reverse` (Tailwind 3.2 or later) |
+| `cssgrid` | `bf-grid bf-reverse-below-md` (from the grid stylesheet) |
+| `bootstrap3`, `foundation5` | the columns written last first, put back side by side with `col-md-push-N` / `col-md-pull-N` (`large-push-N` / `large-pull-N`) |
+
+Bootstrap 3 and Foundation 5 grids are floats, which stack in source order, so push and pull are
+the only way. They can't put back a row whose columns wrap onto a second line side by side; such
+a row keeps its order. Bootstrap 3's familiar main-first pattern (`col-md-9 col-md-push-3`,
+`col-md-3 col-md-pull-9`) loads as a reversed row.
+
+Loading reads the classes back only when they are exactly what the editor would write for that
+row, so other uses of them stay as the row's or column's own classes. The canvas shows the
+stacked order at narrow widths.
 
 ## Link styles
 
@@ -213,6 +243,22 @@ BlockFusion.registerConverter(BlockFusion.createGridConverter({
 
 `parseSpan(token)` returns `{ bp, n }` or `null`.
 
+To support the stacking order, add `reverse`. A flex or CSS grid gives the row's classes for each
+breakpoint the columns go side by side at; a float grid gives push and pull classes instead:
+
+```js
+reverse: { row: { md: ['flex-column-reverse', 'flex-md-row'] /* sm, lg, ... */ } }
+// or
+reverse: {
+	shift: {
+		push: (bp, n) => `push-${bp}-${n}`,
+		pull: (bp, n) => `pull-${bp}-${n}`,
+		parse: (t) => { const m = /^(push|pull)-(sm|md|lg)-(\d+)$/.exec(t); return m && { bp: m[2], n: +m[3], pull: m[1] === 'pull' }; },
+		widths: { sm: 768, md: 992, lg: 1200 },   // min widths, so the canvas can show the stacked order
+	},
+}
+```
+
 You can also implement the full interface yourself:
 
 ```ts
@@ -223,6 +269,8 @@ interface Converter {
 	render(doc: Doc, opts?: { rawMarkers?: boolean }): string;
 	rowClass(row: Row): string;
 	colClass(col: Col): string;
+	reverseAt?(row: Row): Breakpoint | null;       // below which the row can stack last first
+	canvasCss?: string;                               // canvas-only CSS for this framework
 	toFramework(tokens: string[]): string[];
 	toNeutral(tokens: string[]): string[];
 	mapHtml(html: string, direction: 'out' | 'in'): string;
