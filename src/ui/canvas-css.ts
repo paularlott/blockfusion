@@ -32,7 +32,7 @@ export const CANVAS_CSS = `
 /* Clear of the editor's sticky toolbar when brought into view (WCAG 2.4.11) */
 [data-bf-row], [data-bf-col] > .bf-col-content, .bf-handle, .bf-cbtn { scroll-margin-top: calc(var(--bf-cover-top, 0px) + 12px); }
 /* An empty column (no text, images or media; kept current by the canvas): outlined, with a prompt */
-[data-bf-col] > .bf-col-content.bf-is-empty { outline: 1px dashed var(--bf-c-line); }
+[data-bf-col] > .bf-col-content.bf-is-empty { outline: 1px dashed var(--bf-c-line); margin-block: var(--bf-empty-gap, 0px); }
 [data-bf-col] > .bf-col-content.bf-is-empty::before {
 	content: attr(data-placeholder); position: absolute; inset: 0 auto auto 0.25em; pointer-events: none;
 	color: var(--bf-c-muted); font: italic 15px/1.4 system-ui, sans-serif;

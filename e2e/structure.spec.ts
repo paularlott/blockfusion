@@ -132,3 +132,26 @@ test("a column keeps the space below its text that it has above it, empty or not
 		{ empty: false, top: 16, bottom: 16, inside: true },
 	]);
 });
+
+test("an empty column's typing line has the same space above and below it, in the editor only", async ({ page }) => {
+	// A framework whose paragraphs have no top margin (fusionCSS: margin 0 0 1rem)
+	const html = '<div class="row"><div class="span-t12"><p><br></p></div></div>';
+	await setup(page, { converter: 'fusioncss', stylesheets: ['../demo/vendor/fusioncss.min.css'], bodyClass: '' }, html);
+	const frame = await canvasFrame(page);
+	const gaps = () =>
+		frame.evaluate(() => {
+			const x = document.querySelector<HTMLElement>('[data-bf-col] > .bf-col-content')!;
+			const col = x.parentElement!.getBoundingClientRect();
+			const r = x.getBoundingClientRect();
+			return { empty: x.classList.contains('bf-is-empty'), top: Math.round(r.top - col.top), bottom: Math.round(col.bottom - r.bottom) };
+		});
+	expect(await gaps()).toEqual({ empty: true, top: 16, bottom: 16 });
+	// Typed into, it takes the framework's own spacing
+	await frame.locator('[data-bf-col] > .bf-col-content').first().click();
+	await page.keyboard.type('Hello');
+	await expect.poll(gaps).toEqual({ empty: false, top: 0, bottom: 16 });
+	// Nothing of it is saved
+	const out = await page.evaluate(() => (window as any).ed.getHTML() as string);
+	expect(out).not.toContain('--bf-empty-gap');
+	expect(out).toContain('Hello');
+});

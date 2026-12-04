@@ -71,6 +71,10 @@ All notable changes to BlockFusion are recorded here. The format follows
 
 ### Changed
 
+- An empty column's typing line sits evenly in its row: the editor gives it its paragraph's larger
+  margin above and below. Most frameworks give a paragraph no top margin, so a new row's empty
+  boxes sat against the top of the row. Only the editor's view changes; typing returns the column
+  to the framework's own spacing, and nothing is saved.
 - The toolbar's default order groups like tools together: Text colour and Highlight follow Underline;
   Align leads the lists group instead of standing alone; Insert sits with Link and Image; Dictate and
   Read aloud join Find, Outline and HTML source; Preview and Full screen form a view group; Help is
