@@ -175,7 +175,7 @@ test("an empty column of nested wrappers keeps its typing line, with a paragraph
 	expect(out).not.toContain('aria-hidden');
 });
 
-test("a column holding only a spacer is content: the spacer's height, no prompt or empty spacing", async ({ page }) => {
+test("a column holding only a spacer is content: the spacer's height, outlined and shaded, no prompt or empty spacing", async ({ page }) => {
 	// An old content builder spacer, sized by the site's stylesheet
 	const html = '<div class="row"><div class="span-t12"><div class="spacer height-20"></div></div></div>' + '<div class="row"><div class="span-t12"><p>Some text</p></div></div>';
 	await setup(page, { converter: 'fusioncss', stylesheets: ['../demo/vendor/fusioncss.min.css'], bodyClass: '', canvasCss: '.spacer { width: 100%; } .height-20 { height: 20px; }' }, html);
@@ -183,9 +183,11 @@ test("a column holding only a spacer is content: the spacer's height, no prompt 
 	const box = () =>
 		frame.evaluate(() => {
 			const x = document.querySelector<HTMLElement>('[data-bf-col] > .bf-col-content')!;
-			return { empty: x.classList.contains('bf-is-empty'), height: Math.round(x.getBoundingClientRect().height), gap: x.style.getPropertyValue('--bf-empty-gap'), prompt: getComputedStyle(x, '::before').content };
+			const cs = getComputedStyle(x);
+			return { empty: x.classList.contains('bf-is-empty'), height: Math.round(x.getBoundingClientRect().height), gap: x.style.getPropertyValue('--bf-empty-gap'), prompt: getComputedStyle(x, '::before').content, outline: cs.outlineStyle, shaded: cs.backgroundImage.includes('gradient') };
 		});
-	await expect.poll(box).toEqual({ empty: false, height: 20, gap: '', prompt: 'none' });
+	// Shown at its own height, outlined and shaded so the row can be seen
+	await expect.poll(box).toEqual({ empty: false, height: 20, gap: '', prompt: 'none', outline: 'dashed', shaded: true });
 	// Saved as it was
 	const out = await page.evaluate(() => (window as any).ed.getHTML() as string);
 	expect(out).toContain('<div class="spacer height-20"></div>');

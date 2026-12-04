@@ -1134,7 +1134,11 @@ export function isEmptyContent(content: Element): boolean {
 }
 
 function markEmpty(content: HTMLElement): void {
-	content.classList.toggle('bf-is-empty', isEmptyContent(content) && !hasSizedBox(content));
+	const empty = isEmptyContent(content);
+	const sized = empty && hasSizedBox(content);
+	content.classList.toggle('bf-is-empty', empty && !sized);
+	// Only a spacer: shown at its own height, outlined and shaded so the row can be seen and picked
+	content.classList.toggle('bf-is-spacer', sized);
 }
 
 /**

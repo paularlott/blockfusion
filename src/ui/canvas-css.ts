@@ -34,6 +34,11 @@ export const CANVAS_CSS = `
 [data-bf-row], [data-bf-col] > .bf-col-content, .bf-handle, .bf-cbtn { scroll-margin-top: calc(var(--bf-cover-top, 0px) + 12px); }
 /* An empty column (no text, images or media; kept current by the canvas): outlined, with a prompt */
 [data-bf-col] > .bf-col-content.bf-is-empty { outline: 1px dashed var(--bf-c-line); margin-block: var(--bf-empty-gap, 0px); }
+/* A column holding only a spacer: its own height, outlined like an empty column and lightly shaded, with no prompt */
+[data-bf-col] > .bf-col-content.bf-is-spacer {
+	outline: 1px dashed var(--bf-c-line);
+	background-image: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--bf-c-line) 40%, transparent) 6px 7px);
+}
 [data-bf-col] > .bf-col-content.bf-is-empty::before {
 	content: attr(data-placeholder); position: absolute; inset: 0 auto auto 0.25em; pointer-events: none;
 	color: var(--bf-c-muted); font: italic 15px/1.4 system-ui, sans-serif;
