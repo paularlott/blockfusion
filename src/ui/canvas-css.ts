@@ -21,7 +21,10 @@ export const CANVAS_CSS = `
 [data-bf-row]:hover, [data-bf-row].bf-active, [data-bf-row]:focus-within { outline-color: var(--bf-c-line); }
 [data-bf-col] { position: relative !important; outline: 1px dashed transparent; outline-offset: -1px; }
 [data-bf-col]:hover, [data-bf-col].bf-active { outline-color: var(--bf-c-line); }
-[data-bf-col] > .bf-col-content { position: relative; min-height: 1.6em; outline: 1px dotted transparent; outline-offset: 1px; border-radius: 2px; }
+/* The outline inside the content's box: an empty column's content reaches the row's edges, so one outside it would cross the row's outline */
+[data-bf-col] > .bf-col-content { position: relative; min-height: 1.6em; outline: 1px dotted transparent; outline-offset: -1px; border-radius: 2px; }
+/* A line's height only while it holds nothing (or one empty element, an author's <p></p>, which has no height of its own): with content, a min-height taller than it (a site whose paragraphs have line-height normal) keeps the last block's bottom margin from collapsing out, so the column lost the space below it that it has above it and on the page */
+[data-bf-col] > .bf-col-content:has(> *):not(:has(> :only-child:empty)) { min-height: 0; }
 /* The typing area shows on hover; the column's empty space also takes clicks (see Editor.onCanvasPointerDown) */
 [data-bf-col]:hover > .bf-col-content { outline-color: var(--bf-c-line); }
 /* Two tones, so the ring shows on any row background, light or dark (WCAG 1.4.11) */
@@ -237,7 +240,7 @@ img.bf-selected { outline: 3px solid var(--bf-c-ring); outline-offset: 2px; }
 .bf-canvas-dark .bf-skin-contrast { --bf-c-accent: #ffffff; --bf-c-accent-ink: #000000; --bf-c-ring: #ffffff; --bf-c-muted: #ffffff; --bf-c-line: #ffffff; --bf-c-halo: #000000; }
 .bf-skin-contrast [data-bf-row]:hover, .bf-skin-contrast [data-bf-row].bf-active, .bf-skin-contrast [data-bf-row]:focus-within { outline: 2px solid var(--bf-c-line); outline-offset: 2px; box-shadow: 0 0 0 6px var(--bf-c-halo); }
 .bf-skin-contrast [data-bf-col]:hover, .bf-skin-contrast [data-bf-col].bf-active { outline: 2px solid var(--bf-c-line); outline-offset: -2px; box-shadow: inset 0 0 0 4px var(--bf-c-halo); }
-.bf-skin-contrast [data-bf-col]:hover > .bf-col-content, .bf-skin-contrast [data-bf-col] > .bf-col-content.bf-is-empty { outline: 2px dashed var(--bf-c-line); outline-offset: 1px; }
+.bf-skin-contrast [data-bf-col]:hover > .bf-col-content, .bf-skin-contrast [data-bf-col] > .bf-col-content.bf-is-empty { outline: 2px dashed var(--bf-c-line); outline-offset: -2px; }
 .bf-skin-contrast [data-bf-col] > .bf-col-content:focus { outline-color: transparent; box-shadow: 0 0 0 2px var(--bf-c-halo), 0 0 0 5px var(--bf-c-ring), 0 0 0 7px var(--bf-c-halo); }
 .bf-skin-contrast .bf-handle, .bf-skin-contrast .bf-handle:hover { background: var(--bf-c-accent) !important; color: var(--bf-c-accent-ink) !important; box-shadow: 0 0 0 2px var(--bf-c-halo), 0 0 0 4px var(--bf-c-line) !important; }
 .bf-skin-contrast .bf-col-handle, .bf-skin-contrast .bf-gap-add { background: var(--bf-c-halo) !important; color: var(--bf-c-line) !important; box-shadow: 0 0 0 2px var(--bf-c-line), 0 0 0 4px var(--bf-c-halo) !important; }
