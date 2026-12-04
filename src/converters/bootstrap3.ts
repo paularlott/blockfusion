@@ -18,6 +18,18 @@ export const bootstrap3 = createGridConverter({
 		parseSpan: spanParser(/^col-(xs|sm|md|lg)-(\d+)$/, { xs: 'base', sm: 'sm', md: 'md', lg: 'lg' }),
 		base12Implicit: true,
 	},
+	// Floats: stacked last first by writing the columns last first, put back with push and pull
+	reverse: {
+		shift: {
+			push: (bp, n) => `col-${BP[bp]}-push-${n}`,
+			pull: (bp, n) => `col-${BP[bp]}-pull-${n}`,
+			parse(t) {
+				const m = /^col-(sm|md|lg)-(push|pull)-(\d+)$/.exec(t);
+				return m ? { bp: m[1] as 'sm' | 'md' | 'lg', n: Number(m[3]), pull: m[2] === 'pull' } : null;
+			},
+			widths: { sm: 768, md: 992, lg: 1200 },
+		},
+	},
 	embed: {
 		wrapper: ['embed-responsive'],
 		ratios: { '16x9': ['embed-responsive-16by9'], '4x3': ['embed-responsive-4by3'] },

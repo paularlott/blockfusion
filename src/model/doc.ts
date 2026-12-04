@@ -41,6 +41,18 @@ export function spanAt(span: Span, bp: Breakpoint, columns = DEFAULT_COLUMNS): n
 	return columns;
 }
 
+/**
+ * The breakpoint from which a row's columns sit side by side, having been
+ * stacked (each full width) below it: the smallest of `bps` at which one of
+ * them is narrower than the grid. Null when the row never stacks (a single
+ * column, columns side by side at every width, or full width at every one).
+ */
+export function stackBreakpoint(cols: Col[], bps: readonly Breakpoint[] = BREAKPOINTS, columns = DEFAULT_COLUMNS): Breakpoint | null {
+	if (cols.length < 2 || cols.some((c) => spanAt(c.span, 'base', columns) < columns)) return null;
+	for (const bp of bps) if (bp !== 'base' && cols.some((c) => spanAt(c.span, bp, columns) < columns)) return bp;
+	return null;
+}
+
 /** A span counted in `from` columns, counted in `to` columns instead. */
 export function scaleSpan(span: Span, from: number, to: number): Span {
 	if (from === to) return { ...span };

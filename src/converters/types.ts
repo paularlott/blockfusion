@@ -49,6 +49,13 @@ export interface Converter {
 	/** Full class attribute for a column element (span classes plus the column's own). */
 	colClass(col: Col): string;
 	/**
+	 * The breakpoint below which this row's columns are stacked, when they can
+	 * be stacked last first (`Row.reverse`) in this framework; otherwise null.
+	 */
+	reverseAt?(row: Row): Breakpoint | null;
+	/** CSS the canvas adds for this framework (never written to the page). */
+	canvasCss?: string;
+	/**
 	 * Inline style the editor adds to an aligned image, for what the
 	 * framework's classes leave out (the margin beside a float when it has no
 	 * spacing utilities). Undefined: the neutral classes styled inline.

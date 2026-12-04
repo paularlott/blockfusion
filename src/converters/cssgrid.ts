@@ -42,6 +42,8 @@ export function cssGridStylesheet(columns = 12): string {
 		`.bf-embed{position:relative;aspect-ratio:16/9}.bf-embed-4x3{aspect-ratio:4/3}.bf-embed-1x1{aspect-ratio:1/1}.bf-embed-9x16{aspect-ratio:9/16}.bf-embed>iframe{position:absolute;inset:0;width:100%;height:100%;border:0}`,
 		`@media (max-width:${WIDTHS[0][1] - 0.02}px){.bf-hidden-xs{display:none!important}}`,
 	];
+	// Stacked last first below a breakpoint (the row's bf-reverse-below-*)
+	for (const [name, min] of WIDTHS) out.push(`@media (max-width:${min - 0.02}px){.bf-grid.bf-reverse-below-${name}{display:flex;flex-direction:column-reverse}}`);
 	WIDTHS.forEach(([name, min], i) => {
 		const next = WIDTHS[i + 1];
 		out.push(`@media (min-width:${min}px){${spans(name, columns)}}`);
@@ -63,6 +65,9 @@ export const cssgrid = createGridConverter((columns) => ({
 		spanClass: (bp, n) => `bf-${BP[bp]}-${n}`,
 		parseSpan: spanParser(/^bf-(col|sm|md|lg|xl|xxl)-(\d+)$/, { col: 'base', sm: 'sm', md: 'md', lg: 'lg', xl: 'xl', xxl: 'xxl' }),
 		base12Implicit: true,
+	},
+	reverse: {
+		row: { sm: ['bf-reverse-below-sm'], md: ['bf-reverse-below-md'], lg: ['bf-reverse-below-lg'], xl: ['bf-reverse-below-xl'], xxl: ['bf-reverse-below-xxl'] },
 	},
 	utilities: {
 		// Layout only: tables are left to the site

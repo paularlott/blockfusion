@@ -9,7 +9,7 @@ import { createGridConverter, spanParser } from './grid';
 export const bootstrap5 = createGridConverter({
 	id: 'bootstrap5',
 	name: 'Bootstrap 5',
-	signature: /class="[^"]*\b(col-\d|col-auto|d-(sm-|md-|lg-)?(none|block)|btn-secondary|g[xy]?-\d|offset-\d)/,
+	signature: /class="[^"]*\b(col-\d|col-auto|d-(sm-|md-|lg-)?(none|block)|btn-secondary|g[xy]?-\d|offset-\d|flex-(sm|md|lg|xl|xxl)-row)/,
 	breakpoints: ['base', 'sm', 'md', 'lg', 'xl', 'xxl'],
 	siteTheme: { attribute: 'data-bs-theme', light: 'light', dark: 'dark' },
 	row: { tokens: ['row'] },
@@ -17,6 +17,15 @@ export const bootstrap5 = createGridConverter({
 		spanClass: (bp, n) => (bp === 'base' ? `col-${n}` : `col-${bp}-${n}`),
 		parseSpan: spanParser(/^col-(?:(sm|md|lg|xl|xxl)-)?(\d+)$/, { '': 'base', sm: 'sm', md: 'md', lg: 'lg', xl: 'xl', xxl: 'xxl' }),
 		base12Implicit: true,
+	},
+	reverse: {
+		row: {
+			sm: ['flex-column-reverse', 'flex-sm-row'],
+			md: ['flex-column-reverse', 'flex-md-row'],
+			lg: ['flex-column-reverse', 'flex-lg-row'],
+			xl: ['flex-column-reverse', 'flex-xl-row'],
+			xxl: ['flex-column-reverse', 'flex-xxl-row'],
+		},
 	},
 	// A custom shape is the documented --bs-aspect-ratio
 	embed: { wrapper: ['ratio'], ratios: { '16x9': ['ratio-16x9'], '4x3': ['ratio-4x3'], '1x1': ['ratio-1x1'] }, style: { '9x16': '--bs-aspect-ratio: 177.78%' } },

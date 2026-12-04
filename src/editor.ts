@@ -157,6 +157,11 @@ export function matchShortcut(shortcut: string, e: KeyboardEvent): boolean {
 	return e.code === code || (e.code === '' && e.key.toLowerCase() === key.toLowerCase());
 }
 
+/** The grid CSS the canvas needs: the framework's own grid if it has no host stylesheet, and any canvas-only rules. */
+function gridCss(conv: Converter): string {
+	return [conv.stylesheet, conv.canvasCss].filter(Boolean).join('\n');
+}
+
 export class Editor {
 	readonly root: HTMLElement;
 	readonly options: ResolvedOptions;
@@ -385,7 +390,7 @@ export class Editor {
 
 		this.ready = this.canvas.ready.then(() => {
 			if (this.destroyed) return;
-			this.canvas.setGridStylesheet(this.converter.stylesheet ?? '');
+			this.canvas.setGridStylesheet(gridCss(this.converter));
 			this.renderCanvas();
 			this.syncScrollMargin();
 			this.isReady = true;
@@ -509,7 +514,7 @@ export class Editor {
 		this.doc = clone(this.fitDoc(this.doc));
 		if (opts.stylesheets) this.setStylesheets(opts.stylesheets);
 		if (opts.bodyClass !== undefined) this.setBodyClass(opts.bodyClass);
-		this.canvas.setGridStylesheet(conv.stylesheet ?? '');
+		this.canvas.setGridStylesheet(gridCss(conv));
 		this.refreshSiteTheme();
 		this.renderCanvas();
 		this.announce(`Framework changed to ${conv.name}`);
