@@ -16,7 +16,8 @@ export const CANVAS_CSS = `
 /* 32px at the top: room for the first row's "+" above it */
 .bf-root { position: relative; padding: 32px 0 8px 40px; min-height: 120px; }
 .bf-root.bf-root-empty { padding-left: 16px; padding-right: 16px; }
-[data-bf-row] { position: relative !important; outline: 1px dashed transparent; outline-offset: 2px; }
+/* Inside the row's box: rows sit edge to edge, so an outline outside it would cross into the next row */
+[data-bf-row] { position: relative !important; outline: 1px dashed transparent; outline-offset: -1px; }
 [data-bf-row]:hover, [data-bf-row].bf-active, [data-bf-row]:focus-within { outline-color: var(--bf-c-line); }
 [data-bf-col] { position: relative !important; outline: 1px dashed transparent; outline-offset: -1px; }
 [data-bf-col]:hover, [data-bf-col].bf-active { outline-color: var(--bf-c-line); }
@@ -87,13 +88,14 @@ export const CANVAS_CSS = `
 html.bf-moving, html.bf-moving * { cursor: grabbing !important; user-select: none !important; -webkit-user-select: none !important; }
 html.bf-resizing, html.bf-resizing * { cursor: col-resize !important; user-select: none !important; -webkit-user-select: none !important; }
 
-/* Column resize grip: a 24px wide strip on the boundary with the next column, with a slim bar.
+/* Column resize grip: a 24px wide strip on the boundary with the next column, with a slim bar
+   (centred in the space between the two when the framework spaces columns with a gap: --bf-grip-gap, set by the canvas).
    Mouse and touch only (aria-hidden); the column menu and Alt+Shift+arrows resize from the keyboard. */
 .bf-col-grip {
 	all: unset; box-sizing: border-box; display: block !important; position: absolute !important; z-index: 15;
 	/* Clear of the row's top and bottom edges, where the column handles and "+" buttons are,
 	   but never shorter than 24px: a one-line column has its grip centred */
-	top: clamp(0px, calc(50% - 12px), 16px) !important; bottom: clamp(0px, calc(50% - 12px), 16px) !important; right: -12px !important; left: auto !important; width: 24px !important; height: auto !important;
+	top: clamp(0px, calc(50% - 12px), 16px) !important; bottom: clamp(0px, calc(50% - 12px), 16px) !important; right: calc(-12px - var(--bf-grip-gap, 0px)) !important; left: auto !important; width: 24px !important; height: auto !important;
 	margin: 0 !important; padding: 0 !important; cursor: col-resize !important; touch-action: none; user-select: none; -webkit-user-select: none;
 	opacity: 0; pointer-events: none;
 }
