@@ -540,6 +540,9 @@ export class Canvas {
 		const tag = row.attrs?.tag || 'div';
 		const el = hIn(d, tag, { 'data-bf-row': row.id, className: conv.rowClass(row) });
 		this.applyAttrs(el, row.attrs);
+		// Stacked last first: the breakpoint below which it applies (float grids show it with canvasCss)
+		const below = row.reverse ? conv.reverseAt?.(row) : null;
+		if (below) el.setAttribute('data-bf-reverse', below);
 		el.append(this.handle('row', `${label}: actions`, row.id), ...this.gapButtons(row.id, i));
 		const m = row.cols.length;
 		row.cols.forEach((col, j) => el.append(this.renderCol(row, col, i, j, m, conv)));

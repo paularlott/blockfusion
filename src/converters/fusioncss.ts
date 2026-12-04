@@ -20,6 +20,15 @@ export const fusioncss = createGridConverter({
 		parseSpan: spanParser(/^span-([tsmlx])(\d+)$/, { t: 'base', s: 'sm', m: 'md', l: 'lg', x: 'xl' }),
 		base12Implicit: true,
 	},
+	// Rows are flex: stacked last first, side by side from a breakpoint up
+	reverse: {
+		row: {
+			sm: ['flex-column-reverse', 'flex-s-row'],
+			md: ['flex-column-reverse', 'flex-m-row'],
+			lg: ['flex-column-reverse', 'flex-l-row'],
+			xl: ['flex-column-reverse', 'flex-x-row'],
+		},
+	},
 	// fusionCSS's responsive embed (16:9 unless told); other shapes as an inline padding
 	embed: { wrapper: ['embed-responsive'], ratios: { '16x9': ['responsive-16by9'], '4x3': ['responsive-4by3'] }, style: { '1x1': 'padding-bottom: 100%', '9x16': 'padding-bottom: 177.78%' } },
 	utilities: {

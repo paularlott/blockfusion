@@ -31,6 +31,21 @@ export const foundation5 = createGridConverter({
 		}),
 		base12Implicit: true,
 	},
+	// Floats: stacked last first by writing the columns last first, put back with push and pull
+	reverse: {
+		shift: {
+			push: (bp, n) => `${BP[bp]}-push-${n}`,
+			pull: (bp, n) => `${BP[bp]}-pull-${n}`,
+			parse(t) {
+				const m = /^(medium|large|xlarge)-(push|pull)-(\d+)$/.exec(t);
+				const bp = m ? ({ medium: 'sm', large: 'md', xlarge: 'lg' } as const)[m[1] as 'medium' | 'large' | 'xlarge'] : null;
+				return m && bp ? { bp, n: Number(m[3]), pull: m[2] === 'pull' } : null;
+			},
+			// 40.0625em, 64.0625em and 90.0625em
+			widths: { sm: 641, md: 1025, lg: 1441 },
+			lastFloatsRight: true,
+		},
+	},
 	// flex-video is 4:3 (room for controls above); widescreen is 16:9
 	embed: { wrapper: ['flex-video'], ratios: { '16x9': ['widescreen'], '4x3': [] }, style: { '1x1': 'padding-bottom: 100%', '9x16': 'padding-bottom: 177.78%' } },
 	utilities: {

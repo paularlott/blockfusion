@@ -80,6 +80,12 @@ export interface Row {
 	cols: Col[];
 	raw?: string;
 	attrs?: Attrs;
+	/**
+	 * When the columns stack on narrow screens, the last one goes on top
+	 * (right to left becomes top to bottom). Side by side they keep their
+	 * order. See `stackBreakpoint` for when a row stacks.
+	 */
+	reverse?: boolean;
 }
 
 export interface Doc {
