@@ -149,6 +149,12 @@ All notable changes to BlockFusion are recorded here. The format follows
 
 ### Fixed
 
+- An empty column's outline (and a column's outline on hover) is drawn inside its content, so it no
+  longer reaches 1 to 2px past the row's outline at the top and bottom of the row.
+- A column keeps the space below its last paragraph, as on the page. Where a site's paragraphs are
+  shorter than the typing line (`line-height: normal`), the column's minimum height swallowed the
+  paragraph's bottom margin, so an empty column's box had space above it and none below, and rows
+  were shorter than on the page. The minimum height now applies only while a column is empty.
 - The column resize bar sits in the middle of the space between two columns in frameworks that
   space columns with a CSS gap (Bootstrap 6, Tailwind, CSS grid), not on the left column's edge.
 - The dashed outline on the current row is drawn just inside the row, so it no longer crosses 3px into

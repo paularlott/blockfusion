@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ROW, TWO_COLS, doc, setup } from './helpers';
+import { ROW, TWO_COLS, canvasFrame, doc, setup } from './helpers';
 
 const THREE = ROW('<p>Row one</p>') + ROW('<p>Row two</p>') + ROW('<p>Row three</p>');
 const texts = async (page: Page) => (await doc(page)).rows.map((r: any) => r.cols[0].html.replace(/<[^>]+>/g, '').trim());
@@ -111,4 +111,24 @@ test("a host page's fieldset and legend styles don't break the Add row dialog", 
 	const legend = (await dialog.locator('.bf-fieldset > legend').boundingBox())!;
 	const first = (await dialog.locator('.bf-layout').first().boundingBox())!;
 	expect(legend.y + legend.height).toBeLessThanOrEqual(first.y + 1);
+});
+
+test("a column keeps the space below its text that it has above it, empty or not, and its outline stays inside the row", async ({ page }) => {
+	// A site whose paragraphs have margins top and bottom and line-height: normal (shorter than the typing line)
+	const html = '<div class="bf-grid"><div class="bf-col-6"><p><br></p></div><div class="bf-col-6"><p>Some text</p></div></div>';
+	await setup(page, { converter: 'cssgrid', stylesheets: [], canvasCss: 'p { margin: 16px 0; line-height: normal; }' }, html);
+	const frame = await canvasFrame(page);
+	const gaps = await frame.evaluate(() => {
+		const row = document.querySelector('[data-bf-row]')!.getBoundingClientRect();
+		return Array.from(document.querySelectorAll('[data-bf-col] > .bf-col-content')).map((x) => {
+			const r = x.getBoundingClientRect();
+			const cs = getComputedStyle(x);
+			const ring = parseFloat(cs.outlineOffset) + parseFloat(cs.outlineWidth);
+			return { empty: x.classList.contains('bf-is-empty'), top: Math.round(r.top - row.top), bottom: Math.round(row.bottom - r.bottom), inside: r.top - ring >= row.top - 0.5 && r.bottom + ring <= row.bottom + 0.5 };
+		});
+	});
+	expect(gaps).toEqual([
+		{ empty: true, top: 16, bottom: 16, inside: true },
+		{ empty: false, top: 16, bottom: 16, inside: true },
+	]);
 });
