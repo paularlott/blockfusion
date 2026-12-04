@@ -153,6 +153,10 @@ All notable changes to BlockFusion are recorded here. The format follows
 
 ### Fixed
 
+- A column holding only an element the site's stylesheets give a height, with nothing in it (an
+  old content builder spacer, `<div class="spacer height-20">`), is no longer shown as an empty
+  column: it takes the spacer's height, as on the page, without the "Type here…" prompt and the
+  empty column's spacing.
 - An empty column made of empty wrappers (an imported page's nested rows and columns, with no
   line in them) keeps its typing line's height and has a paragraph's space above and below it,
   so its "Type here…" prompt no longer overlaps the row below.
