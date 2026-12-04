@@ -23,8 +23,8 @@ export const CANVAS_CSS = `
 [data-bf-col]:hover, [data-bf-col].bf-active { outline-color: var(--bf-c-line); }
 /* The outline inside the content's box: an empty column's content reaches the row's edges, so one outside it would cross the row's outline */
 [data-bf-col] > .bf-col-content { position: relative; min-height: 1.6em; outline: 1px dotted transparent; outline-offset: -1px; border-radius: 2px; }
-/* A line's height only while it holds nothing (or one empty element, an author's <p></p>, which has no height of its own): with content, a min-height taller than it (a site whose paragraphs have line-height normal) keeps the last block's bottom margin from collapsing out, so the column lost the space below it that it has above it and on the page */
-[data-bf-col] > .bf-col-content:has(> *):not(:has(> :only-child:empty)) { min-height: 0; }
+/* A line's height only while it holds nothing (or one empty element, an author's <p></p>, or empty wrappers with no line in them, an imported page's nested rows, which have no height of their own): with content, a min-height taller than it (a site whose paragraphs have line-height normal) keeps the last block's bottom margin from collapsing out, so the column lost the space below it that it has above it and on the page */
+[data-bf-col] > .bf-col-content:has(> *):not(:has(> :only-child:empty)):not(.bf-is-empty:not(:has(br))) { min-height: 0; }
 /* The typing area shows on hover; the column's empty space also takes clicks (see Editor.onCanvasPointerDown) */
 [data-bf-col]:hover > .bf-col-content { outline-color: var(--bf-c-line); }
 /* Two tones, so the ring shows on any row background, light or dark (WCAG 1.4.11) */

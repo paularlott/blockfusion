@@ -153,6 +153,9 @@ All notable changes to BlockFusion are recorded here. The format follows
 
 ### Fixed
 
+- An empty column made of empty wrappers (an imported page's nested rows and columns, with no
+  line in them) keeps its typing line's height and has a paragraph's space above and below it,
+  so its "Type here…" prompt no longer overlaps the row below.
 - An empty column's outline (and a column's outline on hover) is drawn inside its content, so it no
   longer reaches 1 to 2px past the row's outline at the top and bottom of the row.
 - A column keeps the space below its last paragraph, as on the page. Where a site's paragraphs are
