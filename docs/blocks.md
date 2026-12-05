@@ -49,6 +49,8 @@ There are three ways to supply blocks:
 
 The block list updates live, and fresh ids are assigned on insert. Use the neutral button and visibility classes so blocks look right in every framework.
 
+A block whose id is already in the list replaces the earlier one (it moves to the end of the list). To change or drop built-in blocks, turn them off with `defaultBlocks: false` and pass the ones you want in `blocks`: they are exported as `BlockFusion.DEFAULT_BLOCKS`, and `BlockFusion.placeholder(width, height, label)` gives the grey placeholder picture they use. With no blocks from any source, Block… isn't offered.
+
 The 14 built-in blocks are:
 
 - hero
