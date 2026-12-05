@@ -8,9 +8,13 @@ All notable changes to BlockFusion are recorded here. The format follows
 
 ### Added
 
-- Image classes. The image dialog has **Classes (optional)** for an image's own CSS classes,
-  separated by spaces. It lists only the author's classes: alignment, the fluid image class and
-  the editor's markers stay as they are and can't be typed in.
+- **Edit HTML…** for a row, in its handle menu beside Row settings…: the row with its grid markup,
+  as the framework writes it. Applying replaces the row as one undo step; markup for any
+  supported framework is converted, and it may become more than one row.
+- Image classes and style. The image dialog's **Size and style** (folded away for a new image,
+  open when editing one that has any) holds the width, **CSS classes** and **Inline style**. They
+  list only the author's own: alignment, size, the fluid image class and the editor's markers stay
+  as they are and can't be typed in.
 - Stacking order. **Row settings** has *When the columns stack*: **First column on top** (as
   before) or **Last column on top**, so right to left becomes top to bottom on narrow screens while
   the columns keep their order side by side. It's `reverse: true` on the row (and in blocks), and
@@ -167,6 +171,8 @@ All notable changes to BlockFusion are recorded here. The format follows
 
 ### Fixed
 
+- The fields in a folded **More** (row and column settings) were drawn with no space between them
+  in Chrome: a gap set on a `<details>` doesn't reach its contents there.
 - A row with no text shorter than a pointer target (a spacer, a rule, an empty box with a border,
   whatever classes it has) is 24px high in the editor (WCAG 2.5.8), outlined and lightly shaded, so
   it can be seen and clicked into. It is the one place the canvas is taller than the page; the

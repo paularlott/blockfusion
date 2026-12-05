@@ -6,7 +6,7 @@ import type { Editor } from '../editor';
 import { formatBlocks, normaliseBlocks } from '../converters/format';
 import { SCRIPTY } from '../converters/html';
 import { loadHTML } from '../converters/convert';
-import { codeIn, findCol } from '../model/doc';
+import { codeIn, columnsOf, findCol, scaleRows } from '../model/doc';
 import type { Row } from '../model/types';
 import { providerOf } from '../commands/embed';
 import { embedProviders } from './embeds';
@@ -47,11 +47,11 @@ export function addsFrames(ed: Editor, before: string[], after: string): boolean
 	return false;
 }
 
-export function addsCode(ed: Editor, html: string): boolean {
+export function addsCode(ed: Editor, html: string, before: Row[] = ed.doc.rows): boolean {
 	if (ed.options.codeBlocks) return false;
 	const rich = (rows: Row[]) => rows.flatMap((r) => r.cols.filter((c) => c.kind === 'rich').map((c) => c.html));
-	if (addsFrames(ed, rich(ed.doc.rows), rich(loadHTML(html, ed.converter).rows).join(''))) return true;
-	const have = codeIn(ed.doc.rows).map((c) => c.trim());
+	if (addsFrames(ed, rich(before), rich(loadHTML(html, ed.converter).rows).join(''))) return true;
+	const have = codeIn(before).map((c) => c.trim());
 	for (const c of codeIn(loadHTML(html, ed.converter).rows)) {
 		const i = have.indexOf(c.trim());
 		if (i < 0) return true;
@@ -94,6 +94,53 @@ export async function editColumnHtml(ed: Editor, colId: string): Promise<void> {
 	);
 }
 
+/**
+ * Edit one row as HTML, its grid markup included, as the active converter
+ * writes it. What's applied replaces the row, as one undo step: markup for
+ * any supported framework is converted, and it may become several rows.
+ * Focus goes back to the (first) row's handle.
+ */
+export async function editRowHtml(ed: Editor, rowId: string): Promise<void> {
+	const at = ed.doc.rows.findIndex((r) => r.id === rowId);
+	if (at < 0) return;
+	// A column open in a field of its own (Markdown): as the field has it now
+	const f = ed.field;
+	const row = ed.doc.rows[at];
+	const shown = f ? { ...row, cols: row.cols.map((c) => (c.id === f.col ? { ...c, html: f.html() } : c)) } : row;
+	const current = ed.converter.render({ columns: ed.doc.columns, rows: [shown] }, { rawMarkers: ed.options.rawMarkers });
+	const code = await codeDialog(ed, {
+		title: 'Edit row HTML',
+		label: `Row HTML (${ed.converter.name})`,
+		value: current,
+		description: 'Edit this row as HTML, with its columns. Markup for any supported framework is converted when you apply it, and it can become more than one row.',
+		submitLabel: 'Apply',
+		full: true,
+		check: (code) => {
+			if (!code.trim()) return 'Enter the row’s HTML. To remove the row, use Delete row in its menu.';
+			if (code !== current && addsCode(ed, code, [row])) return NO_CODE;
+			const parsed = loadHTML(code, ed.converter);
+			return parsed.rows.length ? null : 'This HTML has no content for a row.';
+		},
+	});
+	if (code === null || code === current) {
+		ed.canvas.focusHandle('row', rowId);
+		return;
+	}
+	const parsed = loadHTML(code, ed.converter);
+	const rows = scaleRows(parsed.rows, columnsOf(parsed), ed.columns);
+	// The first row keeps the row's id, so focus and the history can find it
+	rows[0].id = rowId;
+	ed.apply(
+		'Edit row HTML',
+		(d) => {
+			const i = d.rows.findIndex((r) => r.id === rowId);
+			if (i < 0) return false;
+			d.rows.splice(i, 1, ...rows);
+		},
+		{ focus: { kind: 'row-handle', id: rowId }, announce: rows.length > 1 ? `Row HTML applied: ${rows.length} rows` : 'Row HTML applied' },
+	);
+}
+
 export const sourcePlugin: Plugin = {
 	id: 'source',
 	install(editor) {
@@ -122,6 +169,15 @@ export const sourcePlugin: Plugin = {
 		// In the tools group, before the speech tools and the view group
 		const at = editor.toolbar.firstOf(['dictate', 'readAloud', 'sep-view']);
 		editor.addToolbarItem({ type: 'button', id: 'source', command: 'source' }, at ? { before: at } : undefined);
+		// One row as HTML: "Edit HTML…" in the row handle menu (structure plugin)
+		editor.registerCommand({
+			id: 'rowHtml',
+			label: 'Edit row HTML',
+			run: (ed, arg) => {
+				const rowId = (arg as { rowId?: string } | undefined)?.rowId ?? ed.activeRow;
+				if (rowId) return editRowHtml(ed, rowId);
+			},
+		});
 		// One text column as HTML: "Edit HTML…" in the column handle menu (structure plugin)
 		editor.registerCommand({
 			id: 'columnHtml',

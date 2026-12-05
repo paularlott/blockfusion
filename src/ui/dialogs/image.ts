@@ -1,5 +1,5 @@
 /** Insert or edit an image: media provider, upload, or URL and alt text. */
-import { applyImage, clampPercent, classNameProblem, customClassesOf, imageSizeOf, managedClassProblem, parseClassList, naturalSize, replaceImageSrc, MAX_PERCENT, MIN_PERCENT, type Natural } from '../../commands/image';
+import { applyImage, clampPercent, classNameProblem, customClassesOf, customStyleOf, imageSizeOf, managedClassProblem, parseClassList, styleProblem, naturalSize, replaceImageSrc, MAX_PERCENT, MIN_PERCENT, type Natural } from '../../commands/image';
 import type { Editor } from '../../editor';
 import type { ImageDialogAddition } from '../../types';
 import { checkbox, field, input, openDialog } from '../dialog';
@@ -47,6 +47,13 @@ export async function imageDialog(editor: Editor, opts: ImageDialogOptions = {})
 	// The author's own classes; alignment and fit stay the editor's
 	const classes = input({
 		value: existing ? customClassesOf(existing, editor.converter).join(' ') : '',
+		autocomplete: 'off',
+		autocapitalize: 'off',
+		spellcheck: 'false',
+	});
+	// The author's own inline style; the size and alignment style stay the editor's
+	const style = input({
+		value: existing ? customStyleOf(existing, editor.converter) : '',
 		autocomplete: 'off',
 		autocapitalize: 'off',
 		spellcheck: 'false',
@@ -132,8 +139,18 @@ export async function imageDialog(editor: Editor, opts: ImageDialogOptions = {})
 	const line = h('div', { className: 'bf-input-line' });
 	width.before(line);
 	line.append(width, unit);
-	const classesField = field('Classes (optional)', classes, 'Your own CSS classes, separated by spaces. Alignment is set with Align in the image bar.');
-	body.push(decorative.wrap, sizeField, classesField);
+	const classesField = field('CSS classes', classes, 'Separate classes with spaces. Alignment is set with Align in the image bar.');
+	const styleField = field('Inline style', style, 'For example: border-radius: 8px; box-shadow: 0 2px 8px rgb(0 0 0 / 0.2)');
+	// Folded away, open when they hold something (or the size was asked for)
+	const more = h(
+		'details',
+		{ className: 'bf-more-settings', open: !!(width.value.trim() || classes.value.trim() || style.value.trim() || opts.focus === 'size') },
+		h('summary', {}, 'Size and style'),
+		sizeField,
+		classesField,
+		styleField,
+	) as HTMLDetailsElement;
+	body.push(decorative.wrap, more);
 	const checks = [
 		validator(src, () => (src.value.trim() ? null : 'Enter the image address.'), { required: true }),
 		validator(alt, () => (decorative.input.checked || alt.value.trim() ? null : 'Describe the image, or tick ‘Decorative image’ if it adds nothing.'), {
@@ -155,6 +172,7 @@ export async function imageDialog(editor: Editor, opts: ImageDialogOptions = {})
 			}
 			return managedClassProblem(names, editor.converter);
 		}),
+		validator(style, () => styleProblem(style.value)),
 	];
 
 	const replacing = !!existing && opts.focus === 'src';
@@ -165,6 +183,8 @@ export async function imageDialog(editor: Editor, opts: ImageDialogOptions = {})
 		// A picked image only needs describing
 		initialFocus: opts.focus === 'size' ? width : opts.focus === 'src' ? src : picked ? alt : null,
 		onSubmit: () => {
+			// An error in a folded field must be seen: open Size and style first
+			if (checks.some((c) => more.contains(c.control) && !c.validate())) more.open = true;
 			if (!validateAll(checks)) return false;
 			const n = Number(width.value);
 			const url = src.value.trim();
@@ -178,6 +198,7 @@ export async function imageDialog(editor: Editor, opts: ImageDialogOptions = {})
 					size: !width.value.trim() ? null : unit.value === '%' ? { percent: clampPercent(n) } : { px: n },
 					natural: natural ?? (existing && url === existing.getAttribute('src') ? naturalSize(existing) : null),
 					classes: parseClassList(classes.value),
+					style: style.value.trim(),
 				},
 				existing,
 			);

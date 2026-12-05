@@ -241,6 +241,75 @@ export interface ImageSpec {
 	natural?: Natural | null;
 	/** The author's own classes, in place of those it had (left out: kept as they are). */
 	classes?: string[];
+	/** The author's own inline style, in place of what it had (left out: kept as it is). */
+	style?: string;
+}
+
+/**
+ * Style properties the editor sets on an image (the size, and the float
+ * alignment's classes stand for). The author's style can't set them: they
+ * have the Width field and Align.
+ */
+export const MANAGED_STYLE = ['width', 'max-width', 'height', 'float'];
+
+/** Each declaration of a style string, longhand, with its priority. */
+function declarations(doc: Document, css: string): Array<[string, string, string]> {
+	if (!css.trim()) return [];
+	const probe = doc.createElement('span');
+	probe.setAttribute('style', css);
+	const out: Array<[string, string, string]> = [];
+	for (let i = 0; i < probe.style.length; i++) {
+		const prop = probe.style[i];
+		out.push([prop, probe.style.getPropertyValue(prop), probe.style.getPropertyPriority(prop)]);
+	}
+	return out;
+}
+
+/**
+ * The author's own inline style on an image: all but the size and the
+ * style its alignment adds (the margin beside a float, where the framework
+ * has no class for it).
+ */
+export function customStyleOf(img: HTMLElement, conv: Converter): string {
+	const copy = img.cloneNode(false) as HTMLElement;
+	for (const p of MANAGED_STYLE) copy.style.removeProperty(p);
+	const align = imageAlignOf(img, conv);
+	if (align !== 'none') {
+		takeOff(copy, alignStyle(conv, align));
+		takeOff(copy, DEFAULT_IMAGE_ALIGN_STYLE[align]);
+	}
+	return copy.style.cssText.trim();
+}
+
+/** Why typed inline style can't be used, or null when it can. */
+export function styleProblem(css: string, doc: Document = document): string | null {
+	for (const raw of css.split(';')) {
+		const part = raw.trim();
+		if (!part) continue;
+		const m = /^(--[\w-]+|-?[a-zA-Z][a-zA-Z-]*)\s*:\s*(\S[\s\S]*)$/.exec(part);
+		if (!m) return `“${part}” isn’t a CSS declaration. Write property: value, separated by semicolons.`;
+		const prop = m[1].toLowerCase();
+		if (MANAGED_STYLE.includes(prop)) return prop === 'float' ? 'Use Align in the image bar to float the image.' : `Set the ${prop} with the Width field (or Size in the image bar).`;
+		if (!declarations(doc, part).length) return `“${part}” isn’t CSS this browser understands. Check the property name and value.`;
+	}
+	return null;
+}
+
+/**
+ * Give an image the author's own inline style in place of what it had,
+ * keeping the size and alignment style the editor manages.
+ */
+export function setCustomStyle(img: HTMLElement, css: string, conv: Converter): void {
+	const doc = img.ownerDocument;
+	for (const [prop] of declarations(doc, customStyleOf(img, conv))) img.style.removeProperty(prop);
+	for (const [prop, value, priority] of declarations(doc, css)) {
+		if (MANAGED_STYLE.includes(prop)) continue;
+		img.style.setProperty(prop, value, priority);
+	}
+	// An alignment margin the author's style replaced comes back when it goes
+	const align = imageAlignOf(img, conv);
+	if (align !== 'none') putOn(img, alignStyle(conv, align));
+	tidyStyle(img);
 }
 
 /**
@@ -331,6 +400,7 @@ export function applyImage(editor: Editor, spec: ImageSpec, existing: HTMLImageE
 		setImageSize(target, spec.size ?? null, spec.natural ?? (target === existing ? naturalSize(target) : null));
 		if (editor.options.fluidImages) fluidImage(target, editor.converter);
 		if (spec.classes) setCustomClasses(target, spec.classes, editor.converter);
+		if (spec.style !== undefined) setCustomStyle(target, spec.style, editor.converter);
 		if (target !== existing) {
 			target.classList.remove('bf-selected');
 			insertImage(d, content, target);

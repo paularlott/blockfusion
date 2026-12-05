@@ -19,7 +19,7 @@ interface MediaProvider {
   - adds an upload field to the image dialog.
 - **No provider.** The editor asks for a URL and alt text in an accessible dialog. A dropped or pasted image without `upload` opens that dialog instead.
 
-The image dialog also has **Classes (optional)**: the image's own CSS classes, separated by spaces, for a site's image styles (`rounded shadow`, `photo-frame`). It shows only the author's classes. The ones the editor manages (the framework's alignment classes, the fluid image class and its own `bf-` markers) aren't listed, are kept as they are when the field is saved, and can't be typed in: alignment is set with **Align** in the image bar. Quotes, `<`, `>`, `=` and backslashes are refused.
+The image dialog folds **Width**, **CSS classes** and **Inline style** into **Size and style**, open when editing an image that has any of them and closed for a new one (an error in a folded field opens it). CSS classes and Inline style show only the author's own: the classes and style the editor manages (the framework's alignment classes, the fluid image class, its own `bf-` markers, the width and height, and the margin an alignment adds) aren't listed and are kept as they are on save. They can't be typed in either: width, height and max-width go in Width, and float and the alignment classes are set with **Align** in the image bar. A class name with quotes, `<`, `>`, `=` or a backslash is refused, and so is style the browser can't read as `property: value` declarations. Taking out a margin the author typed brings back the one the alignment adds.
 
 Change the provider at any time with `editor.setMediaProvider(provider)`.
 

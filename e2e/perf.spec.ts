@@ -18,8 +18,9 @@ test('bundle stays within its size budget', async ({}, info) => {
 	// 170: Markdown columns: the HTML to Markdown writer, the Markdown parser and the text area (168.6KB, 9.9KB of it theirs).
 	// 172: block previews in the block menu (170.2KB).
 	// 173: column order, and canvas fixes for empty wrappers, spacers and rows thinner than a pointer target (172.1KB).
+	// 174: classes and inline style in the image dialog, and Edit HTML… for a row (173.7KB).
 	// CSS 9: the glass skin's chips, rims and sheen (8.2KB with them)
-	expect(gz('dist/blockfusion.js')).toBeLessThan(173 * 1024);
+	expect(gz('dist/blockfusion.js')).toBeLessThan(174 * 1024);
 	expect(gz('dist/blockfusion.css')).toBeLessThan(9 * 1024);
 	expect(gz('dist/blockfusion-assistant.js')).toBeLessThan(24 * 1024);
 });

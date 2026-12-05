@@ -43,7 +43,7 @@
 | `debugEditing` | `false` | Check every text edit against the editing schema: after each edit the blocks it changed are validated and any problem goes to the console as an error. For development and tests. |
 | `codeBlocks` | `true` | HTML and JavaScript code rows and columns. `false` takes away every way to add or edit code: the Insert and "+" menus, the handle menus' code actions, blocks containing code, and new code typed into the HTML source. Code already in the page stays, and can be previewed, moved and deleted. It shapes the editor only; check what the server accepts too. |
 | `embeds` | YouTube and Vimeo | Videos and other embeds from allowed sites (Insert › Video or embed…, and a pasted video link on an empty line): `{ providers, builtin, paste }`. Allowed whatever `codeBlocks` says. `false` turns adding them off. See [Videos and embeds](embeds.md). |
-| `htmlSource` | `true` | The HTML source view (toolbar) and Edit HTML… on a column. `false` removes both. |
+| `htmlSource` | `true` | The HTML source view (toolbar) and Edit HTML… on a row or a column. `false` removes them all. |
 | `markdown` | `false` | Markdown columns: `true` adds Edit as Markdown to the column menu. While it is off, columns already tagged are edited as rich text and keep their tag. See [Markdown columns](markdown.md). |
 | `markdownColumns` | `false` | New empty columns (new rows, Add column, a block's empty columns) start as Markdown columns. |
 | `headingStart` | `2` | The heading level the content starts at, for [Check page](accessibility.md#check-page). The page's title is usually an h1 outside the editor, so content headings above this level are flagged, and so is a first heading below it. Use `1` when the content holds the page's main heading. |

@@ -116,6 +116,11 @@ describe('htmlSource option', () => {
 		expect(ed.commands.has('source')).toBe(true);
 		const row = ed.doc.rows[0];
 		expect(menuLabels(ed, 'col', row.id, row.cols[0].id).some((l) => l.includes('Edit HTML'))).toBe(true);
+		// The row menu has it too, before Row settings…
+		const rowMenu = menuLabels(ed, 'row', row.id);
+		const at = rowMenu.findIndex((l) => l.includes('Edit HTML'));
+		expect(at).toBeGreaterThanOrEqual(0);
+		expect(rowMenu[at + 1]).toContain('Row settings');
 		ed.destroy();
 	});
 
@@ -126,6 +131,8 @@ describe('htmlSource option', () => {
 		expect(ed.root.querySelector('.bf-toolbar [data-id="source"]')).toBeNull();
 		const row = ed.doc.rows[0];
 		expect(menuLabels(ed, 'col', row.id, row.cols[0].id).some((l) => l.includes('Edit HTML'))).toBe(false);
+		expect(ed.commands.has('rowHtml')).toBe(false);
+		expect(menuLabels(ed, 'row', row.id).some((l) => l.includes('Edit HTML'))).toBe(false);
 		ed.destroy();
 	});
 });

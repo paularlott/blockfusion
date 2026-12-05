@@ -1271,9 +1271,10 @@ select.bf-input {
 .bf-inline-fields[hidden] {
 	display: none;
 }
-.bf-more-settings {
-	display: grid;
-	gap: 12px;
+/* Margins, not a grid gap: a <details> lays out its contents in its own box,
+   so a gap set on it doesn't reach them in every browser */
+.bf-more-settings > * + * {
+	margin-top: 14px;
 }
 .bf-more-settings > summary {
 	display: flex;

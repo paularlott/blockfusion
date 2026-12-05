@@ -521,7 +521,7 @@ export interface EditorOptions {
 	 * Allowed whatever `codeBlocks` says. false turns them off.
 	 */
 	embeds?: EmbedOptions | false;
-	/** The HTML source view and a column's Edit HTML… (default true). */
+	/** The HTML source view and Edit HTML… for a row or a column (default true). */
 	htmlSource?: boolean;
 	/**
 	 * Markdown columns (default false): true adds Edit as Markdown to the column

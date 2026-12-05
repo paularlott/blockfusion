@@ -5,7 +5,7 @@ import { registerBuiltinConverters } from '../src/converters/index';
 import { getConverter } from '../src/converters/registry';
 import type { Editor } from '../src/editor';
 import type { Doc } from '../src/model/types';
-import { editColumnHtml } from '../src/plugins/source';
+import { editColumnHtml, editRowHtml } from '../src/plugins/source';
 import { textareaCodeEditor } from '../src/ui/code-editor';
 import { layoutDialog } from '../src/ui/dialogs/layout';
 
@@ -98,6 +98,93 @@ describe('Edit HTML for one column', () => {
 		f.root.querySelector('form')!.requestSubmit();
 		await done;
 		expect(f.ed.doc.rows[0].cols[0]).toMatchObject({ kind: 'raw', html: '<script>go()</script>' });
+	});
+});
+
+describe('Edit HTML for one row', () => {
+	function fake(codeBlocks = true) {
+		const root = document.createElement('div');
+		document.body.replaceChildren(root);
+		const applied: Array<{ label: string; opts: unknown }> = [];
+		const focusHandle = vi.fn();
+		const ed = {
+			root,
+			columns: 12,
+			field: null,
+			doc: {
+				rows: [
+					{ id: 'r0', kind: 'grid', cols: [{ id: 'c0', kind: 'rich', span: { base: 12 }, html: '<p>Before</p>' }] },
+					{ id: 'r1', kind: 'grid', cols: [{ id: 'c1', kind: 'rich', span: { base: 6 }, html: '<p>a</p>' }, { id: 'c2', kind: 'rich', span: { base: 6 }, html: '<p>b</p>' }] },
+				],
+			} as Doc,
+			converter: getConverter('bootstrap5')!,
+			codeEditor: textareaCodeEditor,
+			options: { codeBlocks, embeds: true },
+			canvas: { focusHandle },
+			apply(label: string, fn: (d: Doc) => boolean | void, opts: unknown) {
+				const draft = structuredClone(ed.doc);
+				if (fn(draft) === false) return false;
+				ed.doc = draft;
+				applied.push({ label, opts });
+				return true;
+			},
+		};
+		return { ed, applied, focusHandle, root };
+	}
+	const submit = (root: HTMLElement, value: string) => {
+		root.querySelector('textarea')!.value = value;
+		root.querySelector('form')!.requestSubmit();
+	};
+
+	it('shows the row with its grid markup, and nothing else', async () => {
+		const f = fake();
+		const done = editRowHtml(f.ed as unknown as Editor, 'r1');
+		const html = f.root.querySelector('textarea')!.value;
+		expect(html).toContain('class="row"');
+		expect(html).toContain('col-6');
+		expect(html).toContain('<p>a</p>');
+		expect(html).not.toContain('Before');
+		f.root.querySelector<HTMLButtonElement>('.bf-dialog-footer .bf-btn:not(.bf-btn-primary)')!.click();
+		await done;
+		expect(f.applied).toHaveLength(0);
+		expect(f.focusHandle).toHaveBeenCalledWith('row', 'r1');
+	});
+
+	it('replaces the row in one step, keeping its id, and may make more rows', async () => {
+		const f = fake();
+		const done = editRowHtml(f.ed as unknown as Editor, 'r1');
+		submit(f.root, '<div class="row"><div class="col-md-4"><p>x</p></div><div class="col-md-8"><p>y</p></div></div><div class="row"><div class="col-12"><p>z</p></div></div>');
+		await done;
+		expect(f.applied).toHaveLength(1);
+		expect(f.applied[0].opts).toMatchObject({ focus: { kind: 'row-handle', id: 'r1' }, announce: 'Row HTML applied: 2 rows' });
+		const rows = f.ed.doc.rows;
+		expect(rows.map((r) => r.id).slice(0, 2)).toEqual(['r0', 'r1']);
+		expect(rows).toHaveLength(3);
+		expect(rows[1].cols.map((c) => c.span.md)).toEqual([4, 8]);
+		expect(rows[2].cols[0].html).toBe('<p>z</p>');
+	});
+
+	it('converts markup from another framework', async () => {
+		const f = fake();
+		const done = editRowHtml(f.ed as unknown as Editor, 'r1');
+		submit(f.root, '<div class="row"><div class="span-t6"><p>x</p></div><div class="span-t6"><p>y</p></div></div>');
+		await done;
+		expect(f.ed.doc.rows[1].cols).toHaveLength(2);
+		expect(f.ed.doc.rows[1].cols[1].html).toBe('<p>y</p>');
+	});
+
+	it('refuses an empty row, and new code when code blocks are off', async () => {
+		const f = fake(false);
+		const done = editRowHtml(f.ed as unknown as Editor, 'r1');
+		submit(f.root, '   ');
+		await tick();
+		expect(f.root.querySelector('.bf-error:not([hidden])')?.textContent).toMatch(/Delete row/);
+		submit(f.root, '<div class="row"><div class="col-12"><script>go()</script></div></div>');
+		await tick();
+		expect(f.root.querySelector('.bf-error:not([hidden])')?.textContent).toMatch(/doesn’t allow/);
+		expect(f.applied).toHaveLength(0);
+		f.root.querySelector<HTMLButtonElement>('.bf-dialog-footer .bf-btn:not(.bf-btn-primary)')!.click();
+		await done;
 	});
 });
 

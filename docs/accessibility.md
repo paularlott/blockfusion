@@ -70,7 +70,7 @@ Handles, grips and the "+" are at least 24×24px, use system colours in forced-c
 - **Keys.** With an image selected, **Alt+F10** moves into the image bar; pressed again, it moves on to the main toolbar. **Escape**, **Tab** or **Shift+Tab** in the bar goes back to the image, still selected (the bar is part of the editing, so Tab doesn't move on out of the editor from it). The bar hides when the image is no longer selected or is removed, and while it scrolls out of sight (unless the bar has focus).
 - **Resize handles** sit on the corners on the side the image grows towards (both sides when centred), and never over the canvas's own controls (handles, insert buttons). They are for a mouse or finger only (24px targets, hidden from screen readers). Keyboard users have the same sizes in the bar's Size menu and the image dialog. A drag is one undo step and is announced ("Image width 40% of the column"); Escape during a drag cancels it.
 - **Every change** from the bar (align, size, remove) is one undo step and is announced, and focus stays on the bar button used.
-- **Image dialog.** It previews the image address as it is typed, picked or uploaded, and says in a `role=status` line inside the dialog whether it loaded ("Preview: 800 × 600 pixels.") or not. The width has a unit, % of the column or pixels, with a labelled select. Classes is a plain labelled text field with a hint; a class it can't take gets an inline error under it.
+- **Image dialog.** It previews the image address as it is typed, picked or uploaded, and says in a `role=status` line inside the dialog whether it loaded ("Preview: 800 × 600 pixels.") or not. The width has a unit, % of the column or pixels, with a labelled select. Width, CSS classes and Inline style are in a **Size and style** disclosure (a native `<details>`), open when editing an image that has any of them; a validation error inside it opens it before focus moves to the field.
 
 ## Special characters and dividers
 
@@ -147,7 +147,7 @@ Dialogs are modal `<dialog>` elements that:
 
 The add row dialog's layouts are radio buttons: arrow keys choose and Enter adds. Double-clicking a layout adds it too.
 
-The HTML source dialog fills nearly the whole window. **Edit HTML…** in a text column's handle menu opens it for just that column; applying is one undo step, and focus goes back to the column's handle either way.
+The HTML source dialog fills nearly the whole window. **Edit HTML…** in a text column's handle menu opens it for just that column, and in a row's handle menu for that row with its grid markup (it may become several rows, and the announcement says how many). Applying is one undo step, and focus goes back to the handle either way.
 
 **Restore your unsaved changes?** (with [draft recovery](drafts.md)) is a modal dialog described by its message. Focus starts on **Restore**, which can be undone; **Discard…** asks once more in an alert dialog that starts on Cancel; **Not now**, Escape and the close button keep the draft. A restore is one undo step and is announced ("Unsaved changes restored. Undo to go back."), and focus goes to the content. After Not now, a notice above the toolbar (a region named "Unsaved changes", first in tab order) keeps the Restore and Discard… buttons until the author uses one; it has no timer.
 

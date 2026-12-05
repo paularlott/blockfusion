@@ -3,6 +3,7 @@ import {
 	clampPercent,
 	classNameProblem,
 	customClassesOf,
+	customStyleOf,
 	imageAlignOf,
 	imageSizeOf,
 	imageWidthPercent,
@@ -11,6 +12,8 @@ import {
 	removeImage,
 	replaceImageSrc,
 	setCustomClasses,
+	setCustomStyle,
+	styleProblem,
 	setImageAlign,
 	setImageSize,
 	type ImageAlign,
@@ -301,6 +304,56 @@ describe("the author's own image classes", () => {
 		expect(managedClassProblem(['d-block', 'mx-auto'], b5)).toMatch(/Align/);
 		expect(managedClassProblem(['img-fluid'], b5)).not.toBeNull();
 		expect(managedClassProblem(['mx-auto', 'mb-3', 'rounded'], b5)).toBeNull();
+	});
+});
+
+describe("the author's own image style", () => {
+	const img = (cls: string, style: string) => {
+		const el = document.createElement('img');
+		if (cls) el.setAttribute('class', cls);
+		el.setAttribute('style', style);
+		document.body.append(el);
+		return el;
+	};
+
+	it('is the style besides the size and the alignment margin', () => {
+		const b3 = conv('bootstrap3');
+		const el = img('pull-left', 'width: 40%; height: auto; margin: 0px 1rem 1rem 0px; border-radius: 8px');
+		expect(customStyleOf(el, b3)).toBe('border-radius: 8px;');
+		// A margin of the author's own on an aligned image is theirs
+		expect(customStyleOf(img('pull-left', 'margin: 2rem'), b3)).toBe('margin: 2rem;');
+	});
+
+	it('replaces the old style and keeps the size and alignment style', () => {
+		const b3 = conv('bootstrap3');
+		const el = img('pull-left', 'width: 40%; height: auto; margin: 0px 1rem 1rem 0px; opacity: 0.5');
+		setCustomStyle(el, 'border-radius: 8px; box-shadow: none !important', b3);
+		expect(el.style.width).toBe('40%');
+		expect(el.style.height).toBe('auto');
+		expect(el.style.marginRight).toBe('1rem');
+		expect(el.style.opacity).toBe('');
+		expect(el.style.getPropertyPriority('box-shadow')).toBe('important');
+		// The author's margin, then taken away: the alignment's comes back
+		setCustomStyle(el, 'margin: 3rem', b3);
+		expect(el.style.marginRight).toBe('3rem');
+		setCustomStyle(el, '', b3);
+		expect(el.style.marginRight).toBe('1rem');
+	});
+
+	it('takes nothing off an image with no style of its own', () => {
+		const el = img('', '');
+		el.removeAttribute('style');
+		setCustomStyle(el, '', conv('bootstrap5'));
+		expect(el.hasAttribute('style')).toBe(false);
+	});
+
+	it('refuses what isn\'t a declaration, and what the editor sets', () => {
+		expect(styleProblem('')).toBeNull();
+		expect(styleProblem('border-radius: 8px; opacity: 0.5;')).toBeNull();
+		expect(styleProblem('border-radius 8px')).toMatch(/property: value/);
+		expect(styleProblem('width: 50%')).toMatch(/Width field/);
+		expect(styleProblem('float: left')).toMatch(/Align/);
+		expect(styleProblem('colr: red')).toMatch(/understands/);
 	});
 });
 

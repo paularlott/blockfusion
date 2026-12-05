@@ -213,6 +213,13 @@ export const structurePlugin: Plugin = {
 			return code && row?.kind === 'grid' && row.cols.length === 1 && row.cols[0].kind === 'raw';
 		};
 		rowAct({ id: 'row-unwrap', label: 'Make custom HTML row', visible: isOneCodeCol, run: (ed, r) => unwrapRawRow(ed, r.rowId) });
+		rowAct({
+			id: 'row-edit-html',
+			label: 'Edit HTML…',
+			// A grid row (a custom HTML row has Edit code…), from the source plugin when it's installed
+			visible: (ed, r) => isGrid(ed, r) && ed.commands.has('rowHtml'),
+			run: (ed, r) => void ed.exec('rowHtml', { rowId: r.rowId }),
+		});
 		rowAct({ id: 'row-settings', label: 'Row settings…', visible: isGrid, run: (ed, r) => settingsDialog(ed, 'row', r.rowId) });
 		rowAct({ id: '---row3', label: '', run: () => {} });
 		rowAct({ id: 'row-delete', label: 'Delete row', shortcut: 'Delete', danger: true, run: (ed, r) => confirmDeleteRow(ed, r.rowId) });
