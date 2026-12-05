@@ -239,6 +239,67 @@ export interface ImageSpec {
 	size?: ImageSize;
 	/** The image's own size, when known (the dialog's preview, the file picker). */
 	natural?: Natural | null;
+	/** The author's own classes, in place of those it had (left out: kept as they are). */
+	classes?: string[];
+}
+
+/**
+ * The classes the editor manages on this image: its alignment's full set
+ * (Bootstrap 5 left: float-start me-3 mb-3), the fluid image class and the
+ * neutral alignment classes. The rest, bf- markers aside, are the author's.
+ */
+function managedOn(img: Element, conv: Converter): Set<string> {
+	const doc = img.ownerDocument;
+	const out = new Set<string>([...conv.toFramework([NEUTRAL_FLUID_IMAGE], doc.createElement('img')), ...NEUTRALS]);
+	const align = imageAlignOf(img, conv);
+	if (align !== 'none') for (const t of alignClasses(conv, align, doc)) out.add(t);
+	return out;
+}
+
+/** The author's own classes on an image: all but alignment, fit and the editor's markers. */
+export function customClassesOf(img: Element, conv: Converter): string[] {
+	const managed = managedOn(img, conv);
+	return tokens(img).filter((t) => !managed.has(t) && !t.startsWith('bf-'));
+}
+
+/**
+ * Whether typed classes would do the editor's work: the fluid image class,
+ * or all of the classes that align an image one way (float-start; d-block
+ * mx-auto). Returns a message, or null.
+ */
+export function managedClassProblem(names: string[], conv: Converter, doc: Document = document): string | null {
+	const fluid = conv.toFramework([NEUTRAL_FLUID_IMAGE], doc.createElement('img'));
+	const hit = names.find((n) => fluid.includes(n) || NEUTRALS.includes(n));
+	if (hit) return `“${hit}” is set by the editor. Leave it out.`;
+	for (const k of ['left', 'right', 'center'] as const) {
+		const core = alignCore(conv, k, doc);
+		if (core.length && core.every((t) => names.includes(t))) return `${core.map((t) => `“${t}”`).join(' and ')} ${core.length === 1 ? 'aligns' : 'align'} the image. Use Align in the image bar instead.`;
+	}
+	return null;
+}
+
+/** Class names typed by the author: split on spaces (or commas), each once. */
+export function parseClassList(text: string): string[] {
+	return [...new Set(text.split(/[\s,]+/).filter(Boolean))];
+}
+
+/** Why a typed class name can't be used, or null when it can. */
+export function classNameProblem(name: string): string | null {
+	if (/["'<>=`\\]/.test(name)) return `“${name}” has a character a class name can’t have (quotes, < > = or a backslash).`;
+	if (name.startsWith('bf-')) return `“${name}” starts with bf-, which the editor keeps for itself.`;
+	return null;
+}
+
+/**
+ * Give an image the author's own classes in place of the ones it had,
+ * leaving alignment, fit and the editor's markers where they are.
+ */
+export function setCustomClasses(img: HTMLElement, classes: string[], conv: Converter): void {
+	const managed = managedOn(img, conv);
+	const kept = tokens(img).filter((t) => managed.has(t) || t.startsWith('bf-'));
+	const out = [...new Set([...kept, ...classes.filter((t) => !managed.has(t) && !t.startsWith('bf-'))])];
+	if (out.length) img.setAttribute('class', out.join(' '));
+	else img.removeAttribute('class');
 }
 
 /**
@@ -269,6 +330,7 @@ export function applyImage(editor: Editor, spec: ImageSpec, existing: HTMLImageE
 		target.setAttribute('alt', spec.alt);
 		setImageSize(target, spec.size ?? null, spec.natural ?? (target === existing ? naturalSize(target) : null));
 		if (editor.options.fluidImages) fluidImage(target, editor.converter);
+		if (spec.classes) setCustomClasses(target, spec.classes, editor.converter);
 		if (target !== existing) {
 			target.classList.remove('bf-selected');
 			insertImage(d, content, target);

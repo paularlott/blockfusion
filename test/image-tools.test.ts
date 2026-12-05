@@ -1,11 +1,16 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
 	clampPercent,
+	classNameProblem,
+	customClassesOf,
 	imageAlignOf,
 	imageSizeOf,
 	imageWidthPercent,
+	managedClassProblem,
+	parseClassList,
 	removeImage,
 	replaceImageSrc,
+	setCustomClasses,
 	setImageAlign,
 	setImageSize,
 	type ImageAlign,
@@ -247,6 +252,55 @@ describe('image size', () => {
 		expect(img.className).toBe('img-fluid float-start me-3 mb-3');
 		expect(img.style.width).toBe('30%');
 		expect([img.getAttribute('width'), img.getAttribute('height')]).toEqual(['800', '600']);
+	});
+});
+
+describe("the author's own image classes", () => {
+	const img = (cls: string) => {
+		const el = document.createElement('img');
+		el.setAttribute('class', cls);
+		document.body.append(el);
+		return el;
+	};
+
+	it('are the classes besides alignment, fit and the editor markers', () => {
+		const b5 = conv('bootstrap5');
+		expect(customClassesOf(img('float-start me-3 mb-3 img-fluid rounded shadow bf-selected'), b5)).toEqual(['rounded', 'shadow']);
+		// mb-3 is the author's when the image isn't aligned
+		expect(customClassesOf(img('mb-3 img-fluid'), b5)).toEqual(['mb-3']);
+	});
+
+	it('replace the old ones and keep alignment, fit and markers in place', () => {
+		const b5 = conv('bootstrap5');
+		const el = img('float-end ms-3 mb-3 old img-fluid bf-selected');
+		setCustomClasses(el, ['photo', 'mb-3', 'photo'], b5);
+		expect(el.getAttribute('class')).toBe('float-end ms-3 mb-3 img-fluid bf-selected photo');
+		expect(imageAlignOf(el, b5)).toBe('right');
+		setCustomClasses(el, [], b5);
+		expect(el.getAttribute('class')).toBe('float-end ms-3 mb-3 img-fluid bf-selected');
+		const bare = img('only');
+		setCustomClasses(bare, [], b5);
+		expect(bare.hasAttribute('class')).toBe(false);
+	});
+
+	it('are typed separated by spaces or commas, each once', () => {
+		expect(parseClassList('  a b,c  a\n d ')).toEqual(['a', 'b', 'c', 'd']);
+		expect(parseClassList('   ')).toEqual([]);
+	});
+
+	it('refuse characters a class attribute would break on, and bf- names', () => {
+		expect(classNameProblem('md:w-1/2')).toBeNull();
+		expect(classNameProblem('a"b')).not.toBeNull();
+		expect(classNameProblem('x<y')).not.toBeNull();
+		expect(classNameProblem('bf-x')).not.toBeNull();
+	});
+
+	it("point the author to Align for classes that do the editor's work", () => {
+		const b5 = conv('bootstrap5');
+		expect(managedClassProblem(['float-start'], b5)).toMatch(/Align/);
+		expect(managedClassProblem(['d-block', 'mx-auto'], b5)).toMatch(/Align/);
+		expect(managedClassProblem(['img-fluid'], b5)).not.toBeNull();
+		expect(managedClassProblem(['mx-auto', 'mb-3', 'rounded'], b5)).toBeNull();
 	});
 });
 

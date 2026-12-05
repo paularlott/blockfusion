@@ -1,5 +1,5 @@
 /** Insert or edit an image: media provider, upload, or URL and alt text. */
-import { applyImage, clampPercent, imageSizeOf, naturalSize, replaceImageSrc, MAX_PERCENT, MIN_PERCENT, type Natural } from '../../commands/image';
+import { applyImage, clampPercent, classNameProblem, customClassesOf, imageSizeOf, managedClassProblem, parseClassList, naturalSize, replaceImageSrc, MAX_PERCENT, MIN_PERCENT, type Natural } from '../../commands/image';
 import type { Editor } from '../../editor';
 import type { ImageDialogAddition } from '../../types';
 import { checkbox, field, input, openDialog } from '../dialog';
@@ -44,6 +44,13 @@ export async function imageDialog(editor: Editor, opts: ImageDialogOptions = {})
 		h('option', { value: 'px' }, 'pixels'),
 	) as HTMLSelectElement;
 	unit.value = current && 'px' in current ? 'px' : '%';
+	// The author's own classes; alignment and fit stay the editor's
+	const classes = input({
+		value: existing ? customClassesOf(existing, editor.converter).join(' ') : '',
+		autocomplete: 'off',
+		autocapitalize: 'off',
+		spellcheck: 'false',
+	});
 	const sync = () => {
 		alt.disabled = decorative.input.checked;
 		if (alt.disabled) alt.removeAttribute('aria-required');
@@ -125,7 +132,8 @@ export async function imageDialog(editor: Editor, opts: ImageDialogOptions = {})
 	const line = h('div', { className: 'bf-input-line' });
 	width.before(line);
 	line.append(width, unit);
-	body.push(decorative.wrap, sizeField);
+	const classesField = field('Classes (optional)', classes, 'Your own CSS classes, separated by spaces. Alignment is set with Align in the image bar.');
+	body.push(decorative.wrap, sizeField, classesField);
 	const checks = [
 		validator(src, () => (src.value.trim() ? null : 'Enter the image address.'), { required: true }),
 		validator(alt, () => (decorative.input.checked || alt.value.trim() ? null : 'Describe the image, or tick ‘Decorative image’ if it adds nothing.'), {
@@ -139,6 +147,14 @@ export async function imageDialog(editor: Editor, opts: ImageDialogOptions = {})
 					: wholeNumberCheck(width, 1, null, 'Enter a whole number of pixels, or leave it blank.')(),
 			{ watch: [unit] },
 		),
+		validator(classes, () => {
+			const names = parseClassList(classes.value);
+			for (const name of names) {
+				const problem = classNameProblem(name);
+				if (problem) return problem;
+			}
+			return managedClassProblem(names, editor.converter);
+		}),
 	];
 
 	const replacing = !!existing && opts.focus === 'src';
@@ -161,6 +177,7 @@ export async function imageDialog(editor: Editor, opts: ImageDialogOptions = {})
 					alt: decorative.input.checked ? '' : alt.value.trim(),
 					size: !width.value.trim() ? null : unit.value === '%' ? { percent: clampPercent(n) } : { px: n },
 					natural: natural ?? (existing && url === existing.getAttribute('src') ? naturalSize(existing) : null),
+					classes: parseClassList(classes.value),
 				},
 				existing,
 			);

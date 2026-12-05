@@ -19,6 +19,8 @@ interface MediaProvider {
   - adds an upload field to the image dialog.
 - **No provider.** The editor asks for a URL and alt text in an accessible dialog. A dropped or pasted image without `upload` opens that dialog instead.
 
+The image dialog also has **Classes (optional)**: the image's own CSS classes, separated by spaces, for a site's image styles (`rounded shadow`, `photo-frame`). It shows only the author's classes. The ones the editor manages (the framework's alignment classes, the fluid image class and its own `bf-` markers) aren't listed, are kept as they are when the field is saved, and can't be typed in: alignment is set with **Align** in the image bar. Quotes, `<`, `>`, `=` and backslashes are refused.
+
 Change the provider at any time with `editor.setMediaProvider(provider)`.
 
 Videos and other players don't need a provider: they come from sites on an allow-list. See [Videos and embeds](embeds.md).

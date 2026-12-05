@@ -70,7 +70,7 @@ Handles, grips and the "+" are at least 24×24px, use system colours in forced-c
 - **Keys.** With an image selected, **Alt+F10** moves into the image bar; pressed again, it moves on to the main toolbar. **Escape**, **Tab** or **Shift+Tab** in the bar goes back to the image, still selected (the bar is part of the editing, so Tab doesn't move on out of the editor from it). The bar hides when the image is no longer selected or is removed, and while it scrolls out of sight (unless the bar has focus).
 - **Resize handles** sit on the corners on the side the image grows towards (both sides when centred), and never over the canvas's own controls (handles, insert buttons). They are for a mouse or finger only (24px targets, hidden from screen readers). Keyboard users have the same sizes in the bar's Size menu and the image dialog. A drag is one undo step and is announced ("Image width 40% of the column"); Escape during a drag cancels it.
 - **Every change** from the bar (align, size, remove) is one undo step and is announced, and focus stays on the bar button used.
-- **Image dialog.** It previews the image address as it is typed, picked or uploaded, and says in a `role=status` line inside the dialog whether it loaded ("Preview: 800 × 600 pixels.") or not. The width has a unit, % of the column or pixels, with a labelled select.
+- **Image dialog.** It previews the image address as it is typed, picked or uploaded, and says in a `role=status` line inside the dialog whether it loaded ("Preview: 800 × 600 pixels.") or not. The width has a unit, % of the column or pixels, with a labelled select. Classes is a plain labelled text field with a hint; a class it can't take gets an inline error under it.
 
 ## Special characters and dividers
 
