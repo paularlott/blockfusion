@@ -145,7 +145,9 @@ Dialogs are modal `<dialog>` elements that:
 - close with Escape;
 - return focus to where it was, including inside the canvas.
 
-The add row dialog's layouts are radio buttons: arrow keys choose and Enter adds. Double-clicking a layout adds it too.
+The add row dialog's layouts are radio buttons: arrow keys choose and Enter adds. Double-clicking a layout adds it too. The last choice, **Spacer**, adds empty space between rows; focus then goes to its **+** button.
+
+A spacer row isn't a text box. It's a group named for its height ("Row 3: spacer, 40 pixels high") holding a **−** and a **+** button in the tab order ("Make spacer taller, now 40 pixels"), 24px each, on a white pill in both canvas modes. Each press is one undo step and is announced ("Spacer 60 pixels high"), and focus stays on the button; at 20px or 300px that button is disabled, and focus moves to the other one. The row menu has **Make spacer taller** and **Make spacer shorter** too.
 
 The HTML source dialog fills nearly the whole window. **Edit HTML…** in a text column's handle menu opens it for just that column, and in a row's handle menu for that row with its grid markup (it may become several rows, and the announcement says how many). Applying is one undo step, and focus goes back to the handle either way.
 

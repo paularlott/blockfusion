@@ -32,7 +32,7 @@ import type { Doc, Row } from '../model/types';
 
 export type InsertAt = { at: 'end' } | { at: 'before' | 'after'; rowId: string };
 
-function insertIndex(doc: Doc, where: InsertAt): number {
+export function insertIndex(doc: Doc, where: InsertAt): number {
 	if (where.at === 'end') return doc.rows.length;
 	const i = rowIndex(doc, where.rowId);
 	if (i < 0) return doc.rows.length;

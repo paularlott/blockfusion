@@ -29,6 +29,7 @@ import type { HandleAction, Plugin } from '../types';
 import { checkbox } from '../ui/dialog';
 import { codeDialog } from '../ui/dialogs/code';
 import { layoutDialog } from '../ui/dialogs/layout';
+import { insertSpacer, isSpacerRow, nextHeight, spacerCol, spacerOf, stepSpacer } from '../commands/spacer';
 import { settingsDialog } from '../ui/dialogs/settings';
 
 const WIDTHS = [
@@ -40,8 +41,9 @@ const WIDTHS = [
 ];
 
 async function addRowFlow(editor: Editor, where: InsertAt, title?: string): Promise<void> {
-	const spans = await layoutDialog(editor, title);
-	if (spans) insertRow(editor, spans, where);
+	const choice = await layoutDialog(editor, title);
+	if (choice === 'spacer') insertSpacer(editor, where);
+	else if (choice) insertRow(editor, choice, where);
 }
 
 async function addRawFlow(editor: Editor, where: InsertAt): Promise<void> {
@@ -66,6 +68,19 @@ function defaultWhere(editor: Editor): InsertAt {
 export const structurePlugin: Plugin = {
 	id: 'structure',
 	install(editor) {
+		editor.registerCommand({
+			id: 'spacerStep',
+			label: 'Change spacer height',
+			run: (ed, arg) => {
+				const a = arg as { rowId?: string; dir?: number } | undefined;
+				if (a?.rowId) stepSpacer(ed, a.rowId, a.dir && a.dir < 0 ? -1 : 1);
+			},
+		});
+		editor.registerCommand({
+			id: 'addSpacer',
+			label: 'Add spacer',
+			run: (ed) => insertSpacer(ed, defaultWhere(ed)),
+		});
 		editor.registerCommand({
 			id: 'addRow',
 			label: 'Add row',
@@ -220,6 +235,15 @@ export const structurePlugin: Plugin = {
 			visible: (ed, r) => isGrid(ed, r) && ed.commands.has('rowHtml'),
 			run: (ed, r) => void ed.exec('rowHtml', { rowId: r.rowId }),
 		});
+		// A spacer's height, also on its plus and minus buttons
+		const spacerAt = (ed: Editor, rowId: string, dir: 1 | -1) => {
+			const col = spacerCol(findRow(ed.doc, rowId));
+			const sp = col && spacerOf(col.html);
+			return !!sp && nextHeight(sp.height, dir) !== null;
+		};
+		const isSpacer = (ed: Editor, r: { rowId: string }) => isSpacerRow(findRow(ed.doc, r.rowId));
+		rowAct({ id: 'spacer-taller', label: 'Make spacer taller', visible: isSpacer, disabled: (ed, r) => !spacerAt(ed, r.rowId, 1), run: (ed, r) => void stepSpacer(ed, r.rowId, 1) });
+		rowAct({ id: 'spacer-shorter', label: 'Make spacer shorter', visible: isSpacer, disabled: (ed, r) => !spacerAt(ed, r.rowId, -1), run: (ed, r) => void stepSpacer(ed, r.rowId, -1) });
 		rowAct({ id: 'row-settings', label: 'Row settings…', visible: isGrid, run: (ed, r) => settingsDialog(ed, 'row', r.rowId) });
 		rowAct({ id: '---row3', label: '', run: () => {} });
 		rowAct({ id: 'row-delete', label: 'Delete row', shortcut: 'Delete', danger: true, run: (ed, r) => confirmDeleteRow(ed, r.rowId) });

@@ -650,6 +650,13 @@
 	border-radius: 2px;
 	background: var(--bf-control);
 }
+/* A spacer: a dashed, striped strip, as the canvas draws one (the control colour, 3:1 or more) */
+.bf-layout-preview.bf-layout-spacer {
+	box-sizing: border-box;
+	border: 1px dashed var(--bf-control);
+	border-radius: 2px;
+	background: repeating-linear-gradient(135deg, transparent 0 4px, var(--bf-control) 4px 5px);
+}
 
 /* --------------------------------------------------------------- menus */
 

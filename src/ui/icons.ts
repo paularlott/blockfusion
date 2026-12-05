@@ -56,6 +56,7 @@ const P: Record<string, string> = {
 	outline: '<path d="M4 5h16M5 5v14M5 12h3M5 19h3M11 12h9M11 19h9"/>',
 	audit: '<path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/>',
 	plus: '<path d="M12 5v14M5 12h14"/>',
+	minus: '<path d="M5 12h14"/>',
 	trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>',
 	table: '<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9.5h18M3 15h18M9 4v16M15 4v16"/>',
 };

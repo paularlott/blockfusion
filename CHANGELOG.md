@@ -8,6 +8,15 @@ All notable changes to BlockFusion are recorded here. The format follows
 
 ### Added
 
+- Two layouts in the add row dialog: **Half and two quarters** (1/2+1/4+1/4) and **Two quarters
+  and half** (1/4+1/4+1/2).
+- Spacer rows. **Spacer** in the add row dialog adds empty space between rows,
+  `<div class="spacer" style="height:40px"></div>` in a full-width column (no stylesheet needed, any
+  framework). On the canvas it shows at its height with − and + buttons, which step it by 20px from
+  20px to 300px; the row menu has **Make spacer taller** and **Make spacer shorter**. Old content
+  builder spacers (`<div class="spacer height-80"></div>`) step through their `height-N` classes, so
+  they keep the site's heights at each screen width. The `addSpacer` command adds one after the
+  current row.
 - **Edit HTML…** for a row, in its handle menu beside Row settings…: the row with its grid markup,
   as the framework writes it. Applying replaces the row as one undo step; markup for any
   supported framework is converted, and it may become more than one row.

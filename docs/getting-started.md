@@ -48,7 +48,8 @@ Normal form posts therefore just work. On any other element, its current HTML be
 
 - **WYSIWYG canvas.** It's a same-origin iframe that loads your `stylesheets` and `bodyClass`, so the content looks exactly as it does on the site. The toolbar, panels and dialogs sit outside it, styled by `blockfusion.css` and prefixed `bf-`.
 - **Rows and columns.**
-  - Add a row with a layout picker: 1, 1/2+1/2, 1/3×3, 1/4×4, 2/3+1/3, 1/3+2/3, 3/4+1/4, 1/4+3/4, or a wide centre with narrow sides (1/4+1/2+1/4). Columns can be added, removed and resized afterwards, and exact spans set in column settings.
+  - Add a row with a layout picker: 1, 1/2+1/2, 1/3×3, 1/4×4, 2/3+1/3, 1/3+2/3, 3/4+1/4, 1/4+3/4, a wide centre with narrow sides (1/4+1/2+1/4), 1/2+1/4+1/4 or 1/4+1/4+1/2. Columns can be added, removed and resized afterwards, and exact spans set in column settings.
+  - **Spacers.** *Spacer* in the same picker adds empty space between rows: `<div class="spacer" style="height:40px"></div>` in a full-width column, so it needs no stylesheet and suits any framework. Its − and + buttons (or **Make spacer taller** and **Make spacer shorter** in its row menu) step the height by 20px, from 20px to 300px. A spacer from the old content builder (`<div class="spacer height-80"></div>`) steps through its `height-N` classes instead, so it keeps the heights the site's stylesheet gives it at each screen width.
   - Add, remove, move, resize, duplicate and delete rows and columns.
   - Drag a row or column by its handle to move it (a column can go into another row), and drag the grip between two columns to resize them on the grid. Every drag also has a keyboard route on the handles.
   - On an empty page, Add row, Add block and Add HTML; after that, a "+" just above and just below the active row to add a row, block or HTML/JavaScript there.

@@ -9,6 +9,7 @@ import type { Converter } from '../converters/types';
 import { escapeAttr } from '../converters/html';
 import type { Editor } from '../editor';
 import { spanKeyFor } from '../model/doc';
+import { nextHeight, spacerOf, type Spacer } from '../commands/spacer';
 import type { Col, Doc, Row } from '../model/types';
 import type { ColorMode, SiteTheme } from '../types';
 import { CaretNav, NO_TEXT, TYPING_LINE, edgeCaret, ensureCaretBlock, significant, typingLine } from '../edit/nav';
@@ -412,7 +413,7 @@ export class Canvas {
 	 */
 	balanceEmpty(content?: HTMLElement): void {
 		if (!this.doc || !this.win) return;
-		const list = content ? [content] : Array.from(this.root.querySelectorAll<HTMLElement>('[data-bf-col] > [data-bf-content]'));
+		const list = content ? [content] : Array.from(this.root.querySelectorAll<HTMLElement>('[data-bf-col] > [data-bf-content], [data-bf-col] > .bf-spacer-content'));
 		for (const el of list) {
 			// After a render or a stylesheet load: whether it is empty can depend on the layout (hasSizedBox)
 			if (!content) markEmpty(el);
@@ -559,8 +560,11 @@ export class Canvas {
 		// A grip on the boundary with the next column, for resizing by mouse or touch
 		// (keyboard: Make wider/narrower, Alt+Shift+arrows on the handle)
 		if (j < m - 1) el.append(hIn(d, 'div', { className: 'bf-col-grip bf-ui-control', 'aria-hidden': 'true', contenteditable: 'false' }));
+		const spacer = row.kind === 'grid' && m === 1 && col.kind === 'rich' ? spacerOf(col.html) : null;
 		if (col.kind === 'raw') {
 			el.append(this.rawBox(col.html, `${name}: HTML/JavaScript`, row.id, col.id));
+		} else if (spacer) {
+			el.append(...this.spacerBox(row.id, col, spacer, `Row ${i + 1}`, conv));
 		} else {
 			const content = hIn(d, 'div', {
 				className: 'bf-col-content',
@@ -576,6 +580,40 @@ export class Canvas {
 			el.append(content);
 		}
 		return el;
+	}
+
+	/**
+	 * A spacer row's column: the spacer at its height (not editable as text,
+	 * so a stray click can't type into it), and its height between a minus and
+	 * a plus button. The buttons sit beside the content, so they are never
+	 * saved with it.
+	 */
+	private spacerBox(rowId: string, col: Col, sp: Spacer, row: string, conv: Converter): HTMLElement[] {
+		const d = this.doc;
+		const content = hIn(d, 'div', {
+			className: 'bf-col-content bf-is-spacer bf-spacer-content',
+			role: 'group',
+			'aria-label': `${row}: spacer, ${sp.height} pixels high`,
+		});
+		content.innerHTML = conv.mapHtml(col.html, 'out');
+		const bar = hIn(d, 'div', { className: 'bf-spacer-bar bf-ui-control', contenteditable: 'false' });
+		const step = (dir: 1 | -1) => {
+			const b = <HTMLButtonElement>hIn(d, 'button', {
+				type: 'button',
+				className: 'bf-spacer-step',
+				'data-bf-spacer-step': dir > 0 ? 'up' : 'down',
+				'aria-label': `${dir > 0 ? 'Make spacer taller' : 'Make spacer shorter'}, now ${sp.height} pixels`,
+			});
+			b.innerHTML = icon(dir > 0 ? 'plus' : 'minus');
+			if (nextHeight(sp.height, dir) === null) b.disabled = true;
+			b.addEventListener('click', (e) => {
+				e.preventDefault();
+				this.editor.exec('spacerStep', { rowId, dir });
+			});
+			return b;
+		};
+		bar.append(step(-1), hIn(d, 'span', { className: 'bf-spacer-size', 'aria-hidden': 'true' }, `${sp.height}px`), step(1));
+		return [content, bar];
 	}
 
 	private applyAttrs(el: HTMLElement, attrs?: Row['attrs']): void {

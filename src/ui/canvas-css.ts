@@ -128,6 +128,31 @@ html.bf-resizing, html.bf-resizing * { cursor: col-resize !important; user-selec
 	font: 600 13px/1.4 system-ui, sans-serif; white-space: nowrap;
 }
 
+/* A spacer row: its height between a minus and a plus, centred on the spacer. A white pill in both
+   canvas themes (teal icons 5.4:1, label 10:1 on white); 24px buttons (WCAG 2.5.8). Faint until the
+   row is active, pointed at or focused; Make spacer taller/shorter in the row menu do the same. */
+.bf-spacer-bar {
+	all: unset; box-sizing: border-box; position: absolute !important; z-index: 20;
+	top: 50% !important; left: 50% !important; transform: translate(-50%, -50%) !important;
+	display: inline-flex !important; align-items: center; gap: 2px; padding: 1px !important; margin: 0 !important;
+	background: #ffffff !important; border-radius: 14px !important; box-shadow: 0 0 0 1px var(--bf-c-line), 0 1px 3px rgb(0 0 0 / 0.15) !important;
+	opacity: 0.6; white-space: nowrap; user-select: none;
+}
+[data-bf-row].bf-active .bf-spacer-bar, .bf-spacer-bar:hover, .bf-spacer-bar:focus-within { opacity: 1; }
+.bf-spacer-step {
+	all: unset; box-sizing: border-box; width: 24px !important; height: 24px !important; min-width: 0 !important;
+	display: inline-flex !important; align-items: center; justify-content: center; padding: 0 !important; margin: 0 !important;
+	border: 0 !important; border-radius: 50% !important; background: transparent !important; color: var(--bf-c-accent) !important;
+	cursor: pointer !important; touch-action: manipulation;
+}
+.bf-spacer-step svg { width: 16px; height: 16px; pointer-events: none; }
+.bf-spacer-step:hover:not(:disabled) { background: var(--bf-c-accent) !important; color: var(--bf-c-accent-ink) !important; }
+.bf-spacer-step:focus-visible { outline: 3px solid var(--bf-c-ring) !important; outline-offset: 1px !important; }
+.bf-spacer-step:disabled { opacity: 0.35; cursor: default !important; }
+.bf-spacer-size { font: 600 12px/24px system-ui, sans-serif !important; color: #334155 !important; min-width: 3.4em; text-align: center; }
+.bf-skin-contrast .bf-spacer-size { color: #000000 !important; }
+html.bf-moving .bf-spacer-bar, html.bf-resizing .bf-spacer-bar { display: none !important; }
+
 /* "+" centred just above each row (add above) and just below it (add below), shown for the
    active row. It is always centred: resize grips stop short of the edges, and a column handle that
    would sit under it moves aside (--bf-nudge, set by the canvas).
