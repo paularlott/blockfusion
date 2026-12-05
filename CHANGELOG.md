@@ -89,6 +89,9 @@ All notable changes to BlockFusion are recorded here. The format follows
 
 ### Changed
 
+- Row and column settings have the same **Id, classes and style** section (was More): Id, CSS
+  classes, Inline style (was "Other inline style"), HTML element and Custom attributes, in that
+  order, folded away unless any of them is set. Id, CSS classes and HTML element were in an Element group of their own.
 - An empty column's typing line sits evenly in its row: the editor gives it its paragraph's larger
   margin above and below. Most frameworks give a paragraph no top margin, so a new row's empty
   boxes sat against the top of the row. Only the editor's view changes; typing returns the column
@@ -171,7 +174,7 @@ All notable changes to BlockFusion are recorded here. The format follows
 
 ### Fixed
 
-- The fields in a folded **More** (row and column settings) were drawn with no space between them
+- The fields in a folded section (row and column settings' More, now Id, classes and style) were drawn with no space between them
   in Chrome: a gap set on a `<details>` doesn't reach its contents there.
 - A row with no text shorter than a pointer target (a spacer, a rule, an empty box with a border,
   whatever classes it has) is 24px high in the editor (WCAG 2.5.8), outlined and lightly shaded, so

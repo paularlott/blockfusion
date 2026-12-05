@@ -91,7 +91,7 @@ export function joinStyle(bg: BgStyle): string {
 	if (bg.color.trim()) el.style.backgroundColor = bg.color.trim();
 	if (bg.image.trim()) {
 		el.style.backgroundImage = `url("${bg.image.trim().replace(/"/g, '%22')}")`;
-		// A size or repeat typed in Other inline style wins over the Fit choice
+		// A size or repeat typed in Inline style wins over the Fit choice
 		if (!el.style.backgroundSize && !el.style.backgroundRepeat) {
 			if (bg.fit === 'cover' || bg.fit === 'contain') {
 				el.style.backgroundSize = bg.fit;
@@ -278,21 +278,17 @@ export async function settingsDialog(editor: Editor, kind: 'row' | 'col', id: st
 			preview.el,
 			placing,
 		),
-		h(
-			'fieldset',
-			{ className: 'bf-fieldset bf-settings-group' },
-			h('legend', { className: 'bf-label' }, 'Element'),
-			field('HTML element', tag, 'Use section, header or footer to mark parts of the page for screen readers.'),
-			field('Id', elId),
-			field('CSS classes', cls, 'Separate classes with spaces. Grid classes are managed for you.'),
-		),
 	);
-	// Rarely needed: folded away, open when they hold something
+	// The element's own markup, the same for rows and columns: folded away,
+	// open when any of it is set
 	const more = h(
 		'details',
-		{ className: 'bf-more-settings', open: !!(rest.value.trim() || extra.value.trim()) },
-		h('summary', {}, 'More'),
-		field('Other inline style', rest, 'For example: padding: 2rem 0'),
+		{ className: 'bf-more-settings', open: !!(elId.value.trim() || cls.value.trim() || rest.value.trim() || tag.value !== 'div' || extra.value.trim()) },
+		h('summary', {}, 'Id, classes and style'),
+		field('Id', elId),
+		field('CSS classes', cls, 'Separate classes with spaces. Grid classes are managed for you.'),
+		field('Inline style', rest, 'Besides the background above. For example: padding: 2rem 0'),
+		field('HTML element', tag, 'Use section, header or footer to mark parts of the page for screen readers.'),
 		field('Custom attributes', extra, 'One per line, e.g. data-section="intro" or aria-label="Intro"'),
 	) as HTMLDetailsElement;
 	body.push(more);
@@ -317,7 +313,7 @@ export async function settingsDialog(editor: Editor, kind: 'row' | 'col', id: st
 			body,
 			submitLabel: 'Save settings',
 			onSubmit: () => {
-				// An error in a folded field must be seen: open More first
+				// An error in a folded field must be seen: open the section first
 				if (checks.some((c) => more.contains(c.control) && !c.validate())) more.open = true;
 				if (!validateAll(checks)) return false;
 				const parsed = parseAttrText(extra.value);
